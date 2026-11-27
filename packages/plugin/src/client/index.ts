@@ -111,9 +111,17 @@ export type {
   PluginSubscriptionClosed,
   PluginSubscriptionHandle,
 } from "../rpc.js";
+import type {
+  PluginRpcContract,
+  PluginSubscriptionContract,
+  PluginSubscriptionHandle,
+  PluginWireInput,
+  RpcOutput,
+  SubscriptionEvent,
+} from "../rpc.js";
 import type { SettingsDefinition } from "../settings.js";
 import type { SettingsState } from "./contracts.js";
-import type { ZodType } from "zod";
+import type { ZodType, input as ZodInput } from "zod";
 export declare function useSettings<Schema extends ZodType>(
   definition: SettingsDefinition<Schema>,
 ): SettingsState<Schema>;
@@ -128,6 +136,20 @@ export interface PluginHostSummary {
 export declare function useHosts(): readonly PluginHostSummary[];
 /** Borrow an online host's API under this installation's lifetime. */
 export declare function getPaseoClient(serverId: string): import("@getpaseo/client").PaseoApi;
+/** Call this installation's plugin ID on a specific connected host. */
+export declare function hostRpc<C extends PluginRpcContract>(
+  serverId: string,
+  contract: C,
+  input: PluginWireInput<ZodInput<C["input"]>>,
+): Promise<RpcOutput<C>>;
+/** Subscribe to this installation's plugin ID on a specific connected host. */
+export declare function hostSubscribe<C extends PluginSubscriptionContract>(
+  serverId: string,
+  contract: C,
+  input: PluginWireInput<ZodInput<C["input"]>>,
+  onEvent: (event: SubscriptionEvent<C>) => void,
+  options?: { signal?: AbortSignal },
+): PluginSubscriptionHandle;
 /** Open an absolute HTTP(S) URL using the client platform’s external opener. */
 export declare function openExternalUrl(url: string): Promise<void>;
 
