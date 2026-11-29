@@ -1,4 +1,4 @@
-import { describe, expect, onTestFinished, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { setImmediate as waitForImmediate } from "node:timers/promises";
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -126,6 +126,13 @@ test("OMP resumes a session on the requested model when it differs from the sess
   await expect(session.getRuntimeInfo()).resolves.toMatchObject({ model: "openrouter/requested" });
   expect(session.describePersistence()?.metadata?.model).toBe("openrouter/requested");
 });
+
+// The provider idle deadline reads only Date.now(); retries come from ManualIdleScheduler.
+function useManualClock(): (ms: number) => void {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => vi.useRealTimers());
+  return (ms) => vi.setSystemTime(Date.now() + ms);
+}
 
 class ManualIdleScheduler implements OmpProviderIdleScheduler {
   private readonly retries: Array<() => void> = [];
@@ -519,10 +526,9 @@ describe("OMP agent client and session", () => {
     await expect(completion).resolves.toMatchObject({ finalText: "first done" });
   });
 
-  test("fails a turn when the provider idle gate passes its deadline", async () => {
+  test("fails a turn and aborts OMP when the provider idle gate passes its deadline", async () => {
+    const advanceClock = useManualClock();
     const scheduler = new ManualIdleScheduler();
-    // Long enough that the gate's first check, made right after the turn ends, cannot already
-    // be past it on a slow runner.
     const omp = new OmpHarness({ providerIdleScheduler: scheduler, providerIdleDeadlineMs: 50 });
     await omp.start();
     const { completion } = await omp.startPromptUntilProviderIdle("first", "first done", {
@@ -530,17 +536,81 @@ describe("OMP agent client and session", () => {
       isCompacting: false,
     });
     await scheduler.waitForWaits(1);
-    omp.runtime().emit({
-      type: "tool_execution_start",
-      toolCallId: "tool-at-deadline",
-      toolName: "bash",
-      args: { command: "sleep 30" },
-    });
-    expect(omp.runningToolCallIds()).toEqual(["tool-at-deadline"]);
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    advanceClock(60);
     scheduler.retry();
     await expect(completion).rejects.toThrow(/provider idle/i);
-    expect(omp.runningToolCallIds()).toEqual([]);
+    // Without the abort OMP keeps the run and rejects the next prompt as already processing.
+    expect(omp.runtime().abortRequested).toBe(true);
+  });
+
+  test("keeps the turn while OMP continues working after agent_end", async () => {
+    const advanceClock = useManualClock();
+    const scheduler = new ManualIdleScheduler();
+    const omp = new OmpHarness({ providerIdleScheduler: scheduler, providerIdleDeadlineMs: 50 });
+    await omp.start();
+    const { completion } = await omp.startPromptUntilProviderIdle("first", "first done", {
+      isStreaming: true,
+      isCompacting: false,
+    });
+    await scheduler.waitForWaits(1);
+    advanceClock(30);
+    // OMP continues the same run on its own, e.g. after an incomplete-todo reminder.
+    const runtime = omp.runtime();
+    runtime.emit({ type: "agent_start" });
+    runtime.beginTurn();
+    runtime.streamAssistantText("second done", "omp-assistant-2");
+    runtime.finishTurn();
+    await scheduler.waitForWaits(2);
+    advanceClock(30);
+    // The first agent_end is now past the deadline; its stale wait must step aside.
+    scheduler.retry();
+    omp.reportProviderState({ isStreaming: false, isCompacting: false });
+    scheduler.retry();
+    await expect(completion).resolves.toMatchObject({
+      finalText: expect.stringContaining("second done"),
+    });
+    expect(runtime.abortRequested).toBe(false);
+  });
+
+  test("does not expire the provider idle gate while a tool is running", async () => {
+    const advanceClock = useManualClock();
+    const scheduler = new ManualIdleScheduler();
+    const omp = new OmpHarness({ providerIdleScheduler: scheduler, providerIdleDeadlineMs: 50 });
+    await omp.start();
+    const { completion } = await omp.startPromptUntilProviderIdle("first", "first done", {
+      isStreaming: true,
+      isCompacting: false,
+    });
+    let settled = false;
+    void completion.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    await scheduler.waitForWaits(1);
+    const runtime = omp.runtime();
+    runtime.emit({
+      type: "tool_execution_start",
+      toolCallId: "ask-1",
+      toolName: "ask",
+      args: { questions: [] },
+    });
+    advanceClock(60);
+    scheduler.retry();
+    await scheduler.waitForWaits(2);
+    expect(settled).toBe(false);
+    expect(runtime.abortRequested).toBe(false);
+    expect(omp.runningToolCallIds()).toEqual(["ask-1"]);
+
+    runtime.emit({
+      type: "tool_execution_end",
+      toolCallId: "ask-1",
+      toolName: "ask",
+      result: { content: [{ type: "text", text: "answered" }] },
+      isError: false,
+    });
+    omp.reportProviderState({ isStreaming: false, isCompacting: false });
+    scheduler.retry();
+    await expect(completion).resolves.toMatchObject({ finalText: expect.any(String) });
   });
 
   test("steers a running turn and correlates a template-expanded echo exactly once", async () => {

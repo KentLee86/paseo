@@ -707,6 +707,10 @@ export class OmpAgentSession implements AgentSession {
   private unsubscribeRuntime: (() => void) | null = null;
   private readonly providerIdleScheduler: OmpProviderIdleScheduler;
   private readonly providerIdleDeadlineMs: number;
+  // OMP can keep running after agent_end (a todo reminder continues the run), and each later
+  // agent_end starts a newer idle wait for the same turn. Only the newest wait may settle it.
+  private providerIdleWait = 0;
+  private lastProviderEventAt = 0;
   private readonly noTurnScheduler: OmpNoTurnScheduler;
   private readonly usagePoller: OmpUsagePoller;
   private readonly turnMeter = new TurnMeter();
@@ -1838,6 +1842,7 @@ export class OmpAgentSession implements AgentSession {
   }
 
   private handleRuntimeEvent(event: OmpRuntimeEvent): void {
+    this.lastProviderEventAt = Date.now();
     if (isExtensionUiRequestEvent(event)) {
       this.handleExtensionUiRequest(event);
       return;
@@ -2283,9 +2288,18 @@ export class OmpAgentSession implements AgentSession {
     turnId: string | undefined,
     messages: OmpAgentMessage[],
   ): Promise<void> {
-    const deadline = Date.now() + this.providerIdleDeadlineMs;
-    while (!this.closed && this.activeTurnStarted && this.currentTurnIdForEvent() === turnId) {
-      if (Date.now() >= deadline) {
+    const wait = ++this.providerIdleWait;
+    const isCurrentWait = () =>
+      !this.closed &&
+      this.activeTurnStarted &&
+      this.currentTurnIdForEvent() === turnId &&
+      wait === this.providerIdleWait;
+    while (isCurrentWait()) {
+      if (this.providerIdleDeadlinePassed()) {
+        await this.abortStalledProvider();
+        if (this.closed || !this.activeTurnStarted || this.currentTurnIdForEvent() !== turnId) {
+          return;
+        }
         this.usagePoller.stopTurn();
         this.resetActiveTurn({ terminalizeWork: true });
         this.emit({
@@ -2299,8 +2313,8 @@ export class OmpAgentSession implements AgentSession {
       try {
         const state = await this.runtimeSession.getState();
         this.installState(state);
-        if (this.closed || !this.activeTurnStarted || this.currentTurnIdForEvent() !== turnId) {
-          // An interrupt settled this turn while the state check was in flight.
+        if (!isCurrentWait()) {
+          // An interrupt or a newer agent_end took over this turn while the check was in flight.
           return;
         }
         if (!state.isStreaming && !state.isCompacting) {
@@ -2311,6 +2325,24 @@ export class OmpAgentSession implements AgentSession {
         this.logger.debug({ err: error }, "OMP state unavailable while waiting for provider idle");
       }
       await this.providerIdleScheduler.waitForRetry();
+    }
+  }
+
+  // The deadline catches an idle transition that never arrives, not long work: a running tool
+  // (an `ask` waiting for the user included) or an open UI request keeps the turn alive, and
+  // every OMP event restarts the quiet period.
+  private providerIdleDeadlinePassed(): boolean {
+    if (this.activeToolCalls.size > 0 || this.pendingExtensionUiRequests.size > 0) return false;
+    return Date.now() - this.lastProviderEventAt >= this.providerIdleDeadlineMs;
+  }
+
+  // Failing the turn only on the Paseo side would leave OMP running, and it would then
+  // reject every later prompt as "already processing".
+  private async abortStalledProvider(): Promise<void> {
+    try {
+      await this.runtimeSession.abort();
+    } catch (error) {
+      this.logger.warn({ err: error }, "OMP abort failed after the provider idle deadline");
     }
   }
 
