@@ -29,13 +29,14 @@ import {
 import { MarkdownStreamingContext } from "./streaming-context";
 import { useMarkdownSource, type MarkdownImageContext } from "./images";
 
+import { MathParagraph, splitMath } from "./android-math";
 import { MermaidFence, splitMermaidFences } from "./fence/mermaid";
 
 export type { MarkdownDestinations };
 export type MarkdownSoftBreaks = "break" | "join";
 
 const ThemedMarkdown = withUnistyles(EnrichedMarkdownText);
-const MD4C_FLAGS = { latexMath: false, hardSoftBreaks: true, admonitions: true };
+const MD4C_FLAGS = { latexMath: isWeb, hardSoftBreaks: true, admonitions: true };
 const JOINED_SOFT_BREAKS_MD4C_FLAGS = { ...MD4C_FLAGS, hardSoftBreaks: false };
 
 // Reading the breakpoint here makes Unistyles restyle the text when the layout crosses it.
@@ -249,7 +250,20 @@ const MarkdownPart = memo(function MarkdownPart({
   const closeImage = useStableEvent(() => setImage(null));
   const segments = useMemo(
     () =>
-      isWeb ? [{ kind: "markdown", id: "0", source: markdown }] : splitMermaidFences(markdown),
+      isWeb
+        ? [{ kind: "markdown", id: "0", source: markdown }]
+        : splitMermaidFences(markdown).flatMap<{
+            kind: "markdown" | "math" | "mermaid";
+            id: string;
+            source: string;
+          }>((segment) =>
+            segment.kind === "mermaid"
+              ? [segment]
+              : splitMath(segment.source).map((part, index) => ({
+                  ...part,
+                  id: `${segment.id}:${index}`,
+                })),
+          ),
     [markdown],
   );
   return (
@@ -259,6 +273,8 @@ const MarkdownPart = memo(function MarkdownPart({
           {segments.map((segment) =>
             segment.kind === "mermaid" ? (
               <MermaidFence key={`${segment.kind}:${segment.id}`} code={segment.source} />
+            ) : segment.kind === "math" ? (
+              <MathParagraph key={`${segment.kind}:${segment.id}`} html={segment.source} />
             ) : (
               <MarkdownText
                 key={`${segment.kind}:${segment.id}`}
