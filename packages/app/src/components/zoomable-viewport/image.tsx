@@ -85,6 +85,8 @@ export function ZoomableImage({
         // No transition, so the image appears together with its toolbar.
         transition={null}
         contentFit="contain"
+        // Preserve source pixels when zooming, except for unusually large bitmaps.
+        allowDownscaling={resolvedSize.width * resolvedSize.height > 24_000_000}
         onError={onError}
         onLoad={handleLoad}
         source={source}
