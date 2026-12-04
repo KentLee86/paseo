@@ -12,7 +12,7 @@ import { useForgeShorthand } from "@/git/forge-shorthand";
 import { pluginOverviewUrl } from "@getpaseo/protocol/plugin-overview";
 import { isHttpUrl } from "@/utils/http-url";
 import { openExternalUrl } from "@/utils/open-external-url";
-import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
+import { AttachmentLightbox } from "@/components/attachment-lightbox";
 import type { Theme } from "@/styles/theme";
 import { isWeb } from "@/constants/platform";
 import { density, resolveDensity } from "@/styles/density";
@@ -195,7 +195,7 @@ const MarkdownPart = memo(function MarkdownPart({
     if (!streaming || preStabilized) return text;
     return (stabilizerRef.current ??= createStreamingMarkdownStabilizer()).stabilize(text);
   }, [streaming, preStabilized, text]);
-  const { markdown, imageSources, linkRecognition, linkSource } = useMarkdownSource(
+  const { markdown, imageSources, linkRecognition, linkSource, readyImageUrls } = useMarkdownSource(
     stabilizedText,
     resolveHostImageContext(destinations, imageContext, environment),
     {
@@ -205,7 +205,10 @@ const MarkdownPart = memo(function MarkdownPart({
     },
     imageOccurrence,
   );
-  const [image, setImage] = useState<ImageLightboxSource | null>(null);
+  const [gallery, setGallery] = useState<{ urls: readonly string[]; index: number } | null>(null);
+  const selectImage = useStableEvent((index: number) => {
+    setGallery((current) => current === null ? null : { ...current, index });
+  });
   // What a link is, for pressing it and for its menu alike.
   const readLink = useStableEvent(({ url, sourceType }: LinkPressEvent): ReadMarkdownLink => {
     if (streaming && url === PENDING_MARKDOWN_LINK) return { kind: "inert" };
@@ -245,9 +248,12 @@ const MarkdownPart = memo(function MarkdownPart({
     return { kind: "path", source: link.source, inspection, workspace };
   });
   const pressImage = useStableEvent(({ url }: { url: string }) => {
-    if (url !== PENDING_MARKDOWN_IMAGE) setImage({ type: "uri", uri: url });
+    if (url === PENDING_MARKDOWN_IMAGE) return;
+    const urls = readyImageUrls();
+    const index = urls.indexOf(url);
+    setGallery(index < 0 ? { urls: [url], index: 0 } : { urls, index });
   });
-  const closeImage = useStableEvent(() => setImage(null));
+  const closeImage = useStableEvent(() => setGallery(null));
   const segments = useMemo(
     () =>
       isWeb
@@ -297,7 +303,13 @@ const MarkdownPart = memo(function MarkdownPart({
           )}
         </MarkdownBlockStack>
       </LinkMenu>
-      {image ? <AttachmentLightbox source={image} onClose={closeImage} /> : null}
+      {gallery !== null ? (
+        <AttachmentLightbox
+          source={{ type: "uri", uri: gallery.urls[gallery.index]! }}
+          onClose={closeImage}
+          gallery={{ index: gallery.index, count: gallery.urls.length, select: selectImage }}
+        />
+      ) : null}
     </MarkdownStreamingContext.Provider>
   );
 });

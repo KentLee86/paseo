@@ -91,6 +91,8 @@ vi.mock("lucide-react-native", () => {
     React.createElement("span", { ...props, "data-icon": name });
   return {
     X: createIcon("X"),
+    ChevronLeft: createIcon("ChevronLeft"),
+    ChevronRight: createIcon("ChevronRight"),
   };
 });
 
@@ -135,6 +137,10 @@ vi.mock("react-native", async () => {
 vi.mock("@/attachments/use-attachment-preview-url", () => ({
   useAttachmentPreviewUrl: (metadata: AttachmentMetadata | null) =>
     useAttachmentPreviewUrlMock(metadata),
+}));
+
+vi.mock("@/attachments/use-daemon-uploaded-image", () => ({
+  useDaemonUploadedImage: () => null,
 }));
 
 let root: Root | null = null;
@@ -207,6 +213,35 @@ describe("AttachmentLightbox", () => {
     const image = queryByTestId("attachment-lightbox-image");
     expect(image?.getAttribute("data-source")).toBe("blob:assistant-image");
     expect(useAttachmentPreviewUrlMock).toHaveBeenLastCalledWith(null);
+  });
+
+  it("moves between images without closing, including when the middle image fails", () => {
+    const onClose = vi.fn();
+    function Gallery() {
+      const [index, select] = React.useState(0);
+      const source: ImageLightboxSource =
+        index === 1 ? attachmentSource : { type: "uri", uri: `blob:image-${index}` };
+      return (
+        <AttachmentLightbox source={source} onClose={onClose} gallery={{ index, count: 3, select }} />
+      );
+    }
+    const previous = () => queryByTestId("attachment-lightbox-previous")!;
+    const next = () => queryByTestId("attachment-lightbox-next")!;
+    const position = () => queryByTestId("attachment-lightbox-count")?.textContent;
+    useAttachmentPreviewUrlMock.mockReturnValue({ status: "failed" });
+    render(<Gallery />);
+    expect(position()).toBe("1 / 3");
+    expect(previous().getAttribute("aria-disabled")).toBe("true");
+    click(next());
+    expect(position()).toBe("2 / 3");
+    expect(document.body.textContent).toContain("Couldn't load image");
+    click(next());
+    expect(position()).toBe("3 / 3");
+    expect(next().getAttribute("aria-disabled")).toBe("true");
+    expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe("blob:image-2");
+    click(previous());
+    expect(position()).toBe("2 / 3");
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("calls onClose when the backdrop is pressed", () => {

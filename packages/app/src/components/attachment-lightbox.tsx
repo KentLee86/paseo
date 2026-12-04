@@ -4,9 +4,11 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { X } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
+import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { AttachmentMetadata } from "@/attachments/types";
+import { useDaemonUploadedImage } from "@/attachments/use-daemon-uploaded-image";
 import {
   type AttachmentPreviewUrl,
   useAttachmentPreviewUrl,
@@ -18,21 +20,34 @@ import { ZoomableImage } from "@/components/zoomable-viewport/image";
 import type { ViewportSize } from "@/components/zoomable-viewport/geometry";
 import { useGlobalOverlayLayer } from "@/lib/overlay-root";
 import { WindowSafeArea } from "@/window-layout";
+import type { DaemonUploadedImageAttachment } from "@/types/stream";
 
 export type ImageLightboxSource =
   | { type: "attachment"; metadata: AttachmentMetadata }
+  | {
+      type: "upload";
+      image: DaemonUploadedImageAttachment;
+      client?: Pick<DaemonClient, "readFile"> | null;
+      serverId?: string;
+    }
   | { type: "uri"; uri: string; contentSize?: ViewportSize };
 
 interface AttachmentLightboxProps {
   source: ImageLightboxSource | null;
   onClose: () => void;
+  gallery?: { index: number; count: number; select: (index: number) => void };
 }
 
 const LIGHTBOX_FIT = { padding: SPACING[4], maxWidth: 960, maxHeight: 640 };
 
-export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps) {
+export function AttachmentLightbox({ source, onClose, gallery }: AttachmentLightboxProps) {
   const { t } = useTranslation();
-  const metadata = source?.type === "attachment" ? source.metadata : null;
+  const uploaded = useDaemonUploadedImage({
+    image: source?.type === "upload" ? source.image : null,
+    client: source?.type === "upload" ? source.client : null,
+    serverId: source?.type === "upload" ? source.serverId : undefined,
+  });
+  const metadata = source?.type === "attachment" ? source.metadata : uploaded;
   const attachmentPreview = useAttachmentPreviewUrl(metadata);
   const image: AttachmentPreviewUrl =
     source?.type === "uri" ? { status: "ready", url: source.uri } : attachmentPreview;
@@ -85,6 +100,16 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
   );
 
   const handleImageError = useCallback(() => setErrored(true), []);
+  const index = gallery?.index ?? 0;
+  const count = gallery?.count ?? 1;
+  const select = gallery?.select;
+  const step = useCallback(
+    (direction: -1 | 1) => {
+      const next = index + direction;
+      if (next >= 0 && next < count) select?.(next);
+    },
+    [count, index, select],
+  );
 
   if (!open) {
     return null;
@@ -111,16 +136,47 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
                 ) : null}
                 {!failed && url ? (
                   <ZoomableImage
+                    key={index}
                     accessibilityLabel={t("composer.attachments.openImage")}
                     actions={actions}
                     contentSize={contentSize}
                     fit={LIGHTBOX_FIT}
                     onError={handleImageError}
                     onPressOutsideContent={onClose}
+                    onFitSwipe={count > 1 ? step : undefined}
                     style={styles.imageViewport}
                     testID="attachment-lightbox"
                     uri={url}
                   />
+                ) : null}
+                {count > 1 ? (
+                  <View pointerEvents="box-none" style={styles.galleryControls}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t("message.attachments.previousImage")}
+                      accessibilityState={{ disabled: index === 0 }}
+                      disabled={index === 0}
+                      onPress={() => step(-1)}
+                      style={[styles.galleryButton, index === 0 && styles.unavailableButton]}
+                      testID="attachment-lightbox-previous"
+                    >
+                      <ChevronLeft color="white" size={24} />
+                    </Pressable>
+                    <Text style={styles.galleryCount} testID="attachment-lightbox-count">
+                      {index + 1} / {count}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t("message.attachments.nextImage")}
+                      accessibilityState={{ disabled: index === count - 1 }}
+                      disabled={index === count - 1}
+                      onPress={() => step(1)}
+                      style={[styles.galleryButton, index === count - 1 && styles.unavailableButton]}
+                      testID="attachment-lightbox-next"
+                    >
+                      <ChevronRight color="white" size={24} />
+                    </Pressable>
+                  </View>
                 ) : null}
               </LightboxImageArea>
             </View>
@@ -184,6 +240,30 @@ const styles = StyleSheet.create((theme) => ({
     flex: 1,
     width: "100%",
     alignSelf: "center",
+  },
+  galleryControls: {
+    position: "absolute",
+    bottom: 68,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
+  },
+  galleryButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0,0,0,0.76)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  unavailableButton: { opacity: 0.4 },
+  galleryCount: {
+    color: "white",
+    backgroundColor: "rgba(0,0,0,0.76)",
+    paddingHorizontal: theme.spacing[2],
+    paddingVertical: theme.spacing[1],
+    borderRadius: 12,
+    fontSize: theme.fontSize.sm,
   },
   errorText: {
     color: theme.colors.foregroundMuted,
