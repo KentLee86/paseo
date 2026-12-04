@@ -153,6 +153,31 @@ describe("buildSidebarProjection", () => {
     ]);
   });
 
+  it("hoists project pins only within their own project and restores the base order on unpin", () => {
+    const input = projectionInput();
+    const regular = makeWorkspace("regular");
+    const projectPin = makeWorkspace("project-pin");
+    const other = makeWorkspace("other", "done", [], "other-project");
+    input.projects[0]!.workspaces.push(regular.placement, projectPin.placement);
+    input.projects.push(makeProject([other.placement], "other-project"));
+    input.workspaceEntriesByKey.set(regular.entry.workspaceKey, regular.entry);
+    input.workspaceEntriesByKey.set(other.entry.workspaceKey, other.entry);
+    input.workspaceEntriesByKey.set(projectPin.entry.workspaceKey, { ...projectPin.entry, projectPinned: true });
+
+    const pinned = buildSidebarProjection(input);
+    expect(pinned.pinnedGroups.pinnedChats.map((entry) => entry.workspaceId)).toEqual(["pinned"]);
+    expect(pinned.pinnedGroups.unpinnedProjects.map((project) => project.workspaces.map((row) => row.workspaceId)))
+      .toEqual([["project-pin", "unpinned", "regular"], ["other"]]);
+    expect(pinned.pinnedGroups.unpinnedProjects[0]?.projectPinnedCount).toBe(1);
+    expect(pinned.shortcutModel.shortcutTargets.map((item) => item.workspaceId))
+      .toEqual(["pinned", "project-pin", "unpinned", "regular", "other"]);
+
+    input.workspaceEntriesByKey.set(projectPin.entry.workspaceKey, projectPin.entry);
+    const unpinned = buildSidebarProjection(input);
+    expect(unpinned.pinnedGroups.unpinnedProjects[0]?.workspaces.map((row) => row.workspaceId))
+      .toEqual(["unpinned", "regular", "project-pin"]);
+  });
+
   it("keeps pinned chats above status groups and removes them from those groups", () => {
     const projection = buildSidebarProjection(projectionInput({ groupMode: "status" }));
 

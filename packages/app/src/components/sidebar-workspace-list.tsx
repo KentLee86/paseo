@@ -1638,12 +1638,17 @@ function ProjectBlock({
     () => createWorkspaceVisibilityPolicy<SidebarWorkspacePlacement>(workspaceEntriesByKey),
     [workspaceEntriesByKey],
   );
+  const projectPinnedCount = project.projectPinnedCount ?? 0;
+  const sortableWorkspaces = useMemo(
+    () => (projectPinnedCount > 0 ? project.workspaces.slice(projectPinnedCount) : project.workspaces),
+    [project.workspaces, projectPinnedCount],
+  );
   const {
     leadingItem: leadingWorkspace,
     visibleItems: visibleWorkspaces,
     canToggle: canToggleWorkspaces,
   } = useLimitedSidebarGroup({
-    items: project.workspaces,
+    items: sortableWorkspaces,
     selection: selectionEnabled ? activeWorkspaceSelection : null,
     expanded: workspacesExpanded,
     policy: visibilityPolicy,
@@ -1813,6 +1818,11 @@ function ProjectBlock({
       const leadingWorkspaceRow = leadingWorkspace ? renderWorkspaceRow(leadingWorkspace) : null;
       projectChildren = (
         <>
+          {projectPinnedCount > 0 ? (
+            <View style={styles.workspaceListContainer} testID={`sidebar-project-pinned-${project.viewKey}`}>
+              {project.workspaces.slice(0, projectPinnedCount).map((item) => renderWorkspaceRow(item))}
+            </View>
+          ) : null}
           {manualSort ? (
             <>
               {leadingWorkspaceRow}
@@ -2309,8 +2319,12 @@ function ProjectModeList({
         if (current.collapsedProjectKeys.has(project.viewKey) || project.workspaces.length === 0) {
           continue;
         }
+        const pinnedCount = project.projectPinnedCount ?? 0;
+        for (let index = 0; index < pinnedCount; index += 1) {
+          keys.push(project.workspaces[index]!.workspaceKey);
+        }
         const { leadingItem, visibleItems } = selectSidebarGroupVisibility({
-          items: project.workspaces,
+          items: pinnedCount > 0 ? project.workspaces.slice(pinnedCount) : project.workspaces,
           selection,
           expanded: current.expandedProjectKeys.has(project.viewKey),
           policy,

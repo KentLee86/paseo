@@ -55,6 +55,20 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
     keys: input.pinnedKeys,
     pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
   });
+  if (input.groupMode === "project") {
+    pinnedGroups.unpinnedProjects = pinnedGroups.unpinnedProjects.map((project) => {
+      if (!project.workspaces.some((workspace) => input.workspaceEntriesByKey.get(workspace.workspaceKey)?.projectPinned)) {
+        return project;
+      }
+      const pinned: SidebarProjectEntry["workspaces"] = [];
+      const rest: SidebarProjectEntry["workspaces"] = [];
+      for (const workspace of project.workspaces) {
+        const target = input.workspaceEntriesByKey.get(workspace.workspaceKey)?.projectPinned ? pinned : rest;
+        target.push(workspace);
+      }
+      return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(rest) };
+    });
+  }
   const pinnedWorkspaceKeys = new Set(input.pinnedKeys.pinnedWorkspaceKeys);
   const unpinnedWorkspaces = Array.from(input.workspaceEntriesByKey.values()).filter(
     (workspace) => !pinnedWorkspaceKeys.has(workspace.workspaceKey),

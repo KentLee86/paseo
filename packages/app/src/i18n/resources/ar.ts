@@ -1475,6 +1475,8 @@ export const ar: TranslationResources = {
         rename: "إعادة تسمية مساحة العمل",
         pin: "تثبيت في الأعلى",
         unpin: "إلغاء التثبيت",
+        pinInProject: "تثبيت في أعلى المشروع",
+        unpinInProject: "إلغاء التثبيت في المشروع",
         select: "تحديد",
         archive: "أرشيف",
         archiveWorkspace: "أرشفة مساحة العمل",

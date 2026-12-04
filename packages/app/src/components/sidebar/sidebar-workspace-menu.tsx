@@ -22,6 +22,13 @@ import { useAppSettings } from "@/hooks/use-settings";
 import { densityIconProps } from "@/styles/density";
 import type { Theme } from "@/styles/theme";
 import type { ShortcutKey } from "@/utils/format-shortcut";
+import { useMutation } from "@tanstack/react-query";
+import { useToast } from "@/contexts/toast-context";
+import { useHostFeature } from "@/runtime/host-features";
+import { getHostRuntimeStore } from "@/runtime/host-runtime";
+import { useWorkspaceFields } from "@/stores/session-store-hooks";
+import { useSidebarViewStore } from "@/stores/sidebar-view-store";
+import { PROJECT_WORKSPACE_PIN_KEY } from "./project-workspace-pin";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -259,6 +266,15 @@ function SidebarWorkspaceMenuItems({
         </WorkspaceMenuItem>
       ) : null}
       {serverId && workspaceId ? (
+        <ProjectPinMenuItem
+          surface={surface}
+          serverId={serverId}
+          workspaceId={workspaceId}
+          workspaceKey={workspaceKey}
+          globallyPinned={isPinned === true}
+        />
+      ) : null}
+      {serverId && workspaceId ? (
         <DropdownMenuSubTrigger
           id={WORKSPACE_LABEL_PAGE_ID}
           leading={labelLeading}
@@ -297,6 +313,54 @@ function SidebarWorkspaceMenuItems({
         </WorkspaceMenuItem>
       ) : null}
     </>
+  );
+}
+
+function ProjectPinMenuItem({
+  surface,
+  serverId,
+  workspaceId,
+  workspaceKey,
+  globallyPinned,
+}: {
+  surface: MenuSurface;
+  serverId: string;
+  workspaceId: string;
+  workspaceKey: string;
+  globallyPinned: boolean;
+}) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const supported = useHostFeature(serverId, "entityMetadata");
+  const projectView = useSidebarViewStore((state) => state.groupMode === "project");
+  const projectPinned = useWorkspaceFields(
+    serverId,
+    workspaceId,
+    (workspace) => workspace.metadata?.[PROJECT_WORKSPACE_PIN_KEY] === true,
+  );
+  const mutation = useMutation({
+    mutationFn: async (pin: boolean) => {
+      const client = getHostRuntimeStore().getClient(serverId);
+      if (!client) throw new Error(t("sidebar.workspace.toasts.hostDisconnected"));
+      await client.setWorkspaceMetadata(workspaceId, { [PROJECT_WORKSPACE_PIN_KEY]: pin ? true : null });
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : t("sidebar.workspace.toasts.hostDisconnected"));
+    },
+  });
+  if (!supported || !projectView || projectPinned === null || (globallyPinned && !projectPinned)) {
+    return null;
+  }
+  return (
+    <WorkspaceMenuItem
+      surface={surface}
+      testID={`sidebar-workspace-menu-project-pin-${workspaceKey}`}
+      leading={projectPinned ? unpinLeadingIcon : pinLeadingIcon}
+      disabled={mutation.isPending}
+      onSelect={() => mutation.mutate(!projectPinned)}
+    >
+      {t(projectPinned ? "sidebar.workspace.actions.unpinInProject" : "sidebar.workspace.actions.pinInProject")}
+    </WorkspaceMenuItem>
   );
 }
 
