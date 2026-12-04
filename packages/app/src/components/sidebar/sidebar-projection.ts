@@ -66,6 +66,13 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
         const target = input.workspaceEntriesByKey.get(workspace.workspaceKey)?.projectPinned ? pinned : rest;
         target.push(workspace);
       }
+      pinned.sort((a, b) => {
+        const left = input.workspaceEntriesByKey.get(a.workspaceKey)?.projectPinRank;
+        const right = input.workspaceEntriesByKey.get(b.workspaceKey)?.projectPinRank;
+        if (left === undefined) return right === undefined ? 0 : 1;
+        if (right === undefined) return -1;
+        return left - right || (a.workspaceKey < b.workspaceKey ? -1 : a.workspaceKey > b.workspaceKey ? 1 : 0);
+      });
       return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(rest) };
     });
   }

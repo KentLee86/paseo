@@ -2,7 +2,7 @@ import { memo, useMemo, useCallback, useState, type ReactNode } from "react";
 import { Text, View, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { Check, CircleAlert, Folder, FolderGit2, Monitor } from "lucide-react-native";
+import { Check, CircleAlert, Folder, FolderGit2, Monitor, Pin } from "lucide-react-native";
 import { bySizing } from "@/components/ui/control-geometry";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { ProjectStatusIndicator } from "@/components/sidebar/project-leading-visual";
@@ -220,6 +220,15 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
                 {workspaceLabel}
               </Text>
             )}
+            {workspace.projectPinned && workspace.pinnedAt == null && !titleEditor ? (
+              <View
+                pointerEvents="none"
+                style={styles.projectPin}
+                testID={`sidebar-workspace-project-pin-${workspace.workspaceKey}`}
+              >
+                <DensityIcon icon={Pin} size="sm" color="foregroundMuted" />
+              </View>
+            ) : null}
             <View style={sidebarWorkspaceRowStyles.rowRight}>{children}</View>
           </View>
           <View style={metaWrapperStyle}>
@@ -647,6 +656,7 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "space-between",
     gap: theme.spacing[2],
   },
+  projectPin: { flexShrink: 0, height: TITLE_LINE_HEIGHT, justifyContent: "center" },
   shortcutBadgeOverlay: {
     position: "absolute",
     top: 1,

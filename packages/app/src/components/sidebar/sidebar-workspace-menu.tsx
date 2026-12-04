@@ -28,7 +28,7 @@ import { useHostFeature } from "@/runtime/host-features";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { useWorkspaceFields } from "@/stores/session-store-hooks";
 import { useSidebarViewStore } from "@/stores/sidebar-view-store";
-import { PROJECT_WORKSPACE_PIN_KEY } from "./project-workspace-pin";
+import { PROJECT_WORKSPACE_PIN_KEY, PROJECT_WORKSPACE_PIN_RANK_KEY } from "./project-workspace-pin";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -342,7 +342,10 @@ function ProjectPinMenuItem({
     mutationFn: async (pin: boolean) => {
       const client = getHostRuntimeStore().getClient(serverId);
       if (!client) throw new Error(t("sidebar.workspace.toasts.hostDisconnected"));
-      await client.setWorkspaceMetadata(workspaceId, { [PROJECT_WORKSPACE_PIN_KEY]: pin ? true : null });
+      await client.setWorkspaceMetadata(workspaceId, {
+        [PROJECT_WORKSPACE_PIN_KEY]: pin ? true : null,
+        [PROJECT_WORKSPACE_PIN_RANK_KEY]: null,
+      });
     },
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : t("sidebar.workspace.toasts.hostDisconnected"));
