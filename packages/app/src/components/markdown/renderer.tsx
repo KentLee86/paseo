@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, useRef, useState, type ComponentProps } from "react";
+import { memo, useContext, useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import { EnrichedMarkdownText, type LinkPressEvent } from "react-native-enriched-markdown";
 import { withUnistyles } from "react-native-unistyles";
 import {
@@ -13,6 +13,7 @@ import { pluginOverviewUrl } from "@getpaseo/protocol/plugin-overview";
 import { isHttpUrl } from "@/utils/http-url";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { AttachmentLightbox } from "@/components/attachment-lightbox";
+import { ChatImageRowContext } from "@/agent-stream/image-gallery/context";
 import type { Theme } from "@/styles/theme";
 import { isWeb } from "@/constants/platform";
 import { density, resolveDensity } from "@/styles/density";
@@ -186,6 +187,7 @@ const MarkdownPart = memo(function MarkdownPart({
   ...imageContext
 }: MarkdownPartProps & { commandHints?: CommandHints | null }) {
   const httpsOnly = destinations === "https";
+  const chatImage = useContext(ChatImageRowContext);
   const environment = useAssistantFileLinkEnvironment();
   const actions = useAssistantFileLinkActions();
   const workspaceForgeShorthand = useForgeShorthand();
@@ -249,6 +251,14 @@ const MarkdownPart = memo(function MarkdownPart({
   });
   const pressImage = useStableEvent(({ url }: { url: string }) => {
     if (url === PENDING_MARKDOWN_IMAGE) return;
+    if (chatImage) {
+      chatImage.open({
+        cursor: chatImage.cursor,
+        identity: imageSources[url] ?? url,
+        preview: { type: "uri", uri: url },
+      });
+      return;
+    }
     const urls = readyImageUrls();
     const index = urls.indexOf(url);
     setGallery(index < 0 ? { urls: [url], index: 0 } : { urls, index });

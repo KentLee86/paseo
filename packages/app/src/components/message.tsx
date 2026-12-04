@@ -1,5 +1,6 @@
 import { AppearanceText } from "@/appearance/text";
 import { useDisclosureHold } from "@/agent-stream/disclosure";
+import { ChatImageRowContext } from "@/agent-stream/image-gallery/context";
 import { MessagePreview, MessageSender } from "@/components/user-message";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { getAgentAttachmentPillContent } from "@/attachments/attachment-pill-content";
@@ -457,6 +458,7 @@ export const UserMessage = memo(function UserMessage({
 }: UserMessageProps) {
   const isCompact = useIsCompactFormFactor();
   const { t } = useTranslation();
+  const chatImage = useContext(ChatImageRowContext);
   const [isHovered, setIsHovered] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const handleLightboxClose = useCallback(() => setLightboxIndex(null), []);
@@ -541,7 +543,20 @@ export const UserMessage = memo(function UserMessage({
                     image={image}
                     client={client}
                     serverId={serverId}
-                    onOpen={() => setLightboxIndex(index)}
+                    onOpen={() => {
+                      if (!chatImage) {
+                        setLightboxIndex(index);
+                        return;
+                      }
+                      chatImage.open({
+                        cursor: chatImage.cursor,
+                        identity: image.id,
+                        label: image.fileName ?? undefined,
+                        preview: image.storageType === "daemon-upload"
+                          ? { type: "upload", image, client, serverId }
+                          : { type: "attachment", metadata: image },
+                      });
+                    }}
                     accessibilityLabel={t("composer.attachments.openImage")}
                   />
                 ))}
