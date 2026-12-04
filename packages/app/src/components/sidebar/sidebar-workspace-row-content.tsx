@@ -209,6 +209,15 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
         <View style={leadingWrapperStyle}>{leadingVisual}</View>
         <View style={styles.workspaceContentColumn}>
           <View style={styles.workspaceTitleRow}>
+            {workspace.projectPinned && workspace.pinnedAt == null && !titleEditor ? (
+              <View
+                pointerEvents="none"
+                style={styles.projectPin}
+                testID={`sidebar-workspace-project-pin-${workspace.workspaceKey}`}
+              >
+                <DensityIcon icon={Pin} size="sm" color="foregroundMuted" />
+              </View>
+            ) : null}
             {titleEditor ? (
               <View style={styles.workspaceTitleEditorSlot}>{titleEditor}</View>
             ) : (
@@ -220,15 +229,6 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
                 {workspaceLabel}
               </Text>
             )}
-            {workspace.projectPinned && workspace.pinnedAt == null && !titleEditor ? (
-              <View
-                pointerEvents="none"
-                style={styles.projectPin}
-                testID={`sidebar-workspace-project-pin-${workspace.workspaceKey}`}
-              >
-                <DensityIcon icon={Pin} size="sm" color="foregroundMuted" />
-              </View>
-            ) : null}
             <View style={sidebarWorkspaceRowStyles.rowRight}>{children}</View>
           </View>
           <View style={metaWrapperStyle}>
