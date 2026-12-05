@@ -220,5 +220,5 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  label: { flex: 1, fontSize: theme.fontSize.base },
+  label: { flex: 1, fontSize: theme.fontSize.base, color: theme.colors.foreground },
 }));
