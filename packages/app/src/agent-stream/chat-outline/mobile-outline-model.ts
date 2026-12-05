@@ -1,0 +1,74 @@
+import type { ChatOutlinePrompt } from "./model";
+
+export type OutlineRow =
+  | { kind: "day"; key: string; date: string }
+  | { kind: "prompt"; key: string; prompt: ChatOutlinePrompt; timestamp: string };
+
+export interface OutlineListAnchor {
+  readonly key: string;
+  readonly within: number;
+}
+
+export function formatOutlineTimestamp(timestamp: string): { date: string; timestamp: string } {
+  const time = new Date(timestamp);
+  if (!Number.isFinite(time.getTime())) return { date: "", timestamp };
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const date = `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
+  return {
+    date,
+    timestamp: `${date} ${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}`,
+  };
+}
+
+export function buildOutlineRows(prompts: readonly ChatOutlinePrompt[]): OutlineRow[] {
+  const rows: OutlineRow[] = [];
+  let day = "";
+  for (let i = prompts.length - 1; i >= 0; i--) {
+    const prompt = prompts[i];
+    const formatted = formatOutlineTimestamp(prompt.timestamp);
+    if (formatted.date && day !== formatted.date) {
+      day = formatted.date;
+      rows.push({ kind: "day", key: `day:${day}`, date: day });
+    }
+    rows.push({ kind: "prompt", key: String(prompt.seq), prompt, timestamp: formatted.timestamp });
+  }
+  return rows;
+}
+
+export function layoutOutlineRows(rows: readonly OutlineRow[], fontScale: number) {
+  const scale = Math.max(1, fontScale);
+  let offset = 0;
+  return rows.map((row, index) => {
+    const length = Math.ceil((row.kind === "day" ? 34 : 68) * scale);
+    const layout = { index, length, offset };
+    offset += length;
+    return layout;
+  });
+}
+
+export function captureOutlineAnchor(
+  rows: readonly OutlineRow[],
+  layouts: ReturnType<typeof layoutOutlineRows>,
+  offset: number,
+): OutlineListAnchor | null {
+  let low = 0;
+  let high = layouts.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (layouts[middle].offset + layouts[middle].length <= offset) low = middle + 1;
+    else high = middle;
+  }
+  const row = rows[low];
+  return row ? { key: row.key, within: Math.max(0, offset - layouts[low].offset) } : null;
+}
+
+export function restoreOutlineAnchor(
+  rows: readonly OutlineRow[],
+  layouts: ReturnType<typeof layoutOutlineRows>,
+  anchor: OutlineListAnchor | null,
+): { index: number; offset: number } {
+  const index = anchor === null ? -1 : rows.findIndex((row) => row.key === anchor.key);
+  if (index < 0 || anchor === null) return { index: 0, offset: 0 };
+  const row = layouts[index];
+  return { index, offset: row.offset + Math.min(anchor.within, row.length - 1) };
+}
