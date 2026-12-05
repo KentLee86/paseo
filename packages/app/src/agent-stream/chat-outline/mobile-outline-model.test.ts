@@ -5,6 +5,7 @@ import {
   formatOutlineTimestamp,
   layoutOutlineRows,
   restoreOutlineAnchor,
+  scrubOutlineIndex,
 } from "./mobile-outline-model";
 
 function prompt(seq: number, day: number) {
@@ -45,5 +46,13 @@ describe("mobile outline rows", () => {
       offset: updatedLayouts[3].offset + 7,
     });
     expect(restoreOutlineAnchor([], [], anchor)).toEqual({ index: 0, offset: 0 });
+  });
+
+  it("moves each completed step in either direction and stops at the ends", () => {
+    expect([-35, -36, -72, -108, -72, 36, 72].map((dy) => scrubOutlineIndex(4, dy, 8))).toEqual([
+      4, 3, 2, 1, 2, 5, 6,
+    ]);
+    expect(scrubOutlineIndex(4, -1000, 8)).toBe(0);
+    expect(scrubOutlineIndex(4, 1000, 8)).toBe(7);
   });
 });

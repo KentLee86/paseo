@@ -72,3 +72,7 @@ export function restoreOutlineAnchor(
   const row = layouts[index];
   return { index, offset: row.offset + Math.min(anchor.within, row.length - 1) };
 }
+
+export function scrubOutlineIndex(start: number, distanceY: number, count: number): number {
+  return Math.max(0, Math.min(count - 1, start + Math.trunc(distanceY / 36)));
+}
