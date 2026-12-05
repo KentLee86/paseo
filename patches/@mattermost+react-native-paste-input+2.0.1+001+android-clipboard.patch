@@ -1,0 +1,259 @@
+diff --git a/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputActionCallback.kt b/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputActionCallback.kt
+index 9e60bd9..f38ba96 100644
+--- a/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputActionCallback.kt
++++ b/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputActionCallback.kt
+@@ -1,17 +1,12 @@
+ package com.mattermost.pasteinputtext
+
+-import android.content.ClipboardManager
+-import android.content.Context
+-import android.net.Uri
+ import android.view.ActionMode
+ import android.view.Menu
+ import android.view.MenuItem
+-import com.facebook.react.uimanager.events.EventDispatcher
+
+-class PasteInputActionCallback(editText: PasteInputEditText, disabled: Boolean, eventDispatcher: EventDispatcher?) : ActionMode.Callback {
++class PasteInputActionCallback(editText: PasteInputEditText, disabled: Boolean) : ActionMode.Callback {
+   private val isDisabled = disabled
+   private val mEditText = editText
+-  private val mEventDispatcher = eventDispatcher
+
+
+   override fun onCreateActionMode(mode: ActionMode?, menu: Menu?): Boolean {
+@@ -27,15 +22,12 @@ class PasteInputActionCallback(editText: PasteInputEditText, disabled: Boolean,
+   }
+
+   override fun onActionItemClicked(mode: ActionMode?, item: MenuItem?): Boolean {
+-    val uri = getUriInClipboard()
+-    if (item?.itemId == android.R.id.paste && uri != null) {
+-      mEditText.getOnPasteListener().onPaste(uri, mEventDispatcher)
++    val id = item?.itemId ?: return false
++    val handled = mEditText.onTextContextMenuItem(id)
++    if (handled && (id == android.R.id.paste || id == android.R.id.pasteAsPlainText)) {
+       mode?.finish()
+-    } else {
+-      mEditText.onTextContextMenuItem(item!!.itemId)
+     }
+-
+-    return true
++    return handled
+   }
+
+   override fun onDestroyActionMode(mode: ActionMode?) {
+@@ -49,6 +41,7 @@ class PasteInputActionCallback(editText: PasteInputEditText, disabled: Boolean,
+         val id = item.itemId
+         val shouldDisableMenu = (
+           id == android.R.id.paste ||
++            id == android.R.id.pasteAsPlainText ||
+             id == android.R.id.copy ||
+             id == android.R.id.cut
+           )
+@@ -57,16 +50,4 @@ class PasteInputActionCallback(editText: PasteInputEditText, disabled: Boolean,
+     }
+   }
+
+-  private fun getUriInClipboard() : Uri? {
+-    val clipboardManager = mEditText.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+-    val clipData = clipboardManager.primaryClip ?: return null
+-    val item = clipData.getItemAt(0) ?: return null
+-    val chars = item.text ?: return null
+-
+-    val text = chars.toString()
+-    return if (text.isNotEmpty()) {
+-      null
+-    } else item.uri
+-
+-  }
+ }
+diff --git a/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputEditText.kt b/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputEditText.kt
+index eca5e57..9b354af 100644
+--- a/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputEditText.kt
++++ b/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputEditText.kt
+@@ -1,6 +1,8 @@
+ package com.mattermost.pasteinputtext
+
+ import android.annotation.SuppressLint
++import android.content.ClipboardManager
++import android.content.Context
+ import android.os.Build
+ import android.view.inputmethod.EditorInfo
+ import android.view.inputmethod.InputConnection
+@@ -15,7 +17,7 @@ import java.lang.Exception
+ @SuppressLint("ViewConstructor")
+ class PasteInputEditText(context: ThemedReactContext) : ReactEditText(context) {
+   private lateinit var mOnPasteListener: IPasteInputListener
+-  private lateinit var mPasteEventDispatcher: EventDispatcher
++  private var mPasteEventDispatcher: EventDispatcher? = null
+   private var mDisabledCopyPaste: Boolean = false
+
+   fun setDisableCopyPaste(disabled: Boolean) {
+@@ -24,21 +26,47 @@ class PasteInputEditText(context: ThemedReactContext) : ReactEditText(context) {
+
+   fun setOnPasteListener(listener: IPasteInputListener, event: EventDispatcher?) {
+     mOnPasteListener = listener
+-    if (event != null) {
+-      mPasteEventDispatcher = event
+-    }
++    mPasteEventDispatcher = event
+   }
+
+-  fun getOnPasteListener() : IPasteInputListener {
+-    return mOnPasteListener
++  override fun onTextContextMenuItem(id: Int): Boolean {
++    if (id != android.R.id.paste && id != android.R.id.pasteAsPlainText) {
++      return super.onTextContextMenuItem(id)
++    }
++    if (mDisabledCopyPaste) return false
++    val dispatcher = mPasteEventDispatcher ?: return super.onTextContextMenuItem(id)
++    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
++    val clip = clipboard?.primaryClip ?: return super.onTextContextMenuItem(id)
++    if (id == android.R.id.pasteAsPlainText &&
++        (0 until clip.itemCount).any { !clip.getItemAt(it).text.isNullOrEmpty() }) {
++      return super.onTextContextMenuItem(id)
++    }
++    val image = (0 until clip.itemCount).firstNotNullOfOrNull { index ->
++      val uri = clip.getItemAt(index).uri ?: return@firstNotNullOfOrNull null
++      if (uri.scheme != "content") return@firstNotNullOfOrNull null
++      val type = try {
++        context.contentResolver.getType(uri)
++      } catch (_: SecurityException) {
++        null
++      }
++      if (type == null) return@firstNotNullOfOrNull null
++      uri.takeIf { type.startsWith("image/") }
++    }
++    if (image == null) return super.onTextContextMenuItem(id)
++    mOnPasteListener.onPaste(image, dispatcher)
++    return true
+   }
+
+   override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+     val ic = super.onCreateInputConnection(outAttrs) ?: return null
+
+-    EditorInfoCompat.setContentMimeTypes(outAttrs, arrayOf("*/*"))
++    EditorInfoCompat.setContentMimeTypes(outAttrs, arrayOf("image/*"))
+
+     val callback = InputConnectionCompat.OnCommitContentListener { inputContentInfo, flags, _ ->
++      val dispatcher = mPasteEventDispatcher ?: return@OnCommitContentListener false
++      if (mDisabledCopyPaste || !inputContentInfo.description.hasMimeType("image/*")) {
++        return@OnCommitContentListener false
++      }
+       val lacksPermission = (flags and InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0
+       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 && lacksPermission) {
+         try {
+@@ -48,10 +76,7 @@ class PasteInputEditText(context: ThemedReactContext) : ReactEditText(context) {
+         }
+       }
+
+-      if (!mDisabledCopyPaste) {
+-        getOnPasteListener().onPaste(inputContentInfo.contentUri, mPasteEventDispatcher)
+-      }
+-
++      mOnPasteListener.onPaste(inputContentInfo.contentUri, dispatcher)
+       true
+     }
+
+diff --git a/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputListener.kt b/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputListener.kt
+index 9afe1f0..3c375fb 100644
+--- a/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputListener.kt
++++ b/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteInputListener.kt
+@@ -3,6 +3,7 @@ package com.mattermost.pasteinputtext
+ import android.content.ClipboardManager
+ import android.content.Context
+ import android.net.Uri
++import android.provider.OpenableColumns
+ import android.util.Patterns
+ import android.webkit.MimeTypeMap
+ import android.webkit.URLUtil
+@@ -19,7 +20,15 @@ class PasteInputListener(editText: PasteInputEditText, surfaceId: Int) : IPasteI
+
+   override fun onPaste(itemUri: Uri, eventDispatcher: EventDispatcher?) {
+     val reactContext = mEditText.context as ReactContext
+-    reactContext.contentResolver.getType(itemUri) ?: return
++    val resolvedType = try {
++      reactContext.contentResolver.getType(itemUri)
++    } catch (_: SecurityException) {
++      null
++    } ?: return
++    if (itemUri.scheme == "content" && resolvedType.startsWith("image/")) {
++      emitContentImage(reactContext, itemUri, resolvedType, eventDispatcher)
++      return
++    }
+
+     var uriString: String = itemUri.toString()
+     val mimeType: String
+@@ -81,4 +90,39 @@ class PasteInputListener(editText: PasteInputEditText, surfaceId: Int) : IPasteI
+
+     eventDispatcher?.dispatchEvent(PasteTextInputPasteEvent(mSurfaceId, mEditText.id, event))
+   }
++
++  private fun emitContentImage(
++    context: ReactContext,
++    uri: Uri,
++    mimeType: String,
++    dispatcher: EventDispatcher?
++  ) {
++    val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
++    var name = if (extension == null) "clipboard-image" else "clipboard.$extension"
++    var size = 0L
++    try {
++      context.contentResolver.query(
++        uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null
++      )?.use { cursor ->
++        if (cursor.moveToFirst()) {
++          val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
++          if (nameIndex >= 0) cursor.getString(nameIndex)?.takeIf { it.isNotBlank() }?.let { name = it }
++          val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
++          if (sizeIndex >= 0) size = cursor.getLong(sizeIndex).coerceAtLeast(0)
++        }
++      }
++    } catch (_: RuntimeException) {
++      // A provider may serve the stream without exposing metadata.
++    }
++    val file = Arguments.createMap().apply {
++      putString("type", mimeType)
++      putDouble("fileSize", size.toDouble())
++      putString("fileName", name)
++      putString("uri", uri.toString())
++    }
++    val event = Arguments.createMap().apply {
++      putArray("data", Arguments.createArray().apply { pushMap(file) })
++    }
++    dispatcher?.dispatchEvent(PasteTextInputPasteEvent(mSurfaceId, mEditText.id, event))
++  }
+ }
+diff --git a/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteTextInputManager.kt b/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteTextInputManager.kt
+index 3f504a0..2bad419 100644
+--- a/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteTextInputManager.kt
++++ b/node_modules/@mattermost/react-native-paste-input/android/src/main/java/com/mattermost/pasteinputtext/PasteTextInputManager.kt
+@@ -15,16 +15,14 @@ import com.facebook.react.views.textinput.ReactTextInputManager
+ class PasteTextInputManager(context: ReactApplicationContext) : ReactTextInputManager() {
+
+   private var disableCopyPaste: Boolean = false
+-  private val mContext = context
+
+   override fun getName(): String = NAME
+
+   @ReactProp(name = "disableCopyPaste", defaultBoolean = false)
+   fun setDisableCopyPaste(editText: PasteInputEditText, disabled: Boolean) {
+     disableCopyPaste = disabled
+-    val eventDispatcher = getEventDispatcher(mContext, editText)
+-    editText.customInsertionActionModeCallback = PasteInputActionCallback(editText, disabled, eventDispatcher)
+-    editText.customSelectionActionModeCallback = PasteInputActionCallback(editText, disabled, eventDispatcher)
++    editText.customInsertionActionModeCallback = PasteInputActionCallback(editText, disabled)
++    editText.customSelectionActionModeCallback = PasteInputActionCallback(editText, disabled)
+     editText.setDisableCopyPaste(disabled)
+   }
+
+@@ -34,8 +32,7 @@ class PasteTextInputManager(context: ReactApplicationContext) : ReactTextInputMa
+
+   override fun createViewInstance(context: ThemedReactContext): PasteInputEditText {
+     val editText = PasteInputEditText(context)
+-    val eventDispatcher = getEventDispatcher(mContext, editText)
+-    editText.customInsertionActionModeCallback = PasteInputActionCallback(editText, disableCopyPaste, eventDispatcher)
+-    editText.customSelectionActionModeCallback = PasteInputActionCallback(editText, disableCopyPaste, eventDispatcher)
++    editText.customInsertionActionModeCallback = PasteInputActionCallback(editText, disableCopyPaste)
++    editText.customSelectionActionModeCallback = PasteInputActionCallback(editText, disableCopyPaste)
+     return editText
+   }
