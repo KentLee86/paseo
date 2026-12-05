@@ -338,11 +338,13 @@ function canShowNativeOutline(
 function OutlineOverlay({
   native,
   inset,
+  agentId,
   bottomOffset,
   outline,
 }: {
   native: boolean;
   inset: number;
+  agentId: string;
   bottomOffset?: number;
   outline: ReturnType<typeof useChatOutline>;
 }) {
@@ -353,6 +355,7 @@ function OutlineOverlay({
       activePrompt={outline.activePrompt}
       onJumpToPrompt={outline.jumpToPrompt}
       bottomOffset={bottomOffset}
+      agentId={agentId}
     />
   );
 }
@@ -1344,6 +1347,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             <OutlineOverlay
               native={showNativeOutline}
               inset={outlineInset}
+              agentId={agentId}
               outline={chatOutline}
               bottomOffset={bottomOverlayControlClearance ? scrollToBottomOffset : undefined}
             />

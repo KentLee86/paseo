@@ -5,6 +5,7 @@ import {
   formatOutlineTimestamp,
   layoutOutlineRows,
   restoreOutlineAnchor,
+  resolveQuickDirection,
   scrubOutlineIndex,
 } from "./mobile-outline-model";
 
@@ -54,5 +55,21 @@ describe("mobile outline rows", () => {
     ]);
     expect(scrubOutlineIndex(4, -1000, 8)).toBe(0);
     expect(scrubOutlineIndex(4, 1000, 8)).toBe(7);
+  });
+
+  it("distinguishes all eight quick-action directions and excludes a short drag", () => {
+    expect(resolveQuickDirection(8, -12)).toBeNull();
+    expect(
+      [
+        [40, 0],
+        [40, 40],
+        [0, 40],
+        [-40, 40],
+        [-40, 0],
+        [-40, -40],
+        [0, -40],
+        [40, -40],
+      ].map(([x, y]) => resolveQuickDirection(x, y)),
+    ).toEqual(["right", "down-right", "down", "down-left", "left", "up-left", "up", "up-right"]);
   });
 });

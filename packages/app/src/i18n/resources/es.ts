@@ -280,6 +280,7 @@ export const es: TranslationResources = {
     },
   },
   agentStream: {
+    quickActions: "Acciones rápidas",
     empty: "Comience a chatear con este agente...",
     scrollToBottom: "Desplazarse hacia abajo",
     historyLoadFailed: "No se pudo cargar el historial del agente",

@@ -280,6 +280,7 @@ export const ja: TranslationResources = {
     },
   },
   agentStream: {
+    quickActions: "クイックアクション",
     empty: "このエージェントとチャットを始めましょう...",
     scrollToBottom: "下にスクロール",
     historyLoadFailed: "エージェントの履歴を読み込めませんでした",

@@ -18,6 +18,7 @@ import { AppearanceText as Text } from "@/appearance/text";
 import { Button } from "@/components/ui/button";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useStableEvent } from "@/hooks/use-stable-event";
+import { useOptionalPaneContext } from "@/panels/pane-context";
 import { WindowSafeArea } from "@/window-layout";
 import { useStreamTopOverlayInset } from "../top-overlay";
 import { NATIVE_CHAT_OUTLINE_BUTTON_GAP, NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT } from "./geometry";
@@ -31,12 +32,14 @@ import {
   type OutlineRow,
 } from "./mobile-outline-model";
 import type { ActivePromptSource, ChatOutlinePrompt } from "./model";
+import { MobileQuickActions } from "./mobile-quick-actions";
 
 export interface ChatOutlineRailProps {
   prompts: ChatOutlinePrompt[];
   activePrompt: ActivePromptSource;
   onJumpToPrompt: (seq: number) => void;
   bottomOffset?: number;
+  agentId?: string;
 }
 
 const outlineRowKey = (row: OutlineRow) => row.key;
@@ -87,11 +90,16 @@ export function ChatOutlineRail({
   activePrompt,
   onJumpToPrompt,
   bottomOffset,
+  agentId,
 }: ChatOutlineRailProps) {
   const { t } = useTranslation();
   const topInset = useStreamTopOverlayInset();
   const title = t("settings.appearance.chatOutline.title");
   const [open, setOpen] = useState(false);
+  const pane = useOptionalPaneContext();
+  const copyCurrentAgentId = useStableEvent(() => {
+    if (agentId) void pane?.copyAgentId?.(agentId);
+  });
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
   const [scrub, setScrub] = useState<{ index: number; count: number; preview: string } | null>(
     null,
@@ -235,6 +243,18 @@ export function ChatOutlineRail({
           ) : null}
         </View>
       ) : null}
+      {Platform.OS === "android" &&
+      bottomOffset !== undefined &&
+      agentId &&
+      pane?.host === "main" &&
+      pane.openNewAgent &&
+      pane.copyAgentId ? (
+        <MobileQuickActions
+          bottom={bottomOffset + 54}
+          onOpenNewAgent={pane.openNewAgent}
+          onCopyAgentId={copyCurrentAgentId}
+        />
+      ) : null}
       {open ? (
         <Modal animationType="slide" onRequestClose={close} statusBarTranslucent>
           <WindowSafeArea>
@@ -289,7 +309,7 @@ const styles = StyleSheet.create((theme) => ({
   scrubPreview: {
     position: "absolute",
     bottom: "100%",
-    right: 0,
+    right: 54,
     width: 240,
     marginBottom: theme.spacing[2],
     gap: theme.spacing[1],

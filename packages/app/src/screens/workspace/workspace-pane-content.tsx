@@ -38,6 +38,8 @@ export interface BuildWorkspacePaneContentModelInput {
   onSetCurrentTabState: (state: WorkspaceTabDescriptor["state"]) => void;
   onOpenWorkspaceFile: (request: WorkspaceFileOpenRequest) => void;
   onOpenImportSheet: () => void;
+  onOpenNewAgent?: () => void;
+  onCopyAgentId?: (agentId: string) => Promise<void>;
 }
 
 export function buildWorkspacePaneContentModel({
@@ -54,6 +56,8 @@ export function buildWorkspacePaneContentModel({
   onSetCurrentTabState,
   onOpenWorkspaceFile,
   onOpenImportSheet,
+  onOpenNewAgent,
+  onCopyAgentId,
 }: BuildWorkspacePaneContentModelInput): WorkspacePaneContentModel {
   const registration = getPanelRegistration(tab.kind);
   invariant(registration, `No panel registration for kind: ${tab.kind}`);
@@ -76,6 +80,8 @@ export function buildWorkspacePaneContentModel({
       setCurrentTabState: onSetCurrentTabState,
       openFileInWorkspace: onOpenWorkspaceFile,
       openImportSheet: onOpenImportSheet,
+      openNewAgent: onOpenNewAgent,
+      copyAgentId: onCopyAgentId,
     },
   };
 }
@@ -102,6 +108,12 @@ export function WorkspacePaneContent({
   const setCurrentTabState = useStableEvent(paneContextValue.setCurrentTabState);
   const openFileInWorkspace = useStableEvent(paneContextValue.openFileInWorkspace);
   const openImportSheet = useStableEvent(paneContextValue.openImportSheet);
+  const openNewAgent = useStableEvent(() => paneContextValue.openNewAgent?.());
+  const copyAgentId = useStableEvent(async (agentId: string) => {
+    await paneContextValue.copyAgentId?.(agentId);
+  });
+  const hasOpenNewAgent = paneContextValue.openNewAgent !== undefined;
+  const hasCopyAgentId = paneContextValue.copyAgentId !== undefined;
   const stablePaneContextValue = useMemo(
     () => ({
       serverId: paneContextValue.serverId,
@@ -119,11 +131,17 @@ export function WorkspacePaneContent({
       setCurrentTabState,
       openFileInWorkspace,
       openImportSheet,
+      openNewAgent: hasOpenNewAgent ? openNewAgent : undefined,
+      copyAgentId: hasCopyAgentId ? copyAgentId : undefined,
     }),
     [
       closeCurrentTab,
       openFileInWorkspace,
       openImportSheet,
+      hasOpenNewAgent,
+      hasCopyAgentId,
+      openNewAgent,
+      copyAgentId,
       openTab,
       openPreferredTarget,
       openTargetToSide,
