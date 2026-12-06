@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 // eslint-disable-next-line no-restricted-imports -- verify plugin runtime does not leak raw ReactNative.
 import * as ReactNative from "react-native";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useRevealedText } from "@/hooks/use-revealed-text";
 import {
   OMITTED_REACT_NATIVE_EXPORTS,
@@ -1042,6 +1042,12 @@ it("binds imported getters to each originating installation across delayed callb
         calls.push(`${installation}/${serverId}`);
         return runtime.paseo;
       },
+      async rpc() {
+        throw new Error("Unexpected plugin RPC");
+      },
+      subscribeRpc() {
+        throw new Error("Unexpected plugin subscription");
+      },
     },
   });
   const source = bundle(`
@@ -1073,6 +1079,45 @@ it("binds imported getters to each originating installation across delayed callb
   ]);
   await first.cleanup();
   await second.cleanup();
+});
+
+it("binds the client module's cross-host functions to the calling installation ID", async () => {
+  const rpc = vi.fn().mockResolvedValue("reply");
+  const release = vi.fn().mockResolvedValue(undefined);
+  const subscribeRpc = vi.fn().mockReturnValue({ release });
+  const plugin = runPluginClientBundle(
+    { serverId: "alpha", pluginId: "custom-stash-id" },
+    `(function(require) {
+      const { hostRpc, hostSubscribe } = require("@getpaseo/plugin/client");
+      const { defineRpc, defineSubscription } = require("@getpaseo/plugin");
+      const { z } = require("zod");
+      const read = defineRpc({ name: "stash.read", input: z.string(), output: z.string() });
+      const watch = defineSubscription({ name: "stash.watch", input: z.string(), event: z.string() });
+      return { default() {
+        return async () => {
+          const reply = await hostRpc("beta", read, "prompt");
+          await hostSubscribe("beta", watch, reply, () => {}).release();
+        };
+      } };
+    })`,
+    { ...runtime, hosts: { ...runtime.hosts, rpc, subscribeRpc } },
+  );
+  await plugin.cleanup();
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    "custom-stash-id",
+    "beta",
+    expect.objectContaining({ name: "stash.read" }),
+    "prompt",
+  );
+  expect(subscribeRpc).toHaveBeenCalledExactlyOnceWith(
+    "custom-stash-id",
+    "beta",
+    expect.objectContaining({ name: "stash.watch" }),
+    "reply",
+    expect.any(Function),
+    undefined,
+  );
+  expect(release).toHaveBeenCalledOnce();
 });
 
 describe("file panels", () => {
