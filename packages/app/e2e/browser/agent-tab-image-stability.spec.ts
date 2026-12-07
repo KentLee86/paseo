@@ -190,6 +190,8 @@ test("browses images across timeline turns with a thumbnail strip and fit swipes
   const canvas = page.getByTestId("attachment-lightbox-canvas");
   await expect(firstThumb).toBeVisible();
   await expect(lastThumb).toBeVisible();
+  await expect(firstThumb.locator("img").first()).toBeVisible();
+  await expect(lastThumb.locator("img").first()).toBeVisible();
   await expect(count).toHaveText("2 / 2");
   await expect(canvas.locator("img").first()).toHaveJSProperty("naturalWidth", last.width);
 
