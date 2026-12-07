@@ -9,6 +9,7 @@
 ### Fixed
 
 - Dragging a zoomed image pans the preview instead of starting a native image drag on desktop and web.
+- Open PDFs inline on desktop instead of rejecting the preview when its viewer exceeds the URL length limit.
 
 ## 0.19.1 - 2026-12-03
 

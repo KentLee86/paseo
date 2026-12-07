@@ -32,7 +32,14 @@ const ORIGIN_WHITELIST = ["*"];
 // would arrive with no injected policy and a clean slate to egress from.
 const BASE_URL = "about:blank";
 
-export function FileHtmlPreview({ html, testID }: { html: string; testID?: string }) {
+export function FileHtmlPreview({
+  html,
+  testID,
+}: {
+  html: string;
+  inlineDocument?: boolean;
+  testID?: string;
+}) {
   const document = useMemo(() => withPreviewCsp(html), [html]);
   const source = useMemo(() => ({ html: document, baseUrl: BASE_URL }), [document]);
   const allowOnlyInitialDocument = useHtmlPreviewNavigationGuard(document);
