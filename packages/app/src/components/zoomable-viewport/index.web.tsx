@@ -16,12 +16,20 @@ import type { ZoomableViewportProps } from "./types";
 
 const DEFAULT_MAX_SCALE = 8;
 const DEFAULT_MIN_SCALE = 0.25;
+const SWIPE_DISTANCE = 56;
+const SWIPE_AXIS_RATIO = 1.5;
+const TRACKPAD_IDLE_MS = 140;
+
+function isAtFit(scale: number): boolean {
+  return Math.abs(scale - FIT_TRANSFORM.scale) < 0.001;
+}
 
 interface DragGesture {
   type: "drag";
   pointerId: number;
   startPoint: ViewportPoint;
   startTransform: ViewportTransform;
+  startedAtFit: boolean;
 }
 
 interface PinchGesture {
@@ -52,6 +60,7 @@ export function ZoomableViewport({
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
   onPressOutsideContent,
+  onFitSwipe,
   style,
   testID,
   wheelActivation = "modifier",
@@ -125,8 +134,41 @@ export function ZoomableViewport({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const activeCanvas = canvas;
-    function zoomWithWheel(event: WheelEvent) {
+    let trackpadTimer: number | undefined;
+    let trackpadDistance = 0;
+    function clearTrackpadSwipe() {
+      clearTimeout(trackpadTimer);
+      trackpadDistance = 0;
+    }
+    function handleWheel(event: WheelEvent) {
       const hasModifier = event.ctrlKey || event.metaKey;
+      if (
+        onFitSwipe &&
+        !hasModifier &&
+        event.deltaMode === 0 &&
+        Math.abs(event.deltaX) > Math.abs(event.deltaY) * SWIPE_AXIS_RATIO &&
+        isAtFit(transformRef.current.scale) &&
+        pointersRef.current.size === 0 &&
+        !event.shiftKey
+      ) {
+        event.preventDefault();
+        trackpadDistance += event.deltaX;
+        clearTimeout(trackpadTimer);
+        // Wait for momentum to end before changing the image (which can remount the viewport).
+        trackpadTimer = window.setTimeout(() => {
+          const delta = trackpadDistance;
+          clearTrackpadSwipe();
+          if (
+            Math.abs(delta) >= SWIPE_DISTANCE &&
+            isAtFit(transformRef.current.scale) &&
+            pointersRef.current.size === 0
+          ) {
+            onFitSwipe(delta > 0 ? 1 : -1);
+          }
+        }, TRACKPAD_IDLE_MS);
+        return;
+      }
+      clearTrackpadSwipe();
       if (wheelActivation === "modifier" && !hasModifier) return;
       event.preventDefault();
       const bounds = activeCanvas.getBoundingClientRect();
@@ -136,9 +178,12 @@ export function ZoomableViewport({
         y: event.clientY - bounds.top,
       });
     }
-    activeCanvas.addEventListener("wheel", zoomWithWheel, { passive: false });
-    return () => activeCanvas.removeEventListener("wheel", zoomWithWheel);
-  }, [wheelActivation, zoomAt]);
+    activeCanvas.addEventListener("wheel", handleWheel, { passive: false });
+    return () => {
+      clearTrackpadSwipe();
+      activeCanvas.removeEventListener("wheel", handleWheel);
+    };
+  }, [onFitSwipe, wheelActivation, zoomAt]);
 
   const beginPointer = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -161,6 +206,7 @@ export function ZoomableViewport({
       pointerId: event.pointerId,
       startPoint: points[0],
       startTransform: transformRef.current,
+      startedAtFit: isAtFit(transformRef.current.scale),
     };
     setIsDragging(transformRef.current.scale > 1);
   }, []);
@@ -219,34 +265,59 @@ export function ZoomableViewport({
     [commitTransform, fittedContent, limits, viewport],
   );
 
-  const endPointer = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    pointersRef.current.delete(event.pointerId);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    const remaining = Array.from(pointersRef.current.entries());
-    if (remaining.length === 1) {
-      const [pointerId, point] = remaining[0];
-      gestureRef.current = {
-        type: "drag",
-        pointerId,
-        startPoint: point,
-        startTransform: transformRef.current,
-      };
-      setIsDragging(transformRef.current.scale > 1);
-      return;
-    }
-    gestureRef.current = null;
-    setIsDragging(false);
-  }, []);
+  const endPointer = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!pointersRef.current.delete(event.pointerId)) return;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      const remaining = Array.from(pointersRef.current.entries());
+      if (remaining.length === 1) {
+        const [pointerId, point] = remaining[0];
+        gestureRef.current = {
+          type: "drag",
+          pointerId,
+          startPoint: point,
+          startTransform: transformRef.current,
+          startedAtFit: false, // This pointer was part of a pinch.
+        };
+        setIsDragging(transformRef.current.scale > 1);
+        return;
+      }
+      const gesture = gestureRef.current;
+      gestureRef.current = null;
+      setIsDragging(false);
+      if (
+        event.type !== "pointerup" ||
+        !onFitSwipe ||
+        gesture?.type !== "drag" ||
+        gesture.pointerId !== event.pointerId ||
+        !gesture.startedAtFit ||
+        !isAtFit(transformRef.current.scale)
+      ) {
+        return;
+      }
+      const dx = event.clientX - gesture.startPoint.x;
+      const dy = event.clientY - gesture.startPoint.y;
+      if (Math.abs(dx) >= SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy) * SWIPE_AXIS_RATIO) {
+        suppressClickRef.current = true;
+        onFitSwipe(dx < 0 ? 1 : -1);
+      }
+    },
+    [onFitSwipe],
+  );
 
   const handleDragStart = useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    // Native image dragging cancels the pointer stream needed by a zoomed pan.
+    // Native image dragging cancels both the pointer pan and the gallery swipe.
     const gesture = gestureRef.current;
-    if (gesture?.type === "drag" && gesture.startTransform.scale > FIT_TRANSFORM.scale) {
+    if (
+      gesture?.type === "drag" &&
+      (gesture.startTransform.scale > FIT_TRANSFORM.scale ||
+        (onFitSwipe && gesture.startedAtFit))
+    ) {
       event.preventDefault();
     }
-  }, []);
+  }, [onFitSwipe]);
 
   const handleCanvasClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -299,6 +370,7 @@ export function ZoomableViewport({
         onBlurCapture={handleBlur}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
+        onLostPointerCapture={endPointer}
         onPointerCancel={endPointer}
         onPointerDown={beginPointer}
         onPointerMove={movePointer}

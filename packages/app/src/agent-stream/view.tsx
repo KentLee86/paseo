@@ -311,6 +311,21 @@ const shouldDisableEntryExitAnimations = Platform.OS === "android";
 const scrollIndicatorFadeIn = shouldDisableEntryExitAnimations ? undefined : FadeIn.duration(200);
 const scrollIndicatorFadeOut = shouldDisableEntryExitAnimations ? undefined : FadeOut.duration(200);
 
+function ChatImageRow({
+  children,
+  epoch,
+  seq,
+  open,
+}: {
+  children: ReactNode;
+  epoch: string;
+  seq: number;
+  open: (image: OpenChatImage) => void;
+}) {
+  const value = useMemo(() => ({ cursor: { epoch, seq }, open }), [epoch, seq, open]);
+  return <ChatImageRowContext.Provider value={value}>{children}</ChatImageRowContext.Provider>;
+}
+
 function ScrollToBottomButton({
   nearBottom,
   isTimelineDetached,
@@ -1019,17 +1034,18 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const renderStreamItem = useCallback<RenderStreamItem>(
       (item, layoutItem) => {
         const content = renderStreamItemContent(item, layoutItem);
-        const position = !isWeb && !historyPagination &&
-          (item.kind === "user_message" || item.kind === "assistant_message") ? item.timelineCursor : undefined;
+        const position =
+          !historyPagination && (item.kind === "user_message" || item.kind === "assistant_message")
+            ? item.timelineCursor
+            : undefined;
         return renderStreamItemWithTurnFooter({
           content: position ? (
-            <ChatImageRowContext.Provider value={{
-              cursor: { epoch: position.epoch, seq: position.anchorSeq },
-              open: setOpenedImage,
-            }}>
+            <ChatImageRow epoch={position.epoch} seq={position.anchorSeq} open={setOpenedImage}>
               {content}
-            </ChatImageRowContext.Provider>
-          ) : content,
+            </ChatImageRow>
+          ) : (
+            content
+          ),
           layoutItem,
           turnIndent: getTurnIndent(layoutItem),
           strategy: streamRenderStrategy,

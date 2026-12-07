@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Browse a chat’s images from the thumbnail strip on desktop and web. Swipe sideways at fit size to move between images; drag to pan when zoomed in.
+
 ### Fixed
 
 - Dragging a zoomed image pans the preview instead of starting a native image drag on desktop and web.
