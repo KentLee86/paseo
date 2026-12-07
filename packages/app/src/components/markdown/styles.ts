@@ -35,7 +35,7 @@ export function createMarkdownStyles(
     markdownStyle: {
       paragraph,
       inlineMath: { color: paragraph.color },
-      math: { color: paragraph.color },
+      math: { color: paragraph.color, backgroundColor: theme.colors.surface2 },
       h1: heading(1.6),
       h2: heading(1.4),
       h3: heading(1.2),
