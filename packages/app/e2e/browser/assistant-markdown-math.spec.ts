@@ -15,6 +15,23 @@ test("renders inline exponents and display fractions without interpreting code a
     await expect(message.locator("math")).toHaveCount(2);
     await expect(message.locator("math msup").first()).toBeAttached();
     await expect(message.locator("math mfrac")).toHaveText("13");
+    const math = message.locator("math");
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect.poll(async () =>
+        math.evaluateAll((nodes) => {
+          const paragraph = nodes[0].closest("p");
+          if (!paragraph) throw new Error("Expected inline math in a paragraph");
+          const proseColor = getComputedStyle(paragraph).color;
+          return {
+            lightProse: Number(proseColor.match(/\d+/)?.[0]) >= 128,
+            mathMatchesProse:
+              getComputedStyle(nodes[0]).color === proseColor &&
+              getComputedStyle(nodes[1]).color === proseColor,
+          };
+        }),
+      ).toEqual({ lightProse: colorScheme === "dark", mathMatchesProse: true });
+    }
     await expect(message.locator("code")).toHaveText("$x$");
   } finally {
     await agent.cleanup();

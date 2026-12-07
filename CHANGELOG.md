@@ -10,6 +10,7 @@
 
 - Dragging a zoomed image pans the preview instead of starting a native image drag on desktop and web.
 - Open PDFs inline on desktop instead of rejecting the preview when its viewer exceeds the URL length limit.
+- Match inline and display math to the chat text color so equations stay readable in dark themes.
 
 ## 0.19.1 - 2026-12-03
 
