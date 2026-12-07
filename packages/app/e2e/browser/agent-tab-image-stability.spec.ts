@@ -130,6 +130,19 @@ test("opens a timeline image in a zoomable lightbox", async ({
     .poll(async () => (await transformedContent.boundingBox())?.width ?? 0)
     .toBeGreaterThan(canvasBox!.width);
 
+  // Start on the image itself, not the backdrop: Chromium can take that pointer
+  // away from the viewer to start a native image drag.
+  const zoomedBox = (await transformedContent.boundingBox())!;
+  const x = canvasBox!.x + canvasBox!.width / 2;
+  const y = canvasBox!.y + canvasBox!.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 100, y, { steps: 10 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await transformedContent.boundingBox())?.x ?? zoomedBox.x)
+    .toBeGreaterThan(zoomedBox.x + 50);
+
   await canvas.dblclick({ position: { x: canvasBox!.width / 2, y: canvasBox!.height / 2 } });
   await expect
     .poll(async () => Math.round((await transformedContent.boundingBox())?.width ?? 0))

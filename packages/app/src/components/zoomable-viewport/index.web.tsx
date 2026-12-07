@@ -240,6 +240,14 @@ export function ZoomableViewport({
     setIsDragging(false);
   }, []);
 
+  const handleDragStart = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    // Native image dragging cancels the pointer stream needed by a zoomed pan.
+    const gesture = gestureRef.current;
+    if (gesture?.type === "drag" && gesture.startTransform.scale > FIT_TRANSFORM.scale) {
+      event.preventDefault();
+    }
+  }, []);
+
   const handleCanvasClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       if (suppressClickRef.current) {
@@ -286,6 +294,7 @@ export function ZoomableViewport({
         data-testid={testID ? `${testID}-canvas` : undefined}
         onClick={handleCanvasClick}
         onDoubleClick={reset}
+        onDragStart={handleDragStart}
         onFocusCapture={handleFocus}
         onBlurCapture={handleBlur}
         onMouseEnter={handleMouseEnter}

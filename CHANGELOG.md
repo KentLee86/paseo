@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Dragging a zoomed image pans the preview instead of starting a native image drag on desktop and web.
+
 ## 0.19.1 - 2026-12-03
 
 ### Changed
