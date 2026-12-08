@@ -207,18 +207,11 @@ export function ChatOutlineRail({
 
   if (prompts.length === 0) return null;
 
+  const showBottomOutline = Platform.OS === "android" && bottomOffset !== undefined;
+
   return (
     <>
-      <Button
-        accessibilityLabel={title}
-        accessibilityState={expandedState}
-        leftIcon={List}
-        onPress={openList}
-        style={[styles.openButton, { top: topInset + NATIVE_CHAT_OUTLINE_BUTTON_GAP }]}
-        testID="mobile-chat-outline-open"
-        variant="secondary"
-      />
-      {Platform.OS === "android" && bottomOffset !== undefined ? (
+      {showBottomOutline ? (
         <View pointerEvents="box-none" style={[styles.bottomControls, { bottom: bottomOffset }]}>
           <GestureDetector gesture={scrubGesture}>
             <View collapsable={false}>
@@ -242,9 +235,18 @@ export function ChatOutlineRail({
             </View>
           ) : null}
         </View>
-      ) : null}
-      {Platform.OS === "android" &&
-      bottomOffset !== undefined &&
+      ) : (
+        <Button
+          accessibilityLabel={title}
+          accessibilityState={expandedState}
+          leftIcon={List}
+          onPress={openList}
+          style={[styles.openButton, { top: topInset + NATIVE_CHAT_OUTLINE_BUTTON_GAP }]}
+          testID="mobile-chat-outline-open"
+          variant="secondary"
+        />
+      )}
+      {showBottomOutline &&
       agentId &&
       pane?.host === "main" &&
       pane.openNewAgent &&
