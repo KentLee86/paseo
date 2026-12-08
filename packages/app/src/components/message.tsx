@@ -355,7 +355,7 @@ const userMessageStylesheet = StyleSheet.create((theme) => ({
 
 interface LocalUserMessageImagePillProps {
   image: AttachmentMetadata;
-  onOpen: (image: AttachmentMetadata) => void;
+  onOpen: () => void;
   accessibilityLabel: string;
 }
 
@@ -364,11 +364,8 @@ function LocalUserMessageImagePill({
   onOpen,
   accessibilityLabel,
 }: LocalUserMessageImagePillProps) {
-  const handlePress = useCallback(() => {
-    onOpen(image);
-  }, [onOpen, image]);
   return (
-    <AttachmentFrame onPress={handlePress} accessibilityLabel={accessibilityLabel}>
+    <AttachmentFrame onPress={onOpen} accessibilityLabel={accessibilityLabel}>
       <AttachmentThumbnail metadata={image} />
     </AttachmentFrame>
   );
@@ -378,7 +375,7 @@ interface DaemonUserMessageImagePillProps {
   image: DaemonUploadedImageAttachment;
   client?: DaemonClient | null;
   serverId?: string;
-  onOpen: (image: AttachmentMetadata) => void;
+  onOpen: () => void;
   accessibilityLabel: string;
 }
 
@@ -390,11 +387,6 @@ function DaemonUserMessageImagePill({
   accessibilityLabel,
 }: DaemonUserMessageImagePillProps) {
   const resolved = useDaemonUploadedImage({ image, client, serverId });
-  const handlePress = useCallback(() => {
-    if (resolved) {
-      onOpen(resolved);
-    }
-  }, [onOpen, resolved]);
   if (!resolved) {
     return (
       <AttachmentFrame accessibilityLabel={accessibilityLabel}>
@@ -403,7 +395,7 @@ function DaemonUserMessageImagePill({
     );
   }
   return (
-    <AttachmentFrame onPress={handlePress} accessibilityLabel={accessibilityLabel}>
+    <AttachmentFrame onPress={onOpen} accessibilityLabel={accessibilityLabel}>
       <AttachmentThumbnail metadata={resolved} />
     </AttachmentFrame>
   );
@@ -413,7 +405,7 @@ interface UserMessageImagePillProps {
   image: UserMessageImageAttachment;
   client?: DaemonClient | null;
   serverId?: string;
-  onOpen: (image: AttachmentMetadata) => void;
+  onOpen: () => void;
   accessibilityLabel: string;
 }
 
@@ -466,12 +458,15 @@ export const UserMessage = memo(function UserMessage({
   const revealsWithoutHover = useRevealsWithoutHover();
   const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
-  const [lightboxMetadata, setLightboxMetadata] = useState<AttachmentMetadata | null>(null);
-  const handleLightboxClose = useCallback(() => setLightboxMetadata(null), []);
-  const lightboxSource = useMemo<ImageLightboxSource | null>(
-    () => (lightboxMetadata ? { type: "attachment", metadata: lightboxMetadata } : null),
-    [lightboxMetadata],
-  );
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const handleLightboxClose = useCallback(() => setLightboxIndex(null), []);
+  const selectedImage = lightboxIndex === null ? undefined : images[lightboxIndex];
+  const lightboxSource = useMemo<ImageLightboxSource | null>(() => {
+    if (!selectedImage) return null;
+    return selectedImage.storageType === "daemon-upload"
+      ? { type: "upload", image: selectedImage, client, serverId }
+      : { type: "attachment", metadata: selectedImage };
+  }, [client, selectedImage, serverId]);
   const resolvedDisableOuterSpacing = useDisableOuterSpacing(disableOuterSpacing);
   const hasText = message.trim().length > 0;
   const hasImages = images.length > 0;
@@ -540,13 +535,13 @@ export const UserMessage = memo(function UserMessage({
           <MessagePreview itemId={itemId}>
             {hasImages ? (
               <View style={imagePreviewContainerStyle}>
-                {images.map((image) => (
+                {images.map((image, index) => (
                   <UserMessageImagePill
                     key={image.id}
                     image={image}
                     client={client}
                     serverId={serverId}
-                    onOpen={setLightboxMetadata}
+                    onOpen={() => setLightboxIndex(index)}
                     accessibilityLabel={t("composer.attachments.openImage")}
                   />
                 ))}
@@ -606,7 +601,13 @@ export const UserMessage = memo(function UserMessage({
           </View>
         ) : null}
       </View>
-      <AttachmentLightbox source={lightboxSource} onClose={handleLightboxClose} />
+      {lightboxSource !== null && lightboxIndex !== null ? (
+        <AttachmentLightbox
+          source={lightboxSource}
+          onClose={handleLightboxClose}
+          gallery={{ index: lightboxIndex, count: images.length, select: setLightboxIndex }}
+        />
+      ) : null}
     </View>
   );
 });
