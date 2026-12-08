@@ -379,7 +379,7 @@ function readDarwinSipStatus(runSync) {
   return { enabled: !disabled, raw: raw || `<exit ${result.status}>` };
 }
 
-function assertDarwinBundleEntitlements(appPath, { runSync, log }) {
+function assertDarwinBundleEntitlements(appPath, { runSync, log, localAdhoc }) {
   const expectedBundles = [
     {
       label: `${EXECUTABLE_NAME}.app`,
@@ -413,7 +413,7 @@ function assertDarwinBundleEntitlements(appPath, { runSync, log }) {
   ];
 
   for (const { label, bundlePath, expectedKeys } of expectedBundles) {
-    assertDarwinHardenedRuntimeFlag(bundlePath, label, runSync);
+    if (!localAdhoc) assertDarwinHardenedRuntimeFlag(bundlePath, label, runSync);
     const actualKeys = readDarwinBundleEntitlements(bundlePath, runSync);
     log(`Packaged desktop smoke: entitlements for ${label}: ${actualKeys.join(", ") || "<none>"}`);
     assert.deepEqual(
@@ -438,7 +438,7 @@ function runSyncChecked(runSync, command, args, options) {
   return result;
 }
 
-function assertDarwinAdhocAddonLibraryValidation(appPath, { runSync, arch, log, findAddon }) {
+function assertDarwinAdhocAddonLibraryValidation(appPath, { runSync, arch, log, findAddon, localAdhoc }) {
   const pluginHelperExecutable = getMacHelperExecutablePath(appPath, " (Plugin)");
   const genericHelperExecutable = getMacHelperExecutablePath(appPath, "");
   assertExecutable(pluginHelperExecutable, "Packaged Plugin Helper executable");
@@ -490,6 +490,8 @@ function assertDarwinAdhocAddonLibraryValidation(appPath, { runSync, arch, log, 
       `Packaged desktop smoke: Helper (Plugin) loaded ad-hoc-signed pty.node (exports: ${pluginStdout})`,
     );
 
+    if (localAdhoc) return;
+
     const sip = readDarwinSipStatus(runSync);
     const genericLoad = runSyncChecked(
       runSync,
@@ -534,12 +536,27 @@ function assertDarwinSigningAndLibraryValidation(appPath, deps = {}) {
 
   const runSync = deps.spawnSync ?? spawnSync;
   const log = deps.log ?? console.log;
-  assertDarwinBundleEntitlements(appPath, { runSync, log });
+  const localAdhoc = deps.localAdhoc === true;
+  if (localAdhoc) {
+    const signature = runSyncChecked(runSync, "codesign", ["-d", "-v", appPath], {
+      encoding: "utf8",
+      timeout: 15_000,
+    });
+    assert.equal(signature.status, 0, "Expected a signed local build");
+    assert.match(signature.stderr ?? "", /^Signature=adhoc$/m, "Expected an ad-hoc signature");
+    const verification = runSyncChecked(runSync, "codesign", ["--verify", "--deep", "--strict", appPath], {
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    assert.equal(verification.status, 0, verification.stderr || "Invalid ad-hoc signature");
+  }
+  assertDarwinBundleEntitlements(appPath, { runSync, log, localAdhoc });
   assertDarwinAdhocAddonLibraryValidation(appPath, {
     runSync,
     arch: deps.arch ?? process.arch,
     log,
     findAddon: deps.findBundledDarwinPtyAddon ?? findBundledDarwinPtyAddon,
+    localAdhoc,
   });
 }
 
@@ -1325,10 +1342,11 @@ async function smokePackagedDesktopApp({
   executablePath = getExecutablePath(appPath),
   launchArgs = [],
   expectedSandbox,
+  localAdhoc = false,
 }) {
   assertExecutable(executablePath, "Packaged app executable");
   assertLinuxDesktopIdentity(appPath);
-  assertDarwinSigningAndLibraryValidation(appPath);
+  assertDarwinSigningAndLibraryValidation(appPath, { localAdhoc });
   await smokeColdCliDaemonStart({ appPath });
 
   const userData = createTempDir("paseo-smoke-user-data-");
@@ -1455,7 +1473,8 @@ if (require.main === module) {
     process.exit(2);
   }
 
-  smokePackagedDesktopApp({ appPath }).catch((error) => {
+  const localAdhoc = process.argv.includes("--local-adhoc");
+  smokePackagedDesktopApp({ appPath, localAdhoc }).catch((error) => {
     const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
     process.stderr.write(`${message}\n`);
     process.exit(1);
