@@ -86,6 +86,8 @@ import { renderStreamRow, type RenderStreamItem } from "./stream-row";
 import { type NearBottom, useIsNearBottom, useNearBottom } from "./near-bottom";
 import { ChatOutlineRail } from "@/agent-stream/chat-outline/rail";
 import { useChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
+import { ChatImageRowContext, type OpenChatImage } from "./image-gallery/context";
+import { ChatImageGallery } from "./image-gallery/view";
 import { CHAT_COLUMN_RAIL_DATASET, useChatOutlineRail } from "@/chat-rail";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
@@ -403,6 +405,11 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const transformTimelineItem = useInstalledTimelineTransform(resolvedServerId);
 
     const client = useSessionStore((state) => state.sessions[resolvedServerId]?.client ?? null);
+    const supportsPromptIndex = useSessionStore(
+      (state) => state.sessions[resolvedServerId]?.serverInfo?.features?.agentTimelinePromptIndex === true,
+    );
+    const [openedImage, setOpenedImage] = useState<OpenChatImage | null>(null);
+    const closeImageGallery = useCallback(() => setOpenedImage(null), []);
     const sessionStreamHead = useSessionStore((state) =>
       state.sessions[resolvedServerId]?.agentStreamHead?.get(agentId),
     );
@@ -627,18 +634,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     }, [baseRenderModel.segments.liveHead, mountedHistoryMessageIds]);
     const outlineRail = useChatOutlineRail();
     const outlineInset = outlineRail.inset;
-    const chatOutline = useChatOutline({
-      agentId,
-      serverId: resolvedServerId,
-      timelineEpoch,
-      tail: effectiveStreamItems,
-      head: effectiveStreamHead,
-      enabled: outlineRail.enabled,
-      viewportRef,
-      onJumpError: handleTimelineHistoryLoadError,
-      mountedHistoryMessageIds,
-      revealLoadedMessage: revealLoadedHistory,
-    });
+    const showNativeOutline = !isWeb && isActive && timelineEpoch !== null && supportsPromptIndex && !historyPagination;
 
     useImperativeHandle(
       ref,
@@ -708,6 +704,21 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       }
       return revealLoadedHistory(messageId);
     });
+    const chatOutline = useChatOutline({
+      agentId,
+      serverId: resolvedServerId,
+      timelineEpoch,
+      tail: effectiveStreamItems,
+      head: effectiveStreamHead,
+      enabled: outlineRail.enabled || showNativeOutline,
+      viewportRef,
+      onJumpError: handleTimelineHistoryLoadError,
+      mountedHistoryMessageIds,
+      revealLoadedMessage: isWeb ? revealLoadedHistory : revealLoadedMessage,
+    });
+    useEffect(() => {
+      setOpenedImage(null);
+    }, [agentId, isActive, resolvedServerId, timelineEpoch, timelineRewindSeq]);
     // Read through a stable event so a collapse rerun does not change the renderer identity;
     // nested rows are revised through `historyRowRevision`.
     const getTurnIndent = useStableEvent((layoutItem: StreamLayoutItem): TurnIndent => {
@@ -1010,8 +1021,17 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const renderStreamItem = useCallback<RenderStreamItem>(
       (item, layoutItem) => {
         const content = renderStreamItemContent(item, layoutItem);
+        const position = !isWeb && !historyPagination &&
+          (item.kind === "user_message" || item.kind === "assistant_message") ? item.timelineCursor : undefined;
         return renderStreamItemWithTurnFooter({
-          content,
+          content: position ? (
+            <ChatImageRowContext.Provider value={{
+              cursor: { epoch: position.epoch, seq: position.anchorSeq },
+              open: setOpenedImage,
+            }}>
+              {content}
+            </ChatImageRowContext.Provider>
+          ) : content,
           layoutItem,
           turnIndent: getTurnIndent(layoutItem),
           strategy: streamRenderStrategy,
@@ -1022,6 +1042,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       [
         getTurnIndent,
         handleForkAssistantTurn,
+        historyPagination,
         readOnly,
         renderStreamItemContent,
         streamRenderStrategy,
@@ -1253,11 +1274,23 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 </UserMessageExpansionContext.Provider>
               </ToolCallExpansionContext.Provider>
             </MessageOuterSpacingProvider>
-            {outlineInset > 0 && chatOutline.prompts.length >= 2 ? (
+            {(showNativeOutline && chatOutline.prompts.length > 0) ||
+            (outlineInset > 0 && chatOutline.prompts.length >= 2) ? (
               <ChatOutlineRail
                 prompts={chatOutline.prompts}
                 activePrompt={chatOutline.activePrompt}
                 onJumpToPrompt={chatOutline.jumpToPrompt}
+              />
+            ) : null}
+            {openedImage && isActive && openedImage.cursor.epoch === timelineEpoch ? (
+              <ChatImageGallery
+                client={client}
+                agentId={agentId}
+                serverId={resolvedServerId}
+                workspaceRoot={workspaceRoot}
+                opened={openedImage}
+                onClose={closeImageGallery}
+                onJump={chatOutline.jumpToTimelineRow}
               />
             ) : null}
             <ScrollToBottomButton

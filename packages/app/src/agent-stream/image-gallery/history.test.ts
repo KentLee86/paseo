@@ -1,0 +1,237 @@
+import type { FetchAgentTimelinePayload } from "@getpaseo/client/internal/daemon-client";
+import { expect, it, vi } from "vitest";
+import { loadChatImageHistory, type ChatImageEntry } from "./history";
+
+const epoch = "epoch-1";
+const cursor = (seq: number) => ({ epoch, seq });
+type PageRow = FetchAgentTimelinePayload["entries"][number];
+
+function row(seqStart: number, item: PageRow["item"], seqEnd = seqStart): PageRow {
+  return {
+    item,
+    provider: "claude",
+    timestamp: "2026-12-01T00:00:00.000Z",
+    seqStart,
+    seqEnd,
+    sourceSeqRanges: [{ startSeq: seqStart, endSeq: seqEnd }],
+    collapsed: [seqStart === seqEnd ? "identity" : "assistant_merge"],
+  };
+}
+
+function reply(seq: number, text: string, end?: number) {
+  return row(seq, { type: "assistant_message", text }, end);
+}
+
+function page(overrides: Partial<FetchAgentTimelinePayload> = {}): FetchAgentTimelinePayload {
+  return {
+    requestId: "request-1",
+    agentId: "agent-1",
+    agent: null,
+    epoch,
+    direction: "tail",
+    projection: "projected",
+    reset: false,
+    staleCursor: false,
+    gap: false,
+    startCursor: cursor(20),
+    endCursor: cursor(30),
+    window: { minSeq: 1, maxSeq: 30, nextSeq: 31 },
+    hasNewer: false,
+    hasOlder: false,
+    entries: [],
+    error: null,
+    ...overrides,
+  };
+}
+
+function setup() {
+  const fetchAgentTimeline =
+    vi.fn<Parameters<typeof loadChatImageHistory>[0]["client"]["fetchAgentTimeline"]>();
+  const onEntries = vi.fn<(entries: readonly ChatImageEntry[]) => void>();
+  const isCurrent = vi.fn(() => true);
+  return {
+    fetchAgentTimeline,
+    onEntries,
+    isCurrent,
+    load: () =>
+      loadChatImageHistory({
+        client: { fetchAgentTimeline },
+        agentId: "agent-1",
+        epoch,
+        workspaceRoot: "/workspace",
+        isCurrent,
+        onEntries,
+      }),
+  };
+}
+
+it("publishes newest page first, then prepends images in chat order without merging distinct rows", async () => {
+  const h = setup();
+  const upload = {
+    id: "upload-1",
+    path: "/uploads/a.png",
+    fileName: "a.png",
+    mimeType: "image/png",
+    size: 144,
+  };
+  const recentReply = reply(
+    22,
+    "![Screenshot][shot] ![Duplicate](../shot.png) ![](https://example.com/a.png)\n\n[shot]: ../shot.png",
+    29,
+  );
+  const requestRow = row(20, {
+    type: "user_message",
+    text: "![Not an attachment](prompt.png)",
+    images: [upload, upload],
+  });
+  h.fetchAgentTimeline
+    .mockResolvedValueOnce(page({ hasOlder: true, entries: [recentReply, requestRow] }))
+    .mockResolvedValueOnce(
+      page({
+        direction: "before",
+        startCursor: cursor(10),
+        endCursor: cursor(19),
+        hasOlder: true,
+        entries: [row(12, { type: "reasoning", text: "![Ignore](reasoning.png)" })],
+      }),
+    )
+    .mockResolvedValueOnce(
+      page({
+        direction: "before",
+        startCursor: cursor(1),
+        endCursor: cursor(12),
+        entries: [
+          reply(2, "![Previously](../shot.png) and `![Not really](code.png)`"),
+          reply(10, "![Overlapping row](overlap.png)"),
+        ],
+      }),
+    );
+
+  await h.load();
+
+  expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(3);
+  expect(h.fetchAgentTimeline).toHaveBeenNthCalledWith(
+    1,
+    "agent-1",
+    expect.objectContaining({ direction: "tail", projection: "projected" }),
+  );
+  expect(h.fetchAgentTimeline).toHaveBeenNthCalledWith(
+    2,
+    "agent-1",
+    expect.objectContaining({ direction: "before", projection: "projected", cursor: cursor(20) }),
+  );
+  expect(h.fetchAgentTimeline).toHaveBeenNthCalledWith(
+    3,
+    "agent-1",
+    expect.objectContaining({ direction: "before", projection: "projected", cursor: cursor(10) }),
+  );
+  const latest = [
+    {
+      cursor: cursor(20),
+      identity: upload.id,
+      source: { type: "upload", image: { ...upload, storageType: "daemon-upload" } },
+      label: "a.png",
+    },
+    {
+      cursor: cursor(22),
+      identity: "../shot.png",
+      source: { type: "markdown", source: "../shot.png" },
+      label: "Screenshot",
+    },
+    {
+      cursor: cursor(22),
+      identity: "https://example.com/a.png",
+      source: { type: "markdown", source: "https://example.com/a.png" },
+      label: "Image",
+    },
+  ];
+  expect(h.onEntries.mock.calls.map(([entries]) => entries)).toEqual([
+    latest,
+    latest,
+    [
+      {
+        cursor: cursor(2),
+        identity: "../shot.png",
+        source: { type: "markdown", source: "../shot.png" },
+        label: "Previously",
+      },
+      ...latest,
+    ],
+  ]);
+});
+
+it("stops an in-flight older page from publishing after the active chat changes", async () => {
+  const h = setup();
+  const older = Promise.withResolvers<FetchAgentTimelinePayload>();
+  const started = Promise.withResolvers<void>();
+  h.fetchAgentTimeline
+    .mockResolvedValueOnce(page({ hasOlder: true, entries: [reply(22, "![Recent](recent.png)")] }))
+    .mockImplementationOnce(() => {
+      started.resolve();
+      return older.promise;
+    });
+
+  const loading = h.load();
+  await started.promise;
+  expect(h.onEntries).toHaveBeenCalledExactlyOnceWith([
+    {
+      cursor: cursor(22),
+      identity: "recent.png",
+      source: { type: "markdown", source: "recent.png" },
+      label: "Recent",
+    },
+  ]);
+  h.isCurrent.mockReturnValue(false);
+  older.resolve(
+    page({
+      direction: "before",
+      startCursor: cursor(10),
+      endCursor: cursor(19),
+      entries: [reply(10, "![Old](old.png)")],
+      hasOlder: true,
+    }),
+  );
+  await loading;
+  expect(h.onEntries).toHaveBeenCalledTimes(1);
+  expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(2);
+});
+
+it.each<[string, Partial<FetchAgentTimelinePayload>]>([
+  ["changed epoch", { epoch: "epoch-2" }],
+  ["reset", { reset: true }],
+  ["stale cursor", { staleCursor: true }],
+  ["reported gap", { gap: true }],
+  ["wrong cursor epoch", { endCursor: { epoch: "epoch-2", seq: 19 } }],
+  ["missing cursor", { startCursor: null }],
+  ["non-advancing cursor", { startCursor: cursor(20), endCursor: cursor(22) }],
+  ["uncovered span", { endCursor: cursor(18) }],
+])("does not publish or follow an older page with %s", async (_reason, overrides) => {
+  const h = setup();
+  h.fetchAgentTimeline.mockResolvedValueOnce(page({ hasOlder: true })).mockResolvedValueOnce(
+    page({
+      direction: "before",
+      startCursor: cursor(10),
+      endCursor: cursor(19),
+      entries: [reply(11, "![Old](old.png)")],
+      hasOlder: true,
+      ...overrides,
+    }),
+  );
+
+  await h.load();
+
+  expect(h.onEntries).toHaveBeenCalledExactlyOnceWith([]);
+  expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(2);
+});
+
+it("publishes an empty index for a chat without a timeline", async () => {
+  const h = setup();
+  h.fetchAgentTimeline.mockResolvedValueOnce(
+    page({ startCursor: null, endCursor: null, window: { minSeq: 0, maxSeq: 0, nextSeq: 1 } }),
+  );
+
+  await h.load();
+
+  expect(h.onEntries).toHaveBeenCalledExactlyOnceWith([]);
+  expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(1);
+});

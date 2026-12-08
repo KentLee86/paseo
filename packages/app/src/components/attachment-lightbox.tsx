@@ -8,52 +8,36 @@ import X from "lucide-react-native/icons/x";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { useTranslation } from "react-i18next";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import type { AttachmentMetadata } from "@/attachments/types";
-import { useDaemonUploadedImage } from "@/attachments/use-daemon-uploaded-image";
-import {
-  type AttachmentPreviewUrl,
-  useAttachmentPreviewUrl,
-} from "@/attachments/use-attachment-preview-url";
+import { useLightboxPreview, type ImageLightboxSource } from "./use-lightbox-preview";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { isWeb } from "@/constants/platform";
 import { SPACING } from "@/styles/theme";
 import { WindowChromeRootRegion } from "@/utils/desktop-window";
 import { ZoomableImage } from "@/components/zoomable-viewport/image";
-import type { ViewportSize } from "@/components/zoomable-viewport/geometry";
 import { useGlobalOverlayLayer } from "@/lib/overlay-root";
 import { WindowSafeArea } from "@/window-layout";
-import type { DaemonUploadedImageAttachment } from "@/types/stream";
 
-export type ImageLightboxSource =
-  | { type: "attachment"; metadata: AttachmentMetadata }
-  | {
-      type: "upload";
-      image: DaemonUploadedImageAttachment;
-      client?: Pick<DaemonClient, "readFile"> | null;
-      serverId?: string;
-    }
-  | { type: "uri"; uri: string; contentSize?: ViewportSize };
+export type { ImageLightboxSource } from "./use-lightbox-preview";
 
 interface AttachmentLightboxProps {
   source: ImageLightboxSource | null;
   onClose: () => void;
   gallery?: { index: number; count: number; select: (index: number) => void };
+  selectionKey?: string;
+  filmstrip?: ReactNode;
 }
 
 const LIGHTBOX_FIT = { padding: SPACING[4], maxWidth: 960, maxHeight: 640 };
 
-export function AttachmentLightbox({ source, onClose, gallery }: AttachmentLightboxProps) {
+export function AttachmentLightbox({
+  source,
+  onClose,
+  gallery,
+  selectionKey,
+  filmstrip,
+}: AttachmentLightboxProps) {
   const { t } = useTranslation();
-  const uploaded = useDaemonUploadedImage({
-    image: source?.type === "upload" ? source.image : null,
-    client: source?.type === "upload" ? source.client : null,
-    serverId: source?.type === "upload" ? source.serverId : undefined,
-  });
-  const metadata = source?.type === "attachment" ? source.metadata : uploaded;
-  const attachmentPreview = useAttachmentPreviewUrl(metadata);
-  const image: AttachmentPreviewUrl =
-    source?.type === "uri" ? { status: "ready", url: source.uri } : attachmentPreview;
+  const image = useLightboxPreview(source);
   const url = image.status === "ready" ? image.url : null;
   const contentSize = source?.type === "uri" ? source.contentSize : undefined;
   const [errored, setErrored] = useState(false);
@@ -64,7 +48,7 @@ export function AttachmentLightbox({ source, onClose, gallery }: AttachmentLight
 
   useEffect(() => {
     setErrored(false);
-  }, [metadata?.id, url]);
+  }, [source, url]);
 
   // The image belongs to the panel that opened it and closes for good when that panel leaves the
   // screen. On web the Modal portals out of the hidden panel, and the hidden chat is frozen on the
@@ -138,9 +122,20 @@ export function AttachmentLightbox({ source, onClose, gallery }: AttachmentLight
                 {failed ? (
                   <Text style={styles.errorText}>{t("message.attachments.imageLoadFailed")}</Text>
                 ) : null}
+                {!url || failed ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("message.attachments.closeImage")}
+                    onPress={onClose}
+                    style={[styles.galleryButton, styles.closeUnavailable]}
+                    testID="attachment-lightbox-close-unavailable"
+                  >
+                    <X color="white" size={24} />
+                  </Pressable>
+                ) : null}
                 {!failed && url ? (
                   <ZoomableImage
-                    key={index}
+                    key={selectionKey ?? index}
                     accessibilityLabel={t("composer.attachments.openImage")}
                     actions={actions}
                     contentSize={contentSize}
@@ -153,8 +148,12 @@ export function AttachmentLightbox({ source, onClose, gallery }: AttachmentLight
                     uri={url}
                   />
                 ) : null}
+                {filmstrip}
                 {count > 1 ? (
-                  <View pointerEvents="box-none" style={styles.galleryControls}>
+                  <View
+                    pointerEvents="box-none"
+                    style={[styles.galleryControls, filmstrip ? styles.aboveFilmstrip : undefined]}
+                  >
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={t("message.attachments.previousImage")}
@@ -252,6 +251,8 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     gap: theme.spacing[2],
   },
+  aboveFilmstrip: { bottom: 88 },
+  closeUnavailable: { position: "absolute", right: 8, top: 8 },
   galleryButton: {
     width: 44,
     height: 44,
