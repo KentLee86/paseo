@@ -150,6 +150,60 @@ test("opens a timeline image in a zoomable lightbox", async ({
   await expectAgentReadyToInterrupt(page);
 });
 
+test("browses images across timeline turns with a thumbnail strip and fit swipes", async ({
+  imageWorkspace: workspace,
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const first = await createSmallAssistantPng(workspace, {
+    alt: "Older timeline image",
+    fileName: "older-gallery-image.png",
+    width: 128,
+    height: 80,
+  });
+  const last = await createSmallAssistantPng(workspace, {
+    alt: "Newer timeline image",
+    fileName: "newer-gallery-image.png",
+    width: 144,
+    height: 90,
+  });
+  const agent = await createSettledMockAgent(workspace, "Chat image gallery");
+  await emitSettledAssistantImage(workspace.client, agent, first);
+  await emitSettledAssistantImage(workspace.client, agent, last);
+  await openAssistantImageTimeline(page, agent);
+  await expectAssistantImageRendered(page, last);
+
+  await page.getByRole("button", { name: last.alt }).click();
+  const strip = page.getByTestId("chat-image-filmstrip");
+  const firstThumb = strip.getByRole("button", { name: `1. ${first.alt}` });
+  const lastThumb = strip.getByRole("button", { name: `2. ${last.alt}` });
+  const count = page.getByTestId("attachment-lightbox-count");
+  const canvas = page.getByTestId("attachment-lightbox-canvas");
+  await expect(firstThumb).toBeVisible();
+  await expect(lastThumb).toBeVisible();
+  await expect(firstThumb.locator("img").first()).toBeVisible();
+  await expect(lastThumb.locator("img").first()).toBeVisible();
+  await expect(count).toHaveText("2 / 2");
+  await expect(canvas.locator("img").first()).toHaveJSProperty("naturalWidth", last.width);
+
+  const box = (await canvas.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 115, y, { steps: 12 });
+  await page.mouse.up();
+  await expect(count).toHaveText("1 / 2");
+  await expect(canvas.locator("img").first()).toHaveJSProperty("naturalWidth", first.width);
+
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(95, 0);
+  await expect(count).toHaveText("2 / 2");
+  await firstThumb.click();
+  await expect(count).toHaveText("1 / 2");
+  await expect(canvas.locator("img").first()).toHaveJSProperty("naturalWidth", first.width);
+});
+
 test("reloading a timeline reserves image height without a load-time scroll jump", async ({
   imageWorkspace: workspace,
   page,
