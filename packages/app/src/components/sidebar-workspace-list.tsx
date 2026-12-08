@@ -52,6 +52,10 @@ import {
   useHosts,
   useHostRuntimeConnectionStatus,
 } from "@/runtime/host-runtime";
+import {
+  planProjectPinReorder,
+  PROJECT_WORKSPACE_PIN_RANK_KEY,
+} from "@/components/sidebar/project-workspace-pin";
 import type { PinnedSidebarGroups } from "@/hooks/use-sidebar-pins";
 import {
   useSidebarWorkspacePinController,
@@ -1631,12 +1635,21 @@ function ProjectBlock({
     () => createWorkspaceVisibilityPolicy<SidebarWorkspacePlacement>(workspaceEntriesByKey),
     [workspaceEntriesByKey],
   );
+  const projectPinnedCount = project.projectPinnedCount ?? 0;
+  const pinnedWorkspaces = useMemo(
+    () => project.workspaces.slice(0, projectPinnedCount),
+    [project.workspaces, projectPinnedCount],
+  );
+  const sortableWorkspaces = useMemo(
+    () => (projectPinnedCount > 0 ? project.workspaces.slice(projectPinnedCount) : project.workspaces),
+    [project.workspaces, projectPinnedCount],
+  );
   const {
     leadingItem: leadingWorkspace,
     visibleItems: visibleWorkspaces,
     canToggle: canToggleWorkspaces,
   } = useLimitedSidebarGroup({
-    items: project.workspaces,
+    items: sortableWorkspaces,
     selection: selectionEnabled ? activeWorkspaceSelection : null,
     expanded: workspacesExpanded,
     policy: visibilityPolicy,
@@ -1732,6 +1745,54 @@ function ProjectBlock({
 
   const toast = useToast();
   const { t } = useTranslation();
+  const updatingPins = useRef(false);
+  const [pinListRevision, setPinListRevision] = useState(0);
+  const handleProjectPinDragEnd = useCallback(
+    (next: SidebarWorkspacePlacement[], movedKey: string) => {
+      if (updatingPins.current) {
+        setPinListRevision((revision) => revision + 1);
+        return;
+      }
+      const updates = planProjectPinReorder(
+        pinnedWorkspaces.map(({ workspaceKey }) => ({
+          workspaceKey,
+          rank: workspaceEntriesByKey.get(workspaceKey)?.projectPinRank,
+        })),
+        next.map(({ workspaceKey }) => workspaceKey),
+        movedKey,
+      );
+      if (updates.length === 0) {
+        if (next.some((item, index) => item.workspaceKey !== pinnedWorkspaces[index]?.workspaceKey)) {
+          setPinListRevision((revision) => revision + 1);
+        }
+        return;
+      }
+      updatingPins.current = true;
+      void (async () => {
+        try {
+          const requests = updates.map(({ workspaceKey, rank }) => {
+            const workspace = workspaceEntriesByKey.get(workspaceKey);
+            const client = workspace && getHostRuntimeStore().getClient(workspace.serverId);
+            if (!workspace?.projectPinned || !client) {
+              throw new Error(t("sidebar.workspace.toasts.hostDisconnected"));
+            }
+            return { workspace, client, rank };
+          });
+          for (const { workspace, client, rank } of requests) {
+            await client.setWorkspaceMetadata(workspace.workspaceId, {
+              [PROJECT_WORKSPACE_PIN_RANK_KEY]: rank,
+            });
+          }
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : t("sidebar.workspace.toasts.hostDisconnected"));
+          setPinListRevision((revision) => revision + 1);
+        } finally {
+          updatingPins.current = false;
+        }
+      })();
+    },
+    [pinnedWorkspaces, t, toast, workspaceEntriesByKey],
+  );
   const [isRemovingProject, setIsRemovingProject] = useState(false);
 
   const handleRemoveProject = useCallback(() => {
@@ -1800,6 +1861,27 @@ function ProjectBlock({
       const leadingWorkspaceRow = leadingWorkspace ? renderWorkspaceRow(leadingWorkspace) : null;
       projectChildren = (
         <>
+          {projectPinnedCount > 1 ? (
+            <DraggableList
+              key={pinListRevision}
+              testID={`sidebar-project-pinned-${project.viewKey}`}
+              data={pinnedWorkspaces}
+              keyExtractor={workspaceKeyExtractor}
+              renderItem={renderWorkspace}
+              onDragEnd={handleProjectPinDragEnd}
+              extraData={activeWorkspaceSelectionKey(activeWorkspaceSelection)}
+              scrollEnabled={false}
+              useDragHandle
+              nestable={useNestable}
+              simultaneousGestureRef={parentGestureRef}
+              gestureHostPresented={dragGestureHostActive}
+              containerStyle={styles.workspaceListContainer}
+            />
+          ) : pinnedWorkspaces[0] ? (
+            <View style={styles.workspaceListContainer} testID={`sidebar-project-pinned-${project.viewKey}`}>
+              {renderWorkspaceRow(pinnedWorkspaces[0])}
+            </View>
+          ) : null}
           {manualSort ? (
             <>
               {leadingWorkspaceRow}
@@ -2295,8 +2377,12 @@ function ProjectModeList({
         if (current.collapsedProjectKeys.has(project.viewKey) || project.workspaces.length === 0) {
           continue;
         }
+        const pinnedCount = project.projectPinnedCount ?? 0;
+        for (let index = 0; index < pinnedCount; index += 1) {
+          keys.push(project.workspaces[index]!.workspaceKey);
+        }
         const { leadingItem, visibleItems } = selectSidebarGroupVisibility({
-          items: project.workspaces,
+          items: pinnedCount > 0 ? project.workspaces.slice(pinnedCount) : project.workspaces,
           selection,
           expanded: current.expandedProjectKeys.has(project.viewKey),
           policy,
