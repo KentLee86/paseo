@@ -23,5 +23,5 @@ export function PdfPanel({ file }: PluginFilePanelProps) {
   }), [bytes, t]);
   if (state.status === "error") return <Text>{state.error.message}</Text>;
   if (!html) return <FilePanelLoading />;
-  return <FileHtmlPreview html={html} testID="file-pdf-preview" />;
+  return <FileHtmlPreview html={html} inlineDocument testID="file-pdf-preview" />;
 }

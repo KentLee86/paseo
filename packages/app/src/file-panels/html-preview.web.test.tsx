@@ -35,4 +35,26 @@ describe("FileHtmlPreview on web", () => {
       delete window.paseoDesktop;
     }
   });
+
+  it("opens a generated document above the desktop URL limit in an isolated frame", () => {
+    window.paseoDesktop = { platform: "darwin" };
+    try {
+      const html = `<h1>Generated PDF viewer</h1><!--${" ".repeat(750_000)}-->`;
+      const view = render(<FileHtmlPreview html={html} inlineDocument testID="preview" />);
+      const preview = within(view.container);
+      const frame = preview.getByTestId("preview");
+      expect(frame.getAttribute("src")).toBeNull();
+      expect(frame.getAttribute("srcdoc")).toContain("<h1>Generated PDF viewer</h1>");
+      expect(frame.getAttribute("srcdoc")).toMatch(
+        /^<!doctype html><meta http-equiv="Content-Security-Policy"/,
+      );
+      expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+      view.rerender(
+        <FileHtmlPreview html="<h1>Another PDF viewer</h1>" inlineDocument testID="preview" />,
+      );
+      expect(preview.getByTestId("preview")).not.toBe(frame);
+    } finally {
+      delete window.paseoDesktop;
+    }
+  });
 });
