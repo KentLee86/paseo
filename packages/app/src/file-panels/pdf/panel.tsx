@@ -1,4 +1,5 @@
-import { useFileBytes, type PluginFilePanelProps } from "@getpaseo/plugin/client";
+import { useFileBytes } from "@getpaseo/plugin/client";
+import type { BuiltinFilePanelProps } from "../panels";
 import { Buffer } from "buffer";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,7 @@ import { FileHtmlPreview } from "../html-preview";
 import { FilePanelLoading } from "../loading";
 import { pdfPreviewDocument } from "./document";
 
-export function PdfPanel({ file }: PluginFilePanelProps) {
+export function PdfPanel({ file }: BuiltinFilePanelProps) {
   const state = useFileBytes(file);
   const bytes = state.status === "ready" ? state.bytes : null;
   const { t } = useTranslation();
