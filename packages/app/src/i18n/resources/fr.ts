@@ -1513,6 +1513,8 @@ export const fr: TranslationResources = {
         rename: "Renommer l’espace de travail",
         pin: "Épingler en haut",
         unpin: "Désépingler",
+        pinInProject: "Épingler dans le projet",
+        unpinInProject: "Désépingler du projet",
         select: "Sélectionner",
         archive: "Archiver",
         archiveWorkspace: "Archiver l’espace de travail",

@@ -1473,6 +1473,8 @@ export const zhCN: TranslationResources = {
         rename: "重命名 workspace",
         pin: "置顶",
         unpin: "取消置顶",
+        pinInProject: "在项目内置顶",
+        unpinInProject: "取消项目内置顶",
         select: "选择",
         archive: "归档",
         archiveWorkspace: "归档工作区",

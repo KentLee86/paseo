@@ -113,6 +113,28 @@ function twoProjectInput(groupMode: "project" | "status") {
 }
 
 describe("buildSidebarProjection", () => {
+
+  it("uses daemon ranks for unpinned manual order and keeps project pins first", () => {
+    const first = makeWorkspace("first");
+    const second = makeWorkspace("second");
+    const pinned = makeWorkspace("pin");
+    const local = {
+      ...projectionInput(),
+      projects: [makeProject([second.placement, first.placement, pinned.placement])],
+      pinnedKeys: { pinnedWorkspaceKeys: [], pinnedAtByKey: {} },
+      workspaceEntriesByKey: new Map([
+        [first.entry.workspaceKey, { ...first.entry, workspaceOrderRank: 1024 }],
+        [second.entry.workspaceKey, { ...second.entry, workspaceOrderRank: 2048 }],
+        [pinned.entry.workspaceKey, { ...pinned.entry, projectPinned: true }],
+      ]),
+    };
+    const keys = (manualWorkspaceOrder: boolean) =>
+      buildSidebarProjection({ ...local, manualWorkspaceOrder })
+        .pinnedGroups.unpinnedProjects[0]!.workspaces.map(({ workspaceKey }) => workspaceKey);
+    expect(keys(true)).toEqual(["srv:pin", "srv:first", "srv:second"]);
+    expect(keys(false)).toEqual(["srv:pin", "srv:second", "srv:first"]);
+  });
+
   // The rule that outlived the bug it was written for: a project icon is fetched per project, so
   // whatever a mode groups by, the rows it produces can only reference projects already covered.
   for (const groupMode of ["project", "status"] as const) {
@@ -151,6 +173,31 @@ describe("buildSidebarProjection", () => {
       { serverId: "srv", workspaceId: "pinned" },
       { serverId: "srv", workspaceId: "unpinned" },
     ]);
+  });
+
+  it("hoists project pins only within their own project and restores the base order on unpin", () => {
+    const input = projectionInput();
+    const regular = makeWorkspace("regular");
+    const projectPin = makeWorkspace("project-pin");
+    const other = makeWorkspace("other", "done", [], "other-project");
+    input.projects[0]!.workspaces.push(regular.placement, projectPin.placement);
+    input.projects.push(makeProject([other.placement], "other-project"));
+    input.workspaceEntriesByKey.set(regular.entry.workspaceKey, regular.entry);
+    input.workspaceEntriesByKey.set(other.entry.workspaceKey, other.entry);
+    input.workspaceEntriesByKey.set(projectPin.entry.workspaceKey, { ...projectPin.entry, projectPinned: true });
+
+    const pinned = buildSidebarProjection(input);
+    expect(pinned.pinnedGroups.pinnedChats.map((entry) => entry.workspaceId)).toEqual(["pinned"]);
+    expect(pinned.pinnedGroups.unpinnedProjects.map((project) => project.workspaces.map((row) => row.workspaceId)))
+      .toEqual([["project-pin", "unpinned", "regular"], ["other"]]);
+    expect(pinned.pinnedGroups.unpinnedProjects[0]?.projectPinnedCount).toBe(1);
+    expect(pinned.shortcutModel.shortcutTargets.map((item) => item.workspaceId))
+      .toEqual(["pinned", "project-pin", "unpinned", "regular", "other"]);
+
+    input.workspaceEntriesByKey.set(projectPin.entry.workspaceKey, projectPin.entry);
+    const unpinned = buildSidebarProjection(input);
+    expect(unpinned.pinnedGroups.unpinnedProjects[0]?.workspaces.map((row) => row.workspaceId))
+      .toEqual(["unpinned", "regular", "project-pin"]);
   });
 
   it("keeps pinned chats above status groups and removes them from those groups", () => {
