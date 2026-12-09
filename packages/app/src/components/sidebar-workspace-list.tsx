@@ -100,6 +100,10 @@ import { useToast } from "@/contexts/toast-context";
 import { SidebarToastClearance } from "@/components/sidebar/sidebar-toast-region";
 import { getForgePresentation, normalizeForge } from "@/git/forge";
 import { hasVisibleOrderChanged, mergeWithRemainder } from "@/utils/sidebar-reorder";
+import {
+  planSharedWorkspaceReorder,
+  WORKSPACE_MANUAL_ORDER_RANK_KEY,
+} from "@/components/sidebar/workspace-manual-order";
 import { confirmDialog } from "@/utils/confirm-dialog";
 import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import { SidebarStatusWorkspaceList } from "@/components/sidebar/sidebar-status-list";
@@ -1736,15 +1740,61 @@ function ProjectBlock({
     [renderWorkspaceRow],
   );
 
-  const handleWorkspaceDragEnd = useCallback(
-    (workspaces: SidebarWorkspacePlacement[]) => {
-      onWorkspaceReorder(project.viewKey, workspaces);
-    },
-    [onWorkspaceReorder, project.viewKey],
-  );
-
   const toast = useToast();
   const { t } = useTranslation();
+  const savingWorkspaceOrder = useRef(false);
+  const [workspaceListRevision, setWorkspaceListRevision] = useState(0);
+  const handleWorkspaceDragEnd = useCallback(
+    (workspaces: SidebarWorkspacePlacement[], movedKey: string) => {
+      if (savingWorkspaceOrder.current) {
+        setWorkspaceListRevision((revision) => revision + 1);
+        return;
+      }
+      const moved = workspaces.find(({ workspaceKey }) => workspaceKey === movedKey);
+      const client = moved && getHostRuntimeStore().getClient(moved.serverId);
+      const projectId = project.hosts.find(({ serverId }) => serverId === moved?.serverId)?.projectId;
+      if (!projectId || client?.getLastServerInfoMessage()?.features?.entityMetadata !== true) {
+        onWorkspaceReorder(project.viewKey, workspaces);
+        return;
+      }
+      const updates = planSharedWorkspaceReorder(
+        sortableWorkspaces,
+        workspaces,
+        movedKey,
+        (workspaceKey) => workspaceEntriesByKey.get(workspaceKey)?.workspaceOrderRank,
+      );
+      if (updates.length === 0) {
+        // Host interleaving is local, even when each host's own subsequence is shared.
+        onWorkspaceReorder(project.viewKey, workspaces);
+        setWorkspaceListRevision((revision) => revision + 1);
+        return;
+      }
+
+      const workspaceIds = new Map(
+        sortableWorkspaces.map(({ workspaceKey, workspaceId }) => [workspaceKey, workspaceId]),
+      );
+      savingWorkspaceOrder.current = true;
+      void (async () => {
+        try {
+          for (const { workspaceKey, rank } of updates) {
+            await client.setWorkspaceMetadata(workspaceIds.get(workspaceKey)!, {
+              [WORKSPACE_MANUAL_ORDER_RANK_KEY]: { projectId, rank },
+            });
+          }
+          onWorkspaceReorder(project.viewKey, workspaces);
+        } catch (error) {
+          toast.error(
+            error instanceof Error ? error.message : t("sidebar.workspace.toasts.hostDisconnected"),
+          );
+          setWorkspaceListRevision((revision) => revision + 1);
+        } finally {
+          savingWorkspaceOrder.current = false;
+        }
+      })();
+    },
+    [onWorkspaceReorder, project.hosts, project.viewKey, sortableWorkspaces, t, toast, workspaceEntriesByKey],
+  );
+
   const updatingPins = useRef(false);
   const [pinListRevision, setPinListRevision] = useState(0);
   const handleProjectPinDragEnd = useCallback(
@@ -1886,6 +1936,7 @@ function ProjectBlock({
             <>
               {leadingWorkspaceRow}
               <DraggableList
+                key={workspaceListRevision}
                 testID={`sidebar-workspace-list-${project.viewKey}`}
                 data={visibleWorkspaces}
                 keyExtractor={workspaceKeyExtractor}
