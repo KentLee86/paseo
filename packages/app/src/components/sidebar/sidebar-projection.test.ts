@@ -113,6 +113,28 @@ function twoProjectInput(groupMode: "project" | "status") {
 }
 
 describe("buildSidebarProjection", () => {
+
+  it("uses daemon ranks for unpinned manual order and keeps project pins first", () => {
+    const first = makeWorkspace("first");
+    const second = makeWorkspace("second");
+    const pinned = makeWorkspace("pin");
+    const local = {
+      ...projectionInput(),
+      projects: [makeProject([second.placement, first.placement, pinned.placement])],
+      pinnedKeys: { pinnedWorkspaceKeys: [], pinnedAtByKey: {} },
+      workspaceEntriesByKey: new Map([
+        [first.entry.workspaceKey, { ...first.entry, workspaceOrderRank: 1024 }],
+        [second.entry.workspaceKey, { ...second.entry, workspaceOrderRank: 2048 }],
+        [pinned.entry.workspaceKey, { ...pinned.entry, projectPinned: true }],
+      ]),
+    };
+    const keys = (manualWorkspaceOrder: boolean) =>
+      buildSidebarProjection({ ...local, manualWorkspaceOrder })
+        .pinnedGroups.unpinnedProjects[0]!.workspaces.map(({ workspaceKey }) => workspaceKey);
+    expect(keys(true)).toEqual(["srv:pin", "srv:first", "srv:second"]);
+    expect(keys(false)).toEqual(["srv:pin", "srv:second", "srv:first"]);
+  });
+
   // The rule that outlived the bug it was written for: a project icon is fetched per project, so
   // whatever a mode groups by, the rows it produces can only reference projects already covered.
   for (const groupMode of ["project", "status"] as const) {

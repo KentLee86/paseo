@@ -19,6 +19,7 @@ import {
   type SidebarShortcutModel,
   type SidebarShortcutSection,
 } from "@/utils/sidebar-shortcuts";
+import { applySharedWorkspaceOrder } from "./workspace-manual-order";
 import { statusWorkspaceGroups, type SidebarWorkspaceGroup } from "./sidebar-labels";
 
 export interface SidebarProjection {
@@ -43,6 +44,7 @@ export interface SidebarProjectionInput {
   workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
   projectNamesByViewKey: Map<string, string>;
   groupMode: SidebarGroupMode;
+  manualWorkspaceOrder?: boolean;
   pinnedCollapsed: boolean;
   collapsedProjectKeys: ReadonlySet<string>;
   collapsedWorkspaceGroupKeys: ReadonlySet<string>;
@@ -57,9 +59,6 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
   });
   if (input.groupMode === "project") {
     pinnedGroups.unpinnedProjects = pinnedGroups.unpinnedProjects.map((project) => {
-      if (!project.workspaces.some((workspace) => input.workspaceEntriesByKey.get(workspace.workspaceKey)?.projectPinned)) {
-        return project;
-      }
       const pinned: SidebarProjectEntry["workspaces"] = [];
       const rest: SidebarProjectEntry["workspaces"] = [];
       for (const workspace of project.workspaces) {
@@ -73,7 +72,14 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
         if (right === undefined) return -1;
         return left - right || (a.workspaceKey < b.workspaceKey ? -1 : a.workspaceKey > b.workspaceKey ? 1 : 0);
       });
-      return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(rest) };
+      const ordered = input.manualWorkspaceOrder
+        ? applySharedWorkspaceOrder(
+            rest,
+            (key) => input.workspaceEntriesByKey.get(key)?.workspaceOrderRank,
+          )
+        : rest;
+      if (pinned.length === 0 && ordered === rest) return project;
+      return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(ordered) };
     });
   }
   const pinnedWorkspaceKeys = new Set(input.pinnedKeys.pinnedWorkspaceKeys);
