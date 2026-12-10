@@ -3,10 +3,31 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Fragment } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useChatOutline } from "./use-chat-outline";
 import { createActivePromptPublisher } from "./model";
 import { ChatOutlineRail } from "./rail.js";
 
 const { platform } = vi.hoisted(() => ({ platform: { OS: "android" } }));
+vi.mock("@/runtime/host-runtime", () => ({
+  getHostRuntimeStore: () => ({
+    getClient: () => ({
+      listAgentTimelinePrompts: async () => ({ epoch: "delegate", prompts: [] }),
+      fetchAgentTimeline: async () => ({
+        agentId: "delegate",
+        epoch: "delegate",
+        direction: "tail",
+        projection: "projected",
+        entries: [
+          {
+            seqStart: 9,
+            timestamp: "2026-12-09T00:00:00.000Z",
+            item: { type: "assistant_message", text: "Delegated reply" },
+          },
+        ],
+      }),
+    }),
+  }),
+}));
 vi.mock("react-native", async (importOriginal) => {
   const native = await importOriginal<typeof import("react-native")>();
   return {
@@ -39,6 +60,29 @@ const prompts = [{ seq: 1, timestamp: "2026-12-05T00:00:00Z", preview: "Earlier 
 
 describe("native chat outline entry point", () => {
   afterEach(cleanup);
+
+  it("opens a delegated chat's response from the single Android floating button", async () => {
+    platform.OS = "android";
+    const onJump = vi.fn();
+    function DelegatedOutline() {
+      const outline = useChatOutline({
+        agentId: "delegate",
+        serverId: "host",
+        timelineEpoch: "delegate",
+        tail: [],
+        head: undefined,
+        enabled: true,
+        viewportRef: { current: null },
+        onJumpError: vi.fn(),
+      });
+      return <ChatOutlineRail {...outline} bottomOffset={80} onJumpToPrompt={onJump} />;
+    }
+    render(<DelegatedOutline />);
+    fireEvent.click(await screen.findByTestId("mobile-chat-outline-scrub"));
+    expect(screen.queryByTestId("mobile-chat-outline-open")).toBeNull();
+    fireEvent.click(screen.getByText("Delegated reply"));
+    expect(onJump).toHaveBeenCalledExactlyOnceWith(9);
+  });
 
   it.each([
     ["android", 80, "mobile-chat-outline-scrub", "mobile-chat-outline-open"],

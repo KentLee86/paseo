@@ -12,11 +12,14 @@ import {
   type ActivePromptSource,
   type ChatOutlinePrompt,
 } from "./model";
+import { useAssistantOutline } from "./use-assistant-outline";
 
-const NO_PROMPTS: ChatOutlinePrompt[] = [];
 const NO_STREAM_ITEMS: StreamItem[] = [];
 
-type TimelineRowCursor = { epoch: string; seq: number };
+interface TimelineRowCursor {
+  epoch: string;
+  seq: number;
+}
 
 interface PendingTimelineJump {
   requestId: number;
@@ -28,6 +31,8 @@ export interface UseChatOutlineInput {
   agentId: string;
   serverId: string;
   timelineEpoch: string | null;
+  rewindSeq?: number | null;
+  assistantOutlineEnabled?: boolean;
   tail: StreamItem[];
   head: StreamItem[] | undefined;
   enabled: boolean;
@@ -74,12 +79,19 @@ export function useChatOutline({
   tail,
   head,
   enabled,
+  rewindSeq = null,
+  assistantOutlineEnabled = enabled,
   viewportRef,
   onJumpError,
   mountedHistoryMessageIds,
   revealLoadedMessage,
 }: UseChatOutlineInput): ChatOutline {
-  const [index, setIndex] = useState<AgentTimelinePromptIndexPayload | null>(null);
+  const scope = JSON.stringify([serverId, agentId, timelineEpoch, rewindSeq]);
+  const [indexResult, setIndex] = useState<{
+    scope: string;
+    payload: AgentTimelinePromptIndexPayload;
+  } | null>(null);
+  const index = enabled && indexResult?.scope === scope ? indexResult.payload : null;
   const [pendingJump, setPendingJump] = useState<PendingTimelineJump | null>(null);
   const [activePrompt] = useState(createActivePromptPublisher);
   const readingSeqRef = useRef<number | null>(null);
@@ -89,7 +101,6 @@ export function useChatOutline({
   // address it directly, for example from an image viewer.
   const indexedTail = enabled ? tail : NO_STREAM_ITEMS;
   const loadedHead = head ?? NO_STREAM_ITEMS;
-  const prompts = enabled && index && index.epoch === timelineEpoch ? index.prompts : NO_PROMPTS;
 
   // The viewed timeline already owns live delivery and reconnect catch-up. Its complete
   // loaded items (including rows outside the mounted window) invalidate the prompt index.
@@ -102,7 +113,18 @@ export function useChatOutline({
     ? Math.max(tailPromptSeq, latestPromptSeqIn(loadedHead, timelineEpoch))
     : -1;
 
-  useEffect(() => setIndex(null), [agentId, enabled, serverId, timelineEpoch]);
+  const assistantEntries = useAssistantOutline({
+    agentId,
+    serverId,
+    epoch:
+      assistantOutlineEnabled && index?.prompts.length === 0 && latestPromptSeq < 0
+        ? timelineEpoch
+        : null,
+    scope,
+    tail,
+    head,
+  });
+  const prompts = index?.prompts.length ? index.prompts : assistantEntries;
 
   // Only a timeline the daemon has served can be indexed. A draft's optimistic stream has no
   // epoch, and its id names no agent the daemon knows.
@@ -124,7 +146,7 @@ export function useChatOutline({
             requestId === nextIndexRequestIdRef.current &&
             shouldAcceptPromptIndexEpoch(timelineEpoch, payload.epoch)
           ) {
-            setIndex(payload);
+            setIndex({ scope, payload });
           }
           return undefined;
         })
@@ -134,7 +156,7 @@ export function useChatOutline({
     return () => {
       active = false;
     };
-  }, [agentId, enabled, serverId, timelineEpoch, latestPromptSeq]);
+  }, [agentId, enabled, serverId, timelineEpoch, latestPromptSeq, scope]);
 
   // The transcript resolves display rows (including Markdown blocks and plugin cards) to
   // timeline positions. The outline uses the complete index, including unloaded prompts.
@@ -154,7 +176,7 @@ export function useChatOutline({
     return () => {
       nextJumpRequestIdRef.current += 1;
     };
-  }, [activePrompt, agentId, serverId, timelineEpoch]);
+  }, [activePrompt, scope]);
 
   // The transcript reports its reading position long before the index arrives, and a reader
   // who never scrolls would otherwise sit on an unmarked rail.

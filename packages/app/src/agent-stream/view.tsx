@@ -777,13 +777,15 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       agentId,
       serverId: resolvedServerId,
       timelineEpoch,
+      rewindSeq: timelineRewindSeq,
       tail: effectiveStreamItems,
       head: effectiveStreamHead,
+      assistantOutlineEnabled: isActive && (showNativeOutline || outlineInset > 0),
       enabled: outlineRail.enabled || showNativeOutline,
       viewportRef,
       onJumpError: handleTimelineHistoryLoadError,
       mountedHistoryMessageIds,
-      revealLoadedMessage: isWeb ? revealLoadedHistory : revealLoadedMessage,
+      revealLoadedMessage,
     });
     useEffect(() => {
       setOpenedImage(null);
