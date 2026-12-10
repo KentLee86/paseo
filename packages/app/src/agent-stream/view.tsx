@@ -627,18 +627,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     }, [baseRenderModel.segments.liveHead, mountedHistoryMessageIds]);
     const outlineRail = useChatOutlineRail();
     const outlineInset = outlineRail.inset;
-    const chatOutline = useChatOutline({
-      agentId,
-      serverId: resolvedServerId,
-      timelineEpoch,
-      tail: effectiveStreamItems,
-      head: effectiveStreamHead,
-      enabled: outlineRail.enabled,
-      viewportRef,
-      onJumpError: handleTimelineHistoryLoadError,
-      mountedHistoryMessageIds,
-      revealLoadedMessage: revealLoadedHistory,
-    });
 
     useImperativeHandle(
       ref,
@@ -707,6 +695,20 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         return true;
       }
       return revealLoadedHistory(messageId);
+    });
+    const chatOutline = useChatOutline({
+      agentId,
+      serverId: resolvedServerId,
+      timelineEpoch,
+      rewindSeq: timelineRewindSeq,
+      tail: effectiveStreamItems,
+      head: effectiveStreamHead,
+      assistantOutlineEnabled: isActive && outlineInset > 0 && !historyPagination,
+      enabled: outlineRail.enabled,
+      viewportRef,
+      onJumpError: handleTimelineHistoryLoadError,
+      mountedHistoryMessageIds,
+      revealLoadedMessage,
     });
     // Read through a stable event so a collapse rerun does not change the renderer identity;
     // nested rows are revised through `historyRowRevision`.
