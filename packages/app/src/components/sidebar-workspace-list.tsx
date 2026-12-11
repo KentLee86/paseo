@@ -138,6 +138,7 @@ import {
   useSidebarDisplayModel,
   type SidebarEntriesStore,
 } from "@/components/sidebar/sidebar-model";
+import { resolveProjectSort } from "@/components/sidebar/sidebar-sort";
 import { SidebarStatusWorkspaceList } from "@/components/sidebar/sidebar-status-list";
 import type { SidebarWorkspaceGroup } from "@/components/sidebar/sidebar-labels";
 import {
@@ -2701,10 +2702,9 @@ function ProjectModeList({
       const sessions = useSessionStore.getState();
       let fullProjects = allProjects;
       if (view.hostFilters.length > 0) {
+        const projectSort = resolveProjectSort(view.workspaceSort);
         const sort =
-          view.workspaceSort === "manual" || workspaceSortSupported
-            ? view.workspaceSort
-            : undefined;
+          projectSort === "manual" || workspaceSortSupported ? projectSort : undefined;
         // Include cached projects and rows on filtered hosts when switching the shared sort.
         fullProjects = buildSidebarProjectsFromStructure(
           composeWorkspaceStructure({
