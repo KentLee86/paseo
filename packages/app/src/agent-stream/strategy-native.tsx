@@ -258,6 +258,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
   const { state: historyStartPaginationState, controller: historyStartPagination } =
     useHistoryStartPagination({
       initiallyVisible: !isInitialHistoryLoading,
+      fillOnMount: false,
       read: getHistoryStartPaginationInput,
       load: async () => onNearHistoryStart(),
       scheduleSettle: () => scheduleHistoryStartSettle(),
@@ -801,6 +802,18 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
             <ThemedLoadingSpinner size="small" uniProps={foregroundMutedColorMapping} />
           </View>
         )}
+        {!isLoadingOperation &&
+          historyStartPaginationState.status === "dormant" &&
+          hasOlderHistory && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={retryHistoryStart}
+              testID="load-older-history-button"
+            >
+              {t("loadOlderHistory.load")}
+            </Button>
+          )}
         {!isLoadingOperation &&
           historyStartPaginationState.status === "failed" &&
           hasOlderHistory && (

@@ -936,6 +936,7 @@ function serializeTimeline(timeline: CachedTimeline): StoredTimeline | null {
   const start = findMountedWindowStart({
     items: canonicalItems,
     minMountedCount: MAX_TIMELINE_ITEMS,
+    maxMountedCount: MAX_TIMELINE_ITEMS,
   });
   const items = canonicalItems
     .slice(start)
@@ -1198,6 +1199,12 @@ export class ReplicaCache {
     try {
       const stored = parseStoredPayload(StoredTimelineSchema, row.payload);
       if (stored.agentId !== agentId) return undefined;
+      // Older caches aligned to an entire turn even when it contained thousands of rows.
+      if (stored.items.length > MAX_TIMELINE_ITEMS) {
+        stored.items = stored.items.slice(-MAX_TIMELINE_ITEMS);
+        stored.range = null;
+        stored.hasOlder = false;
+      }
       return deserializeTimeline(stored) ?? undefined;
     } catch {
       await this.deleteInvalidRow(row);

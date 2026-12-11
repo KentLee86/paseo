@@ -12,7 +12,7 @@ deltas have been consumed.
 The invariants are:
 
 > A continuously subscribed client applies every committed row in order. Opening or resuming an
-> agent establishes the daemon's current tail in one complete-turn request, with older history reachable
+> agent establishes the daemon's current tail in one bounded request, with older history reachable
 > through backward pagination.
 
 Every item is bounded before it enters either delivery path, because a timeline page is one
@@ -106,11 +106,12 @@ leave the chat on pre-rewind history while the new epoch streams.
 
 Initialization timeouts guard lack of catch-up progress, not the full multi-page sync. A successful page that queues the next `after` page refreshes the watchdog.
 
-Opening or resuming an agent fetches the latest available turns with a soft target of 40
-projected items. Backward pages and prompt-jump windows also include whole turns, including
-all currently available rows of an active run. There is no per-turn cap: a large run can
-exceed the target. Local history mounting uses the same boundaries so revealing older rows
-does not change the collapse state of a turn already displayed.
+Opening a chat fetches at most 40 projected items without expanding its final turn. Ordinary
+backward pages use the same bound, so a partial final turn cannot make the next page overlap
+and be rejected. Prompt-jump windows and explicit whole-turn readers retain turn alignment.
+The initial tool-group summary describes the loaded part of the turn; loading its earlier
+rows expands that same group. Previously, a soft 40-item target could fetch hundreds of rows
+from one long run before the first screen appeared.
 
 `wholeTurns` is a preference negotiated once at the client fetch boundary. Hosts advertising
 `features.wholeTurnTimeline` receive it; other hosts receive the existing item-based request.
@@ -120,8 +121,10 @@ Source coverage still includes interleaved tool updates.
 
 Canonical IDs define runs. With missing IDs, human prompts, heartbeats and typed received
 agent messages each start a fallback turn. This deterministic fallback is shared by paging
-and presentation; it cannot recover historical batching or steering. An underfilled viewport
-loads older history until it fills or history is exhausted. Further history is user-driven.
+and presentation; it cannot recover historical batching or steering. Native opening reveals
+the measured first page even when it underfills the viewport. Older loading begins only after
+a user scroll or the Earlier messages button. Once requested, short pages may continue until
+the viewport fills or history is exhausted. Web retains its initial fill policy.
 
 A failed catch-up or subscription reconcile retries on its own, doubling from 1s to a 30s ceiling.
 A fixed 1s retry turned a persistent daemon-side refusal — a Codex thread that already has an active
