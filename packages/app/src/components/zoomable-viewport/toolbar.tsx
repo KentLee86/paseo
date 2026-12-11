@@ -20,6 +20,7 @@ interface ViewportToolbarProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   scale: number;
+  resetEnabled?: boolean;
   visible: boolean;
 }
 
@@ -35,6 +36,7 @@ export const ViewportToolbar = React.memo(function ViewportToolbar({
   onZoomIn,
   onZoomOut,
   scale,
+  resetEnabled,
   visible,
 }: ViewportToolbarProps) {
   const { t } = useTranslation();
@@ -55,7 +57,7 @@ export const ViewportToolbar = React.memo(function ViewportToolbar({
       icon: Scan,
       label: t("message.diagram.resetZoom"),
       onPress: onReset,
-      disabled: scale === 1,
+      disabled: !(resetEnabled ?? scale !== 1),
     },
     ...actions.map((action) => ({ ...action, disabled: false })),
   ];

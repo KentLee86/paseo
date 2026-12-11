@@ -126,6 +126,7 @@ export function AttachmentLightbox({
           contentSize={contentSize}
           fit={LIGHTBOX_FIT}
           minScale={0.25}
+          panMode="free"
           onError={handleImageError}
           onPressOutsideContent={onClose}
           onFitSwipe={count > 1 ? step : undefined}
