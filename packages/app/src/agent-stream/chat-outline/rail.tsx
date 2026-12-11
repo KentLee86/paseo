@@ -1,6 +1,7 @@
+import * as Haptics from "expo-haptics";
 import List from "lucide-react-native/icons/list";
 import X from "lucide-react-native/icons/x";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FlatList,
@@ -21,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { CenteredDialog } from "@/components/ui/centered-dialog";
 import { SearchField } from "@/components/ui/search-field";
 import { PressHighlight } from "@/components/ui/press-highlight";
+import { supportsTouchHaptics } from "@/constants/touch-timing";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { useOptionalPaneContext } from "@/panels/pane-context";
 import { WindowSafeArea } from "@/window-layout";
@@ -30,6 +32,8 @@ import {
   buildOutlineRows,
   captureOutlineAnchor,
   filterOutlinePrompts,
+  formatOutlineTimestamp,
+  getOutlineNeighborhood,
   layoutOutlineRows,
   restoreOutlineAnchor,
   scrubOutlineIndex,
@@ -111,6 +115,42 @@ function OutlineDialogHeader({ title, onClose }: { title: string; onClose: () =>
   );
 }
 
+function ScrubNeighborhood({
+  prompts,
+  index,
+  radius,
+  width,
+}: {
+  prompts: readonly ChatOutlinePrompt[];
+  index: number;
+  radius: number;
+  width: number;
+}) {
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.scrubPreview, { width }]}
+      testID="mobile-chat-outline-neighborhood"
+    >
+      <Text style={styles.scrubCount} testID="mobile-chat-outline-position">
+        {`${index + 1} / ${prompts.length}`}
+      </Text>
+      {getOutlineNeighborhood(prompts, index, radius).map(({ prompt, position, current }) => (
+        <View
+          key={prompt.seq}
+          testID={current ? "mobile-chat-outline-current" : undefined}
+          style={[styles.scrubRow, current && styles.scrubCurrent]}
+        >
+          <Text style={[styles.scrubNumber, current && styles.scrubCurrentText]}>{position}</Text>
+          <Text numberOfLines={1} style={[styles.scrubText, current && styles.scrubCurrentText]}>
+            {prompt.preview || formatOutlineTimestamp(prompt.timestamp).timestamp}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function ChatOutlineRail({
   prompts,
   activePrompt,
@@ -129,9 +169,25 @@ export function ChatOutlineRail({
     if (agentId) void pane?.copyAgentId?.(agentId);
   });
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
-  const [scrub, setScrub] = useState<{ index: number; count: number; preview: string } | null>(
-    null,
-  );
+  const [scrub, setScrub] = useState<{ prompts: ChatOutlinePrompt[]; index: number } | null>(null);
+  const [scrubPeeking, setScrubPeeking] = useState(false);
+  const activeSeq = useSyncExternalStore(activePrompt.subscribe, activePrompt.getActiveSeq);
+  const [jumpPosition, setJumpPosition] = useState<{
+    seq: number;
+    readingSeq: number | null;
+  } | null>(null);
+  useEffect(() => setJumpPosition(null), [activePrompt, agentId]);
+  // Close to the end, the transcript can't always bring the requested message to the
+  // reading anchor. Show the user's chosen position until the viewport reports a new one.
+  const currentSeq = jumpPosition?.readingSeq === activeSeq ? jumpPosition.seq : activeSeq;
+  const currentIndex = useMemo(() => {
+    const index = prompts.findIndex((prompt) => prompt.seq === currentSeq);
+    return index < 0 ? prompts.length - 1 : index;
+  }, [currentSeq, prompts]);
+  useEffect(() => {
+    if (scrub || !jumpPosition || jumpPosition.readingSeq === activeSeq) return;
+    setJumpPosition(null);
+  }, [activeSeq, jumpPosition, scrub]);
   const scrubSession = useRef<{
     prompts: ChatOutlinePrompt[];
     start: number;
@@ -140,7 +196,7 @@ export function ChatOutlineRail({
   } | null>(null);
   const [initialScroll, setInitialScroll] = useState({ index: 0, offset: 0 });
   const anchorRef = useRef<OutlineListAnchor | null>(null);
-  const { fontScale, height } = useWindowDimensions();
+  const { fontScale, height, width } = useWindowDimensions();
   const android = Platform.OS === "android";
   const filter = query.trim();
   const filteredRows = useMemo(
@@ -170,10 +226,10 @@ export function ChatOutlineRail({
     [filter, filteredRows, layouts],
   );
   const openList = useCallback(() => {
-    setSelectedSeq((previous) => previous ?? activePrompt.getActiveSeq());
+    setSelectedSeq((previous) => previous ?? currentSeq);
     setInitialScroll(restoreOutlineAnchor(filteredRows, layouts, anchorRef.current));
     setOpen(true);
-  }, [activePrompt, filteredRows, layouts]);
+  }, [currentSeq, filteredRows, layouts]);
   const expandedState = useMemo(() => ({ expanded: open }), [open]);
   const contentOffset = useMemo(
     () => (initialScroll.offset > 0 ? { x: 0, y: initialScroll.offset } : undefined),
@@ -194,11 +250,12 @@ export function ChatOutlineRail({
   const onSelect = useCallback(
     (seq: number) => {
       setSelectedSeq(seq);
+      setJumpPosition({ seq, readingSeq: activePrompt.getActiveSeq() });
       if (filter) anchorRef.current = { key: String(seq), within: 0 };
       close();
       onJumpToPrompt(seq);
     },
-    [close, filter, onJumpToPrompt],
+    [activePrompt, close, filter, onJumpToPrompt],
   );
   const renderRow = useCallback<ListRenderItem<OutlineRow>>(
     ({ item, index }) => (
@@ -218,32 +275,37 @@ export function ChatOutlineRail({
     const prompt = session.prompts[index];
     if (!prompt || index === session.current) return;
     session.current = index;
-    setScrub({ index, count: session.prompts.length, preview: prompt.preview });
+    setScrub({ prompts: session.prompts, index });
+    if (supportsTouchHaptics) void Haptics.selectionAsync().catch(() => {});
     onJumpToPrompt(prompt.seq);
   });
   const startScrub = useStableEvent((distance: number) => {
-    const actual = activePrompt.getActiveSeq();
-    const start = prompts.findIndex((prompt) => prompt.seq === actual);
-    const index = start < 0 ? prompts.length - 1 : start;
+    const index = currentIndex;
     const prompt = prompts[index];
     if (!prompt) return;
     scrubSession.current = { prompts, start: index, current: index, before: selectedSeq };
-    setScrub({ index, count: prompts.length, preview: prompt.preview });
+    setScrub({ prompts, index });
     moveScrub(distance);
   });
   const finishScrub = useStableEvent((commit: boolean) => {
+    setScrubPeeking(false);
     const session = scrubSession.current;
     if (!session) return;
     scrubSession.current = null;
     setScrub(null);
     if (!commit) {
-      if (session.current !== session.start) onJumpToPrompt(session.prompts[session.start].seq);
+      if (session.current !== session.start) {
+        const seq = session.prompts[session.start].seq;
+        setJumpPosition({ seq, readingSeq: activePrompt.getActiveSeq() });
+        onJumpToPrompt(seq);
+      }
       setSelectedSeq(session.before);
       return;
     }
     if (session.current !== session.start) {
       const seq = session.prompts[session.current].seq;
       anchorRef.current = { key: String(seq), within: 0 };
+      setJumpPosition({ seq, readingSeq: activePrompt.getActiveSeq() });
       setSelectedSeq(seq);
     }
   });
@@ -254,6 +316,7 @@ export function ChatOutlineRail({
         .activeOffsetY([-10, 10])
         .failOffsetX([-18, 18])
         .runOnJS(true)
+        .onBegin(() => setScrubPeeking(true))
         .onStart(({ translationY }) => startScrub(translationY))
         .onUpdate(({ translationY }) => moveScrub(translationY))
         .onFinalize((_, success) => finishScrub(success)),
@@ -328,14 +391,14 @@ export function ChatOutlineRail({
               />
             </View>
           </GestureDetector>
-          {scrub ? (
-            <View pointerEvents="none" style={styles.scrubPreview}>
-              <Text style={styles.timestamp}>{`${scrub.index + 1} / ${scrub.count}`}</Text>
-              <Text numberOfLines={2} style={styles.preview}>
-                {scrub.preview}
-              </Text>
-            </View>
-          ) : null}
+          {open || prompts.length < 2 ? null : (
+            <ScrubNeighborhood
+              prompts={scrub?.prompts ?? prompts}
+              index={scrub?.index ?? currentIndex}
+              radius={scrubPeeking && height - bottomOffset >= 240 * fontScale ? 2 : 1}
+              width={Math.min(scrubPeeking ? 258 : 216, width - 80)}
+            />
+          )}
         </View>
       ) : (
         <Button
@@ -399,17 +462,48 @@ const styles = StyleSheet.create((theme) => ({
   },
   scrubPreview: {
     position: "absolute",
-    bottom: "100%",
+    bottom: 0,
     right: 54,
-    width: 240,
-    marginBottom: theme.spacing[2],
-    gap: theme.spacing[1],
-    padding: theme.spacing[3],
+    padding: theme.spacing[1],
     borderWidth: 1,
-    borderColor: theme.colors.borderAccent,
+    borderColor: theme.colors.border,
     borderRadius: theme.borderRadius.lg,
-    backgroundColor: theme.colors.surface2,
+    backgroundColor: theme.colors.surface1,
     ...theme.shadow.sm,
+  },
+  scrubCount: {
+    paddingHorizontal: theme.spacing[2],
+    paddingVertical: theme.spacing[1],
+    color: theme.colors.foregroundMuted,
+    fontSize: 11,
+    fontVariant: ["tabular-nums"],
+  },
+  scrubRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
+    paddingHorizontal: theme.spacing[2],
+    paddingVertical: 3,
+    borderRadius: theme.borderRadius.sm,
+  },
+  scrubCurrent: {
+    backgroundColor: theme.colors.surface2,
+  },
+  scrubNumber: {
+    minWidth: 20,
+    color: theme.colors.foregroundMuted,
+    fontSize: 11,
+    fontVariant: ["tabular-nums"],
+    textAlign: "right",
+  },
+  scrubText: {
+    flex: 1,
+    color: theme.colors.foregroundMuted,
+    fontSize: 12,
+  },
+  scrubCurrentText: {
+    color: theme.colors.foreground,
+    fontWeight: "700",
   },
   sheet: {
     flex: 1,
