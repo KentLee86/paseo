@@ -262,7 +262,7 @@ class TimelineWorld {
           direction: "tail",
           limit: 40,
           projection: "projected",
-          wholeTurns: true,
+          wholeTurns: false,
         });
       } finally {
         this.forcedTimelineTailReplacements.delete(agentId);
@@ -383,7 +383,7 @@ test("uses a tail fetch when an agent becomes visible", async () => {
     direction: "tail",
     limit: 40,
     projection: "projected",
-    wholeTurns: true,
+    wholeTurns: false,
   });
   fetch.respond({ hasNewer: false });
 });
@@ -450,7 +450,7 @@ test("falls back to the latest tail when a restored cursor has more than one cat
     direction: "tail",
     limit: 40,
     projection: "projected",
-    wholeTurns: true,
+    wholeTurns: false,
   });
   expect(
     world.applyTimelineResponse({
@@ -555,7 +555,7 @@ test("a chat without coverage that recovers a gap loads the latest tail when his
     direction: "tail",
     limit: 40,
     projection: "projected",
-    wholeTurns: true,
+    wholeTurns: false,
   });
   fallback.respond({ hasNewer: false, seq: 90 });
   await vi.waitFor(() => expect(world.sync.getAgentTimelineStatus("agent-a")).toBe("ready"));

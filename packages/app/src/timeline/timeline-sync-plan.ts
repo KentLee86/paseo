@@ -9,7 +9,7 @@ export interface ProjectedTimelineTailFetchPlan {
   direction: "tail";
   limit: number;
   projection: "projected";
-  wholeTurns: true;
+  wholeTurns: boolean;
 }
 
 export interface ProjectedTimelineAfterFetchPlan {
@@ -25,7 +25,7 @@ export interface ProjectedTimelineBeforeFetchPlan {
   cursor: TimelineSyncCursor;
   limit: number;
   projection: "projected";
-  wholeTurns: true;
+  wholeTurns: boolean;
 }
 
 export type ProjectedTimelineFetchPlan =
@@ -56,12 +56,17 @@ export function planTimelineTailFetch() {
   } as const;
 }
 
+/** Opening a chat must not expand a long final turn into hundreds of initial rows. */
+export function planTimelineOpenFetch() {
+  return { ...planTimelineTailFetch(), wholeTurns: false } as const;
+}
+
 export function planTimelineResumeFetch(
   range: { epoch: string; endSeq: number } | null | undefined,
 ): ProjectedTimelineForwardFetchPlan {
   return range
     ? planTimelineCatchUpAfter({ epoch: range.epoch, seq: range.endSeq })
-    : planTimelineTailFetch();
+    : planTimelineOpenFetch();
 }
 
 /**
@@ -85,7 +90,7 @@ export function planTimelineOlderFetch(cursor: TimelineSyncCursor) {
     cursor,
     limit: TIMELINE_FETCH_PAGE_SIZE,
     projection: "projected",
-    wholeTurns: true,
+    wholeTurns: false,
   } as const;
 }
 

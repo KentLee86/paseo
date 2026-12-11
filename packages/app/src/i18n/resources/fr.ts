@@ -1929,6 +1929,7 @@ export const fr: TranslationResources = {
     chooseModelForCommands: "Sélectionnez un modèle pour afficher les commandes",
   },
   loadOlderHistory: {
+    load: "Messages précédents",
     failed: "Impossible de charger l’historique plus ancien",
   },
   imageAttachmentPicker: {

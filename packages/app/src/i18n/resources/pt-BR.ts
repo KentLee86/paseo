@@ -1917,6 +1917,7 @@ export const ptBR: TranslationResources = {
     chooseModelForCommands: "Selecione um modelo para ver os comandos",
   },
   loadOlderHistory: {
+    load: "Mensagens anteriores",
     failed: "Não foi possível carregar o histórico mais antigo",
   },
   imageAttachmentPicker: {

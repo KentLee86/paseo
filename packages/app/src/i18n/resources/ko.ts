@@ -1895,6 +1895,7 @@ export const ko: TranslationResources = {
     chooseModelForCommands: "명령을 보려면 모델을 선택하세요",
   },
   loadOlderHistory: {
+    load: "이전 메시지",
     failed: "이전 기록을 불러올 수 없습니다",
   },
   imageAttachmentPicker: {

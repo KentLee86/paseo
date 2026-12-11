@@ -1903,6 +1903,7 @@ export const ja: TranslationResources = {
     chooseModelForCommands: "コマンドを表示するにはモデルを選択してください",
   },
   loadOlderHistory: {
+    load: "以前のメッセージ",
     failed: "古い履歴を読み込めませんでした",
   },
   imageAttachmentPicker: {
