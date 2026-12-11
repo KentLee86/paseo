@@ -67,6 +67,7 @@ import { DesktopWindowControls } from "@/components/desktop/window-controls";
 import { SidebarModelProvider } from "@/components/sidebar/sidebar-model";
 import { WorkspacePinShortcutHandler } from "@/components/workspace-pin-shortcut-handler";
 import { WorkspaceArchiveShortcutHandler } from "@/components/workspace-archive-shortcut-handler";
+import { AndroidSharePicker } from "@/sharing/android-share-picker";
 import { AndroidArchiveDialogHost } from "@/workspace/android-archive-dialog";
 import { WorkspaceRenameHost } from "@/components/workspace-rename-host";
 import { WorkspaceArchiveUndoShortcutHost } from "@/workspace/archive-undo";
@@ -893,6 +894,7 @@ function AppShell() {
           <AppContainer chromeEnabled={shouldShowAppChrome}>
             <WorkspaceRouteNavigationBridge />
             <RootStack />
+            <AndroidSharePicker />
           </AppContainer>
         </HorizontalScrollProvider>
       </MobilePanelsProvider>

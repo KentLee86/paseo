@@ -2,6 +2,22 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const fr: TranslationResources = {
+  androidShare: {
+    recentChats: "Partager dans les discussions récentes",
+    projects: "Choisir un projet",
+    newAgent: "+ Nouvel agent",
+    searchChats: "Rechercher des discussions",
+    searchProjects: "Rechercher des projets",
+    files_one: "{{count}} pièce jointe",
+    files_other: "{{count}} pièces jointes",
+    adding: "Ajout au brouillon…",
+    noChats: "Aucune discussion correspondante.",
+    noProjects: "Aucun projet correspondant.",
+    untitled: "Discussion sans titre",
+    unreadable: "Impossible de lire le contenu partagé.",
+    disconnected: "Connectez-vous à cet hôte et réessayez.",
+    fileFailed: "Impossible de joindre {{name}}. {{error}}",
+  },
   pluginCombobox: {
     searching: "Recherche…",
     empty: "Aucun résultat",

@@ -1,0 +1,358 @@
+import { router } from "expo-router";
+import { clearSharedPayloads, getSharedPayloads } from "expo-sharing";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { AppState, Linking, Platform, Pressable, Text, View } from "react-native";
+import { StyleSheet, useUnistyles } from "react-native-unistyles";
+import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { useToast } from "@/contexts/toast-context";
+import { useAggregatedAgents } from "@/hooks/use-aggregated-agents";
+import { useProjects } from "@/hooks/use-projects";
+import {
+  buildDraftStoreKey,
+  buildNewWorkspaceDraftKey,
+  generateDraftId,
+} from "@/stores/draft-keys";
+import { useDraftStore } from "@/stores/draft-store";
+import { buildNewWorkspaceRoute } from "@/utils/host-routes";
+import { navigateToAgent } from "@/utils/navigate-to-agent";
+import { addAndroidShareToDraft } from "./android-share-draft";
+import {
+  filterShareDestinations,
+  getShareChatDate,
+  isAndroidShareLink,
+  isSmallJobsProject,
+  parseAndroidShare,
+  type AndroidShare,
+} from "./android-share-model";
+
+const SNAP_POINTS = ["74%", "92%"];
+
+export function AndroidSharePicker() {
+  return Platform.OS === "android" ? <IncomingShareListener /> : null;
+}
+
+function IncomingShareListener() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [queue, setQueue] = useState<AndroidShare[]>([]);
+  const [draftsReady, setDraftsReady] = useState(() => useDraftStore.persist.hasHydrated());
+  const share = queue[0];
+
+  useEffect(() => {
+    const unsubscribe = useDraftStore.persist.onFinishHydration(() => setDraftsReady(true));
+    if (useDraftStore.persist.hasHydrated()) setDraftsReady(true);
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    function readShare(shareLink = false) {
+      try {
+        const payloads = getSharedPayloads();
+        if (!payloads.length) return;
+        // Consume the native intent now so a second share can be queued while this one is open.
+        clearSharedPayloads();
+        const next = parseAndroidShare(payloads);
+        if (next.text || next.files.length > 0) {
+          setQueue((pending) => [...pending, next]);
+        } else {
+          toast.error(t("androidShare.unreadable"));
+        }
+      } catch {
+        if (shareLink) toast.error(t("androidShare.unreadable"));
+      }
+    }
+
+    readShare();
+    void Linking.getInitialURL()
+      .then((url) => {
+        if (url && isAndroidShareLink(url)) readShare(true);
+      })
+      .catch(() => {});
+    const retryTimers = [150, 500, 1200].map((delay) =>
+      setTimeout(() => readShare(), delay),
+    );
+    const urls = Linking.addEventListener("url", ({ url }) => {
+      if (isAndroidShareLink(url)) readShare(true);
+    });
+    const app = AppState.addEventListener("change", (state) => {
+      if (state === "active") readShare();
+    });
+    return () => {
+      for (const timer of retryTimers) clearTimeout(timer);
+      urls.remove();
+      app.remove();
+    };
+  }, [t, toast]);
+
+  return share ? (
+    <ShareDestinationSheet
+      share={share}
+      ready={draftsReady}
+      onClose={() => setQueue((pending) => pending.slice(1))}
+    />
+  ) : null;
+}
+
+function ShareDestinationSheet({
+  share,
+  ready,
+  onClose,
+}: {
+  share: AndroidShare;
+  ready: boolean;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { theme } = useUnistyles();
+  const [page, setPage] = useState<"chats" | "projects">("chats");
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const busyRef = useRef(false);
+  const { agents, isInitialLoad } = useAggregatedAgents({ demand: page === "chats" });
+  const { projects, isLoading } = useProjects({ enabled: page === "projects" });
+  const loading = page === "chats" ? isInitialLoad : isLoading;
+  const timeFormat = new Intl.DateTimeFormat(i18n.language, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+  function showPage(next: "chats" | "projects") {
+    if (busyRef.current) return;
+    setPage(next);
+    setQuery("");
+    setError("");
+  }
+
+  async function choose(serverId: string, draftKey: string, open: () => void) {
+    if (!ready || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await addAndroidShareToDraft({ share, serverId, draftKey });
+      showCompletedShare();
+      open();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t("androidShare.unreadable"));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  function showCompletedShare() {
+    setPage("chats");
+    setQuery("");
+    onClose();
+  }
+
+  const chatRows = agents
+    .slice()
+    .sort((a, b) => getShareChatDate(b).getTime() - getShareChatDate(a).getTime())
+    .map((agent) => ({
+      agent,
+      title:
+        agent.title?.trim() ||
+        agent.cwd.split(/[\\/]/).filter(Boolean).at(-1) ||
+        t("androidShare.untitled"),
+    }));
+
+  const projectRows = projects
+    .flatMap((project) =>
+      project.hosts.map((host) => ({
+        host,
+        title: project.projectCustomName || project.projectName,
+        preferred: isSmallJobsProject(project.projectName, host.projectName, host.repoRoot),
+      })),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.host.isOnline) - Number(a.host.isOnline) ||
+        Number(b.preferred) - Number(a.preferred) ||
+        a.title.localeCompare(b.title),
+    );
+
+  const chats = filterShareDestinations(chatRows, query, ({ agent, title }) => [
+    title,
+    agent.cwd,
+    agent.serverLabel,
+  ]);
+  const destinations = filterShareDestinations(projectRows, query, ({ host, title }) => [
+    title,
+    host.projectName,
+    host.repoRoot,
+    host.serverName,
+  ]);
+
+  return (
+    <AdaptiveModalSheet
+      visible
+      testID="android-share-picker"
+      onClose={() => {
+        if (!busyRef.current) showCompletedShare();
+      }}
+      header={{
+        title: t(page === "chats" ? "androidShare.recentChats" : "androidShare.projects"),
+        back: page === "projects" ? { onPress: () => showPage("chats") } : undefined,
+        search: {
+          onChange: setQuery,
+          resetKey: page,
+          placeholder: t(
+            page === "chats" ? "androidShare.searchChats" : "androidShare.searchProjects",
+          ),
+          testID: "android-share-search",
+        },
+      }}
+      snapPoints={SNAP_POINTS}
+    >
+      <View style={styles.content}>
+        {share.text || share.files.length > 0 ? (
+          <View style={styles.summary}>
+            {share.text ? (
+              <Text style={styles.subtitle} numberOfLines={2}>
+                {share.text}
+              </Text>
+            ) : null}
+            {share.files.length > 0 ? (
+              <Text style={styles.subtitle}>
+                {t("androidShare.files", { count: share.files.length })}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        {error ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {error}
+          </Text>
+        ) : null}
+        {busy ? (
+          <Text accessibilityLiveRegion="polite" style={styles.subtitle}>
+            {t("androidShare.adding")}
+          </Text>
+        ) : null}
+        {page === "chats" ? (
+          <DestinationRow
+            title={t("androidShare.newAgent")}
+            onPress={() => showPage("projects")}
+            disabled={busy}
+            testID="android-share-new-agent"
+            accent
+          />
+        ) : null}
+        {loading && (page === "chats" ? chats.length === 0 : destinations.length === 0) ? (
+          <LoadingSpinner color={theme.colors.foregroundMuted} />
+        ) : page === "chats" ? (
+          chats.length > 0 ? (
+            chats.map(({ agent, title }) => (
+              <DestinationRow
+                key={`${agent.serverId}:${agent.id}`}
+                title={title}
+                subtitle={`${agent.serverLabel} · ${timeFormat.format(getShareChatDate(agent))}`}
+                disabled={busy || !ready}
+                testID={`android-share-chat-${agent.id}`}
+                onPress={() =>
+                  void choose(
+                    agent.serverId,
+                    buildDraftStoreKey({
+                      serverId: agent.serverId,
+                      agentId: agent.id,
+                    }),
+                    () => navigateToAgent({ serverId: agent.serverId, agentId: agent.id }),
+                  )
+                }
+              />
+            ))
+          ) : (
+            <Text style={styles.empty}>{t("androidShare.noChats")}</Text>
+          )
+        ) : destinations.length > 0 ? (
+          destinations.map(({ host, title }) => (
+            <DestinationRow
+              key={`${host.serverId}:${host.projectId}`}
+              title={host.isOnline ? title : `${title} (offline)`}
+              subtitle={`${host.serverName} · ${host.repoRoot}`}
+              disabled={busy || !ready || !host.isOnline}
+              testID={`android-share-project-${host.projectId}`}
+              onPress={() => {
+                const draftId = generateDraftId();
+                const route = buildNewWorkspaceRoute({
+                  serverId: host.serverId,
+                  sourceDirectory: host.repoRoot,
+                  displayName: title,
+                  projectId: host.projectId,
+                  draftId,
+                });
+                void choose(host.serverId, buildNewWorkspaceDraftKey(draftId), () =>
+                  router.push(route),
+                );
+              }}
+            />
+          ))
+        ) : (
+          <Text style={styles.empty}>{t("androidShare.noProjects")}</Text>
+        )}
+      </View>
+    </AdaptiveModalSheet>
+  );
+}
+
+function DestinationRow({
+  title,
+  subtitle,
+  onPress,
+  disabled,
+  testID,
+  accent,
+}: {
+  title: string;
+  subtitle?: string;
+  onPress: () => void;
+  disabled: boolean;
+  testID: string;
+  accent?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed, disabled && styles.disabled]}
+    >
+      <Text style={accent ? styles.accent : styles.title} numberOfLines={1}>
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text style={styles.subtitle} numberOfLines={1}>
+          {subtitle}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create((theme) => ({
+  content: { gap: theme.spacing[2], paddingBottom: theme.spacing[3] },
+  summary: { gap: theme.spacing[1], paddingVertical: theme.spacing[2] },
+  row: {
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[3],
+    minHeight: 46,
+    justifyContent: "center",
+    gap: theme.spacing[1],
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surface1,
+  },
+  pressed: { backgroundColor: theme.colors.surface2 },
+  disabled: { opacity: 0.6 },
+  title: { color: theme.colors.foreground, fontSize: 15, fontWeight: "600" },
+  accent: { color: theme.colors.accent, fontSize: 15, fontWeight: "600" },
+  subtitle: { color: theme.colors.foregroundMuted, fontSize: 13 },
+  empty: { color: theme.colors.foregroundMuted, fontSize: 14, paddingVertical: theme.spacing[3] },
+  error: { color: theme.colors.statusDanger, fontSize: 14 },
+}));

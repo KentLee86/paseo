@@ -2,6 +2,22 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const es: TranslationResources = {
+  androidShare: {
+    recentChats: "Compartir en chats recientes",
+    projects: "Elegir un proyecto",
+    newAgent: "+ Nuevo agente",
+    searchChats: "Buscar chats",
+    searchProjects: "Buscar proyectos",
+    files_one: "{{count}} adjunto",
+    files_other: "{{count}} adjuntos",
+    adding: "Añadiendo al borrador…",
+    noChats: "No hay chats que coincidan.",
+    noProjects: "No hay proyectos que coincidan.",
+    untitled: "Chat sin título",
+    unreadable: "No se pudo leer el contenido compartido.",
+    disconnected: "Conéctate a este host y vuelve a intentarlo.",
+    fileFailed: "No se pudo adjuntar {{name}}. {{error}}",
+  },
   pluginCombobox: {
     searching: "Buscando…",
     empty: "Sin resultados",

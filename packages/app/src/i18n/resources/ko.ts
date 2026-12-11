@@ -2,6 +2,22 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ko: TranslationResources = {
+  androidShare: {
+    recentChats: "최근 채팅에 공유",
+    projects: "프로젝트 선택",
+    newAgent: "+ 새 에이전트 만들기",
+    searchChats: "채팅 검색",
+    searchProjects: "프로젝트 검색",
+    files_one: "첨부 {{count}}개",
+    files_other: "첨부 {{count}}개",
+    adding: "입력창에 추가 중…",
+    noChats: "일치하는 채팅이 없습니다.",
+    noProjects: "일치하는 프로젝트가 없습니다.",
+    untitled: "제목 없는 채팅",
+    unreadable: "공유한 내용을 읽을 수 없습니다.",
+    disconnected: "이 호스트에 연결한 뒤 다시 시도하세요.",
+    fileFailed: "{{name}}을 첨부하지 못했습니다. {{error}}",
+  },
   pluginCombobox: {
     searching: "검색 중…",
     empty: "결과 없음",
