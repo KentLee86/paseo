@@ -174,5 +174,9 @@ export function useMarkdownSource(
     linkRecognition: prepared.linkRecognition,
     linkSource: prepared.linkSource,
     imageSources: Object.fromEntries([...resolved].map(([source, url]) => [url, source])),
+    readyImageUrls: () =>
+      displayUrls.filter(
+        (url, index): url is string => url !== undefined && statuses[index] === "ready",
+      ),
   };
 }
