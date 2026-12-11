@@ -59,22 +59,35 @@ export function buildAgentDescriptor(input: {
 }): PanelDescriptor {
   const provider = input.provider;
   const label = resolveAgentLabel(input.title);
-  const statusBucket = input.status
+  const status = input.isTurnActive
+    ? "running"
+    : input.status === "running"
+      ? "idle"
+      : input.status;
+  const statusBucket = status
     ? deriveSidebarStateBucket({
-        status: input.isTurnActive ? "running" : input.status,
-        backgroundWork: input.backgroundWork,
+        status,
         pendingPermissionCount: input.pendingPermissionCount,
         requiresAttention: input.requiresAttention,
         attentionReason: input.attentionReason,
       })
     : null;
 
+  const backgroundWorkCount =
+    input.backgroundWork?.runningCount ?? input.backgroundWork?.count ?? 0;
+  const backgroundWorkLabel =
+    backgroundWorkCount === 1
+      ? i18n.t("message.backgroundWork.pillOne")
+      : i18n.t("message.backgroundWork.pillMany", { count: backgroundWorkCount });
+
   return {
     label: label ?? "",
     subtitle:
-      statusBucket === "running" && !input.isTurnActive && input.status !== "running"
-        ? i18n.t("message.backgroundWork.running")
-        : `${formatProviderLabel(provider)} agent`,
+      backgroundWorkCount > 0 ? backgroundWorkLabel : `${formatProviderLabel(provider)} agent`,
+    backgroundWork:
+      backgroundWorkCount > 0
+        ? { count: backgroundWorkCount, label: backgroundWorkLabel }
+        : undefined,
     tooltip: label ?? `${formatProviderLabel(provider)} agent`,
     titleState: label ? "ready" : "loading",
     icon: input.icon,

@@ -8,7 +8,6 @@ import type {
 } from "./messages.js";
 import {
   deriveAgentStateBucket,
-  isAgentRunning,
   getWorkspaceStateBucketPriority,
   type WorkspaceStateBucket,
 } from "@getpaseo/protocol/agent-state-bucket";
@@ -442,7 +441,7 @@ export class WorkspaceDirectory {
         continue;
       }
       const isWorkspaceRoot = workspaceAgent.id === agent.id;
-      if (!isWorkspaceRoot && !isAgentRunning(agent)) {
+      if (!isWorkspaceRoot && agent.status !== "running") {
         continue;
       }
       const bucket = isWorkspaceRoot
@@ -451,7 +450,6 @@ export class WorkspaceDirectory {
             pendingPermissionCount: agent.pendingPermissions?.length ?? 0,
             requiresAttention: agent.requiresAttention,
             attentionReason: agent.attentionReason ?? null,
-            backgroundWork: agent.backgroundWork,
           })
         : "running";
 
@@ -601,7 +599,6 @@ export class WorkspaceDirectory {
           pendingPermissionCount: agent.pendingPermissions?.length ?? 0,
           requiresAttention: agent.requiresAttention,
           attentionReason: agent.attentionReason ?? null,
-          backgroundWork: agent.backgroundWork,
         });
         return derived === winningBucket;
       })

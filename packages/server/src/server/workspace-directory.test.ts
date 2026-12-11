@@ -341,7 +341,7 @@ function createAgent(
 }
 
 describe("WorkspaceDirectory", () => {
-  test("treats background work as running without changing foreground status", async () => {
+  test("surfaces unread completion and its timestamp while the background command stays live", async () => {
     const workspace = new WorkspaceStatus();
     workspace.hasRootAgent({
       id: "root-agent",
@@ -350,16 +350,24 @@ describe("WorkspaceDirectory", () => {
       requiresAttention: true,
       attentionReason: "finished",
     });
-    await expect(workspace.workspaceStatus()).resolves.toBe("running");
+    expect(await workspace.workspaceDescriptor()).toMatchObject({
+      status: "attention",
+      statusEnteredAt: NOW,
+    });
   });
-  test("keeps the workspace idle when root and delegated agents only have passive background work", async () => {
-    const workspace = new WorkspaceStatus();
-    const backgroundWork = { count: 1, runningCount: 0 };
-    workspace.hasRootAgent({ id: "parent-agent", status: "idle", backgroundWork });
-    workspace.hasDelegatedAgent({ id: "child-agent", status: "idle", backgroundWork });
+  test.each([0, 1])(
+    "keeps the workspace idle when root and child have %i running background commands",
+    async (runningCount) => {
+      const workspace = new WorkspaceStatus();
+      const backgroundWork = { count: 1, runningCount };
+      workspace.hasRootAgent({ id: "parent-agent", status: "idle", backgroundWork });
+      workspace.hasDelegatedAgent({ id: "child-agent", status: "idle", backgroundWork });
 
-    await expect(workspace.workspaceStatus()).resolves.toBe("done");
-  });
+      await expect(workspace.workspaceStatus()).resolves.toBe("done");
+      workspace.hasDelegatedAgent({ id: "child-running", status: "running" });
+      await expect(workspace.workspaceStatus()).resolves.toBe("running");
+    },
+  );
 
   test("uses root agent activity, not delegated child activity, for workspace status", async () => {
     const workspace = new WorkspaceStatus();
