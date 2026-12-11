@@ -978,6 +978,22 @@ export function runPluginClientBundle(
         useActionHandler: shortcutRuntime.useActionHandler,
         openExternalUrl,
         getPaseoClient: (serverId: string) => runtime.hosts.getPaseoClient(serverId),
+        hostRpc: ((serverId, contract, input) =>
+          runtime.hosts.rpc(
+            id,
+            serverId,
+            contract,
+            input,
+          )) satisfies typeof pluginClientRuntime.hostRpc,
+        hostSubscribe: ((serverId, contract, input, onEvent, options) =>
+          runtime.hosts.subscribeRpc(
+            id,
+            serverId,
+            contract,
+            input,
+            onEvent,
+            options,
+          )) satisfies typeof pluginClientRuntime.hostSubscribe,
         useHosts: () =>
           React.useSyncExternalStore(
             runtime.hosts.subscribe,
