@@ -892,6 +892,8 @@ export const es: TranslationResources = {
         newBrowser: "Nueva pestaña del navegador",
         importSession: "Importar sesión",
         copyPath: "Copiar ruta del espacio de trabajo",
+        moveToTop: "Mover al principio",
+        moveToBottom: "Mover al final",
         copyBranchName: "Copiar nombre de sucursal",
         showSetup: "Mostrar configuración",
       },

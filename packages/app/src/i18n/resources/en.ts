@@ -882,6 +882,8 @@ export const en = {
         newBrowser: "New browser tab",
         importSession: "Import session",
         copyPath: "Copy workspace path",
+        moveToTop: "Move to top",
+        moveToBottom: "Move to bottom",
         copyBranchName: "Copy branch name",
         showSetup: "Show setup",
       },

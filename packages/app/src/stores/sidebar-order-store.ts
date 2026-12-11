@@ -13,6 +13,7 @@ interface SidebarOrderStoreState {
   getPinnedWorkspaceOrder: () => string[];
   setPinnedWorkspaceOrder: (keys: string[]) => void;
   getWorkspaceOrder: (projectViewKey: string) => string[];
+  setWorkspaceOrders: (orders: Record<string, string[]>) => void;
   setWorkspaceOrder: (projectViewKey: string, keys: string[]) => void;
 }
 
@@ -169,11 +170,17 @@ export const useSidebarOrderStore = create<SidebarOrderStoreState>()(
         return get().workspaceOrderByProject[projectViewKey] ?? [];
       },
       setWorkspaceOrder: (projectViewKey, keys) => {
-        if (!projectViewKey.trim()) return;
+        get().setWorkspaceOrders({ [projectViewKey]: keys });
+      },
+      setWorkspaceOrders: (orders) => {
+        const entries = Object.entries(orders)
+          .filter(([projectViewKey]) => projectViewKey.trim().length > 0)
+          .map(([projectViewKey, keys]) => [projectViewKey, dedupeKeys(keys)] as const);
+        if (entries.length === 0) return;
         set((state) => ({
           workspaceOrderByProject: {
             ...state.workspaceOrderByProject,
-            [projectViewKey]: dedupeKeys(keys),
+            ...Object.fromEntries(entries),
           },
         }));
       },
