@@ -18,3 +18,23 @@ export function hasVisibleOrderChanged(input: {
   }
   return input.reorderedVisibleKeys.some((key, index) => currentVisible[index] !== key);
 }
+
+export type WorkspaceOrderEdge = "top" | "bottom";
+
+/** Move one key across its group, keeping the relative order of all other keys. */
+export function moveWorkspaceToEdge(
+  keys: readonly string[],
+  groupKeys: readonly string[],
+  workspaceKey: string,
+  edge: WorkspaceOrderEdge,
+): string[] | null {
+  if (groupKeys.length < 2 || !groupKeys.includes(workspaceKey)) return null;
+  const boundary = edge === "top" ? groupKeys[0] : groupKeys.at(-1);
+  if (workspaceKey === boundary) return keys.slice();
+
+  const reordered = keys.filter((key) => key !== workspaceKey);
+  const boundaryIndex = reordered.findIndex((key) => key === boundary);
+  if (boundaryIndex < 0) return null;
+  reordered.splice(edge === "top" ? boundaryIndex : boundaryIndex + 1, 0, workspaceKey);
+  return reordered;
+}

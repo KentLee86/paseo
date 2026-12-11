@@ -3,7 +3,7 @@ export const PROJECT_WORKSPACE_PIN_RANK_KEY = "paseo-patch.projectPinRank";
 
 const RANK_STEP = 1024;
 
-interface RankedPin {
+export interface RankedPin {
   workspaceKey: string;
   rank?: number;
 }
@@ -12,6 +12,14 @@ export function readProjectPinRank(value: unknown): number | undefined {
   return typeof value === "number" && Math.abs(value) <= Number.MAX_SAFE_INTEGER
     ? value
     : undefined;
+}
+
+export function compareProjectPinOrder(left: RankedPin, right: RankedPin): number {
+  if (left.rank === undefined) return right.rank === undefined ? 0 : 1;
+  if (right.rank === undefined) return -1;
+  if (left.rank !== right.rank) return left.rank - right.rank;
+  if (left.workspaceKey === right.workspaceKey) return 0;
+  return left.workspaceKey < right.workspaceKey ? -1 : 1;
 }
 
 export function planProjectPinReorder(
@@ -31,11 +39,14 @@ export function planProjectPinReorder(
   if (current.every((pin) => pin.rank !== undefined)) {
     const low = left?.rank;
     const high = right?.rank;
-    const candidate = low === undefined
-      ? (high ?? RANK_STEP) - RANK_STEP
-      : high === undefined
-        ? low + RANK_STEP
-        : low + (high - low) / 2;
+    let candidate: number;
+    if (low === undefined) {
+      candidate = (high ?? RANK_STEP) - RANK_STEP;
+    } else if (high === undefined) {
+      candidate = low + RANK_STEP;
+    } else {
+      candidate = low + (high - low) / 2;
+    }
     if (
       readProjectPinRank(candidate) !== undefined &&
       (low === undefined || candidate > low) &&
