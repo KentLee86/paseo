@@ -219,3 +219,14 @@ it("keeps a later selection when an earlier nested-file lookup finishes last", a
   await earlier;
   expect(opened).toEqual(["guide.md"]);
 });
+
+it("opens known image paths without asking the daemon to list a directory", async () => {
+  await expect(
+    resolveInlinePathOpen({
+      file: "results/preview.JPG",
+      directory: "results",
+      workspaceRoot: "/repo",
+      client: { async listDirectory() { return {}; } },
+    }),
+  ).resolves.toEqual({ kind: "file" });
+});

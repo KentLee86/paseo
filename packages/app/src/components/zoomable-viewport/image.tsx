@@ -42,7 +42,7 @@ export function ZoomableImage({
   wheelActivation = "always",
 }: ZoomableImageProps) {
   const [loaded, setLoaded] = useState<{ uri: string; size: ViewportSize } | null>(null);
-  const resolvedSize = contentSize ?? (loaded?.uri === uri ? loaded.size : null);
+  const resolvedSize = contentSize ?? (loaded && loaded.uri === uri ? loaded.size : null);
   const source = useMemo(() => ({ uri }), [uri]);
   const [paintedUri, setPaintedUri] = useState<string | null>(null);
   const handleLoad = useCallback(() => setPaintedUri(uri), [uri]);

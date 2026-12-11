@@ -2,6 +2,7 @@ import { useWorkspace, useFileUrl } from "@getpaseo/plugin/client";
 import type { BuiltinFilePanelProps } from "./panels";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
+import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import { ZoomableImage } from "@/components/zoomable-viewport/image";
 import { useSessionStore } from "@/stores/session-store";
@@ -62,9 +63,19 @@ function HtmlPreview({ text }: TextFilePreviewProps) {
 
 function ImagePanel({ file }: BuiltinFilePanelProps) {
   const url = useFileUrl(file);
+  const { t } = useTranslation();
   if (url.status === "loading") return <FilePanelLoading />;
   if (url.status === "error") return <FilePanelError message={url.error.message} />;
-  return <ZoomableImage uri={url.url} testID="image-file-preview" />;
+  const errorMessage = t("message.attachments.imagePreviewLoadFailed");
+  if (!url.url?.trim()) return <FilePanelError message={errorMessage} />;
+  return <FilePanelImage key={url.url} uri={url.url} errorMessage={errorMessage} />;
+}
+
+function FilePanelImage({ uri, errorMessage }: { uri: string; errorMessage: string }) {
+  const [failed, setFailed] = useState(false);
+  const handleError = useCallback(() => setFailed(true), []);
+  if (failed) return <FilePanelError message={errorMessage} />;
+  return <ZoomableImage uri={uri} testID="image-file-preview" onError={handleError} />;
 }
 
 function FilePanelError({ message }: { message: string }) {

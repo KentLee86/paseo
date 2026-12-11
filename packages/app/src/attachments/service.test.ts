@@ -94,6 +94,51 @@ describe("attachment service", () => {
     ]);
   });
 
+  it("uploads bytes recovered through the native Base64 reader", async () => {
+    const store = createRecordingStore();
+    store.readBytes = async () => undefined as unknown as Uint8Array;
+    store.encodeBase64 = async () => "AAEC/w==";
+    __setAttachmentStoreForTests(store);
+    const image = createAttachment({ storageType: "native-file", fileName: "photo.png" });
+    await expect(
+      uploadImageAttachments({
+        images: [image],
+        client: {
+          async uploadFile({ fileName, mimeType, bytes }) {
+            expect(bytes).toEqual(new Uint8Array([0, 1, 2, 255]));
+            return {
+              requestId: "req",
+              file: {
+                type: "uploaded_file", id: "uploaded", fileName, mimeType,
+                size: bytes.length, path: "/upload/photo.png",
+              },
+              error: null,
+            };
+          },
+        },
+      }),
+    ).resolves.toEqual([expect.objectContaining({ role: "image", size: 4 })]);
+  });
+
+  it("reports the file name when both native attachment reads fail", async () => {
+    const store = createRecordingStore();
+    store.readBytes = async () => undefined as unknown as Uint8Array;
+    store.encodeBase64 = async () => {
+      throw new Error("missing cache file");
+    };
+    __setAttachmentStoreForTests(store);
+    await expect(
+      uploadImageAttachments({
+        images: [createAttachment({ storageType: "native-file", fileName: "missing.jpg" })],
+        client: {
+          async uploadFile() {
+            throw new Error("unexpected upload");
+          },
+        },
+      }),
+    ).rejects.toThrow("missing.jpg");
+  });
+
   it("keeps provider send output byte-compatible", async () => {
     const store = createRecordingStore();
     __setAttachmentStoreForTests(store);
