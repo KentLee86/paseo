@@ -387,7 +387,7 @@ export function ChatOutlineRail({
             value={query}
             onChangeText={updateQuery}
             placeholder={t("common.placeholders.search")}
-            clearAccessibilityLabel={t("sessions.actions.clearSearch")}
+            clearAccessibilityLabel={t("providerCatalog.clearSearch")}
             fullWidth
             testID="android-message-outline-search-field"
           />
