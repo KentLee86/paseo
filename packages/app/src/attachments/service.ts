@@ -5,6 +5,9 @@ import {
 } from "@/attachments/gc-retention";
 import { getAttachmentStore } from "@/attachments/store";
 import type { AttachmentMetadata, SaveAttachmentInput } from "@/attachments/types";
+import { isRasterImageMimeType } from "@/attachments/file-types";
+import { attachmentBytesToBase64 } from "@/attachments/utils";
+import { isAndroid } from "@/constants/platform";
 import { FILE_UPLOAD_MAX_BYTES } from "@/attachments/upload-limit";
 import { i18n } from "@/i18n/i18next";
 
@@ -286,6 +289,14 @@ export async function prepareImageAttachmentsForSend(input: {
 }
 
 export async function resolveAttachmentPreviewUrl(attachment: AttachmentMetadata): Promise<string> {
+  if (
+    isAndroid &&
+    attachment.storageType === "native-file" &&
+    isRasterImageMimeType(attachment.mimeType)
+  ) {
+    const bytes = await readAttachmentBytes(attachment);
+    return `data:${attachment.mimeType};base64,${attachmentBytesToBase64(bytes)}`;
+  }
   const store = await getAttachmentStore();
   return await store.resolvePreviewUrl({ attachment });
 }
