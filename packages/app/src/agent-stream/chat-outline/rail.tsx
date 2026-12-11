@@ -462,8 +462,9 @@ const styles = StyleSheet.create((theme) => ({
   },
   scrubPreview: {
     position: "absolute",
-    bottom: 0,
+    bottom: "100%",
     right: 54,
+    marginBottom: theme.spacing[2],
     padding: theme.spacing[1],
     borderWidth: 1,
     borderColor: theme.colors.border,
