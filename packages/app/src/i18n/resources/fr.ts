@@ -895,6 +895,8 @@ export const fr: TranslationResources = {
         newBrowser: "Nouvel onglet de navigateur",
         importSession: "Importer une session",
         copyPath: "Copier le chemin de l’espace de travail",
+        moveToTop: "Déplacer tout en haut",
+        moveToBottom: "Déplacer tout en bas",
         copyBranchName: "Copier le nom de la branche",
         showSetup: "Afficher la configuration",
       },

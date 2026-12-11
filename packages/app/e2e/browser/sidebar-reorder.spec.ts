@@ -5,6 +5,7 @@ import { projectEquivalenceViewKey } from "../support/helpers/project-view-key";
 import { getServerId } from "../support/helpers/server-id";
 import { seedWorkspace } from "../support/helpers/seed-client";
 import { selectSidebarStatusGrouping } from "../support/helpers/sidebar";
+import { buildHostWorkspaceRoute } from "../../src/utils/host-routes";
 import { waitForSidebarHydration } from "../support/helpers/workspace-ui";
 
 async function rowTestIds(rows: Locator) {
@@ -442,7 +443,7 @@ async function openWorkspaceRow(page: Page, workspaceId: string) {
   await expect(page).toHaveURL(new RegExp(`/workspace/${workspaceId}`));
 }
 
-test("collapsed groups lead with the open workspace instead of hiding it behind Show more", async ({
+test("collapsed groups keep the open workspace visible in its sorted position", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -457,12 +458,12 @@ test("collapsed groups lead with the open workspace instead of hiding it behind 
     await openWorkspaceRow(page, ids[9]!);
     await expectWorkspaceOrder(rows, ids);
     await revealWorkspaces(group, "Show less");
-    await expectWorkspaceOrder(rows, [ids[9]!, ...ids.slice(0, 7)]);
+    await expectWorkspaceOrder(rows, [...ids.slice(0, 7), ids[9]!]);
     await expect(
       page.getByTestId(`sidebar-workspace-row-${getServerId()}:${ids[9]!}`),
     ).toHaveAttribute("aria-selected", "true");
     await reconnectSidebar(page);
-    await expectWorkspaceOrder(rows, [ids[9]!, ...ids.slice(0, 7)]);
+    await expectWorkspaceOrder(rows, [...ids.slice(0, 7), ids[9]!]);
     await expect(
       page.getByTestId(`sidebar-workspace-row-${getServerId()}:${ids[9]!}`),
     ).toHaveAttribute("aria-selected", "true");
@@ -497,14 +498,43 @@ test("a Manual drag in a collapsed group keeps the open workspace's saved place"
     await toggle.click();
     await openWorkspaceRow(page, ids[9]!);
     await toggle.click();
-    await expectWorkspaceOrder(rows, [ids[9]!, ...ids.slice(0, 7)]);
+    await expectWorkspaceOrder(rows, [...ids.slice(0, 7), ids[9]!]);
     await quickDragFirstRowAfterSecond(workspaceRows(page, [ids[0]!, ids[1]!]), pressWorkspaceRow);
-    await expectWorkspaceOrder(rows, [ids[9]!, ids[1]!, ids[0]!, ...ids.slice(2, 7)]);
+    await expectWorkspaceOrder(rows, [ids[1]!, ids[0]!, ...ids.slice(2, 7), ids[9]!]);
     await reconnectSidebar(page);
-    await expectWorkspaceOrder(rows, [ids[9]!, ids[1]!, ids[0]!, ...ids.slice(2, 7)]);
+    await expectWorkspaceOrder(rows, [ids[1]!, ids[0]!, ...ids.slice(2, 7), ids[9]!]);
     await toggle.click();
     await expectWorkspaceOrder(rows, [ids[1]!, ids[0]!, ...ids.slice(2)]);
   } finally {
     await seed.cleanup();
   }
+});
+
+test.describe("Narrow touch sidebar", () => {
+  test.use({ viewport: { width: 430, height: 850 }, hasTouch: true, isMobile: true });
+
+  test("the workspace action sheet moves across rows hidden behind Show more", async ({ page }) => {
+    const { seed, ids } = await seedCompactProject();
+    const first = ids[0]!;
+    const workspaceKey = `${getServerId()}:${first}`;
+    const rows = workspaceRows(page, ids);
+    const kebab = page.getByTestId(`sidebar-workspace-kebab-${workspaceKey}`);
+
+    try {
+      await page.goto(buildHostWorkspaceRoute(getServerId(), first));
+      await page.getByTestId("menu-button").click();
+      await waitForSidebarHydration(page);
+      await expectWorkspaceOrder(rows, ids.slice(0, 7));
+
+      await kebab.tap();
+      await page.getByTestId(`sidebar-workspace-menu-move-bottom-${workspaceKey}`).tap();
+      await expectWorkspaceOrder(rows, [...ids.slice(1), first]);
+
+      await kebab.tap();
+      await page.getByTestId(`sidebar-workspace-menu-move-top-${workspaceKey}`).tap();
+      await expectWorkspaceOrder(rows, ids);
+    } finally {
+      await seed.cleanup();
+    }
+  });
 });

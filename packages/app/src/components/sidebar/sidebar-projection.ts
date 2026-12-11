@@ -20,6 +20,7 @@ import {
   type SidebarShortcutSection,
 } from "@/utils/sidebar-shortcuts";
 import { applySharedWorkspaceOrder } from "./workspace-manual-order";
+import { compareProjectPinOrder } from "./project-workspace-pin";
 import { statusWorkspaceGroups, type SidebarWorkspaceGroup } from "./sidebar-labels";
 
 export interface SidebarProjection {
@@ -62,16 +63,23 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
       const pinned: SidebarProjectEntry["workspaces"] = [];
       const rest: SidebarProjectEntry["workspaces"] = [];
       for (const workspace of project.workspaces) {
-        const target = input.workspaceEntriesByKey.get(workspace.workspaceKey)?.projectPinned ? pinned : rest;
+        const target = input.workspaceEntriesByKey.get(workspace.workspaceKey)?.projectPinned
+          ? pinned
+          : rest;
         target.push(workspace);
       }
-      pinned.sort((a, b) => {
-        const left = input.workspaceEntriesByKey.get(a.workspaceKey)?.projectPinRank;
-        const right = input.workspaceEntriesByKey.get(b.workspaceKey)?.projectPinRank;
-        if (left === undefined) return right === undefined ? 0 : 1;
-        if (right === undefined) return -1;
-        return left - right || (a.workspaceKey < b.workspaceKey ? -1 : a.workspaceKey > b.workspaceKey ? 1 : 0);
-      });
+      pinned.sort((left, right) =>
+        compareProjectPinOrder(
+          {
+            workspaceKey: left.workspaceKey,
+            rank: input.workspaceEntriesByKey.get(left.workspaceKey)?.projectPinRank,
+          },
+          {
+            workspaceKey: right.workspaceKey,
+            rank: input.workspaceEntriesByKey.get(right.workspaceKey)?.projectPinRank,
+          },
+        ),
+      );
       const ordered = input.manualWorkspaceOrder
         ? applySharedWorkspaceOrder(
             rest,

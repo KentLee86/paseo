@@ -33,18 +33,23 @@ function selectionFor(item: SidebarGroupItem): ActiveWorkspaceSelection {
 }
 
 describe("selectSidebarGroupVisibility", () => {
-  it("leads with a hidden open row while keeping the baseline order", () => {
-    const items = rows(Array(9).fill("done"));
-    const result = selectSidebarGroupVisibility({
-      items,
-      expanded: false,
-      policy: workspacePolicy,
-      selection: selectionFor(items[8]!),
-    });
+  it("keeps an open row in order when it starts and stops needing input", () => {
+    const items = rows(Array(10).fill("done"));
+    const selected = items[7]!;
 
-    expect(result.leadingItem).toBe(items[8]);
-    expect(result.visibleItems).toEqual(items.slice(0, 7));
-    expect(result.canToggle).toBe(true);
+    for (const statusBucket of ["done", "needs_input", "running", "done"] as const) {
+      selected.statusBucket = statusBucket;
+      const result = selectSidebarGroupVisibility({
+        items,
+        expanded: false,
+        policy: workspacePolicy,
+        selection: selectionFor(selected),
+      });
+
+      expect(result.leadingItem).toBeNull();
+      expect(result.visibleItems).toEqual(items.slice(0, 8));
+      expect(result.canToggle).toBe(true);
+    }
   });
 
   it("leaves selected rows in place when they are already in the baseline", () => {

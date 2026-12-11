@@ -891,6 +891,8 @@ export const ja: TranslationResources = {
         newBrowser: "新しいブラウザタブ",
         importSession: "セッションをインポート",
         copyPath: "ワークスペースパスをコピー",
+        moveToTop: "一番上に移動",
+        moveToBottom: "一番下に移動",
         copyBranchName: "ブランチ名をコピー",
         showSetup: "セットアップを表示",
       },

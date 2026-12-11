@@ -887,6 +887,8 @@ export const ar: TranslationResources = {
         newBrowser: "علامة تبويب متصفح جديدة",
         importSession: "جلسة الاستيراد",
         copyPath: "نسخ مسار مساحة العمل",
+        moveToTop: "نقل إلى الأعلى",
+        moveToBottom: "نقل إلى الأسفل",
         copyBranchName: "انسخ اسم الفرع",
         showSetup: "إظهار الإعداد",
       },

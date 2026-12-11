@@ -895,6 +895,8 @@ export const ru: TranslationResources = {
         newBrowser: "Новая вкладка браузера",
         importSession: "Импортировать сессию",
         copyPath: "Скопировать путь к рабочему пространству",
+        moveToTop: "Переместить в начало",
+        moveToBottom: "Переместить в конец",
         copyBranchName: "Скопировать название ветки",
         showSetup: "Показать настройку рабочего пространства",
       },

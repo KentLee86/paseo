@@ -887,6 +887,8 @@ export const ko: TranslationResources = {
         newBrowser: "새 브라우저 탭",
         importSession: "세션 가져오기",
         copyPath: "워크스페이스 경로 복사",
+        moveToTop: "맨 위로 이동",
+        moveToBottom: "맨 아래로 이동",
         copyBranchName: "브랜치 이름 복사",
         showSetup: "설정 표시",
       },
