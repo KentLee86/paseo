@@ -53,6 +53,9 @@ export interface ChatOutlineRailProps {
 
 const outlineRowKey = (row: OutlineRow) => row.key;
 const ANDROID_OUTLINE_HEIGHT_FRACTION = 0.7;
+const SCRUB_PREVIEW_ROW_HEIGHT = 42;
+const SCRUB_PREVIEW_CHROME_HEIGHT = 38;
+const SCRUB_PREVIEW_BUTTON_CLEARANCE = 64;
 
 function OutlineRowView({
   row,
@@ -126,27 +129,40 @@ function ScrubNeighborhood({
   radius: number;
   width: number;
 }) {
+  const activeDate = formatOutlineTimestamp(prompts[index].timestamp).date;
   return (
     <View
       pointerEvents="none"
       style={[styles.scrubPreview, { width }]}
       testID="mobile-chat-outline-neighborhood"
     >
-      <Text style={styles.scrubCount} testID="mobile-chat-outline-position">
-        {`${index + 1} / ${prompts.length}`}
-      </Text>
-      {getOutlineNeighborhood(prompts, index, radius).map(({ prompt, position, current }) => (
-        <View
-          key={prompt.seq}
-          testID={current ? "mobile-chat-outline-current" : undefined}
-          style={[styles.scrubRow, current && styles.scrubCurrent]}
-        >
-          <Text style={[styles.scrubNumber, current && styles.scrubCurrentText]}>{position}</Text>
-          <Text numberOfLines={1} style={[styles.scrubText, current && styles.scrubCurrentText]}>
-            {prompt.preview || formatOutlineTimestamp(prompt.timestamp).timestamp}
-          </Text>
-        </View>
-      ))}
+      <View style={styles.scrubHeader}>
+        <Text style={styles.scrubCount} testID="mobile-chat-outline-position">
+          {`${index + 1} / ${prompts.length}`}
+        </Text>
+        {activeDate ? <Text style={styles.scrubCount}>{activeDate}</Text> : null}
+      </View>
+      {getOutlineNeighborhood(prompts, index, radius).map(({ prompt, position, current }) => {
+        const { date, timestamp } = formatOutlineTimestamp(prompt.timestamp);
+        const rowDate = date.slice(0, 4) === activeDate.slice(0, 4) ? date.slice(5) : date;
+        return (
+          <View
+            key={prompt.seq}
+            testID={current ? "mobile-chat-outline-current" : undefined}
+            style={[styles.scrubRow, current && styles.scrubCurrent]}
+          >
+            <Text style={[styles.scrubNumber, current && styles.scrubCurrentText]}>{position}</Text>
+            <Text
+              numberOfLines={2}
+              ellipsizeMode="tail"
+              style={[styles.scrubText, current && styles.scrubCurrentText]}
+            >
+              {prompt.preview || timestamp}
+            </Text>
+            {rowDate ? <Text style={styles.scrubDate}>{rowDate}</Text> : null}
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -341,6 +357,12 @@ export function ChatOutlineRail({
   if (prompts.length === 0) return null;
 
   const showBottomOutline = android && bottomOffset !== undefined;
+  const previewSpace = height - (bottomOffset ?? 0) - topInset - SCRUB_PREVIEW_BUTTON_CLEARANCE;
+  const maxPreviewRows = Math.floor(
+    (previewSpace - SCRUB_PREVIEW_CHROME_HEIGHT * fontScale) /
+      (SCRUB_PREVIEW_ROW_HEIGHT * fontScale),
+  );
+  const previewRadius = Math.min(scrubPeeking ? 3 : 2, Math.floor((maxPreviewRows - 1) / 2));
   const list = open ? (
     <>
       <OutlineDialogHeader title={title} onClose={close} />
@@ -391,12 +413,12 @@ export function ChatOutlineRail({
               />
             </View>
           </GestureDetector>
-          {open || prompts.length < 2 ? null : (
+          {open || prompts.length < 2 || previewRadius < 0 ? null : (
             <ScrubNeighborhood
               prompts={scrub?.prompts ?? prompts}
               index={scrub?.index ?? currentIndex}
-              radius={scrubPeeking && height - bottomOffset >= 240 * fontScale ? 2 : 1}
-              width={Math.min(scrubPeeking ? 258 : 216, width - 80)}
+              radius={previewRadius}
+              width={Math.min(scrubPeeking ? 284 : 262, width - 80)}
             />
           )}
         </View>
@@ -472,16 +494,21 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: theme.colors.surface1,
     ...theme.shadow.sm,
   },
-  scrubCount: {
+  scrubHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     paddingHorizontal: theme.spacing[2],
     paddingVertical: theme.spacing[1],
+    gap: theme.spacing[2],
+  },
+  scrubCount: {
     color: theme.colors.foregroundMuted,
     fontSize: 11,
     fontVariant: ["tabular-nums"],
   },
   scrubRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: theme.spacing[2],
     paddingHorizontal: theme.spacing[2],
     paddingVertical: 3,
@@ -501,6 +528,13 @@ const styles = StyleSheet.create((theme) => ({
     flex: 1,
     color: theme.colors.foregroundMuted,
     fontSize: 12,
+    lineHeight: 16,
+  },
+  scrubDate: {
+    color: theme.colors.foregroundMuted,
+    fontSize: 10,
+    lineHeight: 16,
+    fontVariant: ["tabular-nums"],
   },
   scrubCurrentText: {
     color: theme.colors.foreground,
