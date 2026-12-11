@@ -24,6 +24,7 @@ export function createAssistantImageFilePreviewAttachmentId(input: {
   path: string;
   size: number;
   modifiedAt?: string | null;
+  revision?: string;
   contentLength: number;
 }): string {
   return createPreviewAttachmentId({
@@ -32,7 +33,7 @@ export function createAssistantImageFilePreviewAttachmentId(input: {
     size: input.size,
     modifiedAt: input.modifiedAt,
     contentLength: input.contentLength,
-    contentKey: `${input.serverId ?? "unknown-server"}:${input.occurrenceKey}`,
+    contentKey: `${input.serverId ?? "unknown-server"}:${input.revision ?? input.occurrenceKey}`,
   });
 }
 

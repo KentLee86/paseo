@@ -17,7 +17,7 @@ import { useOptionalToast } from "@/contexts/toast-context";
 import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
 import { ChatImageRowContext } from "@/agent-stream/image-gallery/context";
 import type { Theme } from "@/styles/theme";
-import { isAndroid, isWeb } from "@/constants/platform";
+import { isWeb } from "@/constants/platform";
 import { density, resolveDensity } from "@/styles/density";
 import { MarkdownBlockStack } from "./block-stack";
 import { LinkMenu, useLinkMenuLongPress, type LinkMenuSubject } from "./link-menu";
@@ -268,7 +268,7 @@ const MarkdownPart = memo(function MarkdownPart({
   });
   function imagePreviewForUrl(url: string): ImageLightboxSource {
     const acquisition = imageAcquisitions[url];
-    if (isAndroid && acquisition) return { type: "acquired", acquisition };
+    if (acquisition) return { type: "acquired", acquisition };
     const metadata = imagePreviews[url];
     if (metadata) return { type: "attachment", metadata };
     return { type: "uri", uri: url };

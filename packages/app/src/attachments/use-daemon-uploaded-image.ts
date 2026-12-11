@@ -1,87 +1,58 @@
-import { useEffect, useState } from "react";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import { createAssistantImageAcquisitionCache } from "@/assistant-image/acquisition-cache";
-import { retainAttachmentForGarbageCollection } from "@/attachments/gc-retention";
+import { useEffect, useMemo, useState } from "react";
+import {
+  createAssistantImageFileAcquisition,
+  type ImageFileClient,
+} from "@/assistant-image/file-acquisition";
+import { useObservedImageAcquisitions } from "@/assistant-image/use-file-versions";
+import { acquireGalleryImage } from "@/agent-stream/image-gallery/disk-cache";
 import { persistAttachmentFromBytes } from "@/attachments/service";
 import type { AttachmentMetadata } from "@/attachments/types";
 import { resolveFilePreviewReadTarget } from "@/file-explorer/preview-target";
 import type { DaemonUploadedImageAttachment } from "@/types/stream";
 
-const uploadedImageCache = createAssistantImageAcquisitionCache<AttachmentMetadata>({
-  capacity: 200,
-  onRetain: (attachment) => retainAttachmentForGarbageCollection(attachment.id),
-});
-
-function buildCacheKey(serverId: string | undefined, image: DaemonUploadedImageAttachment): string {
-  return [serverId ?? "local", image.id, image.path].join("\u0000");
-}
-
-function buildLocalAttachmentId(serverId: string | undefined, uploadId: string): string {
-  const safeServer = (serverId ?? "local").replace(/[^a-zA-Z0-9_-]/g, "_");
-  const safeUpload = uploadId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return `daemon-upload-${safeServer}-${safeUpload}`;
-}
-
-/**
- * Loads a daemon-stored uploaded image through `client.readFile` (binary chunked stream),
- * persists it into the local attachment store, and retains it in a bounded LRU cache so
- * timeline reloads and cross-device views render thumbnails and lightbox previews cleanly.
- */
 export function useDaemonUploadedImage(input: {
   image: DaemonUploadedImageAttachment | null;
-  client?: Pick<DaemonClient, "readFile"> | null;
+  client?: ImageFileClient | null;
   serverId?: string;
 }): AttachmentMetadata | null {
   const { image, client, serverId } = input;
-  const cacheKey = image ? buildCacheKey(serverId, image) : null;
   const id = image?.id;
   const path = image?.path;
-  const fileName = image?.fileName;
-  const mimeType = image?.mimeType;
+  const candidate = useMemo(() => {
+    const target = path ? resolveFilePreviewReadTarget({ path }) : null;
+    if (!target || !id) return null;
+    return createAssistantImageFileAcquisition({
+      client,
+      serverId,
+      occurrenceKey: `upload:${id}`,
+      resolution: { kind: "file_rpc", ...target },
+      port: client
+        ? {
+            readFile: (cwd, name) => client.readFile(cwd, name),
+            persist: persistAttachmentFromBytes,
+          }
+        : null,
+      unavailableMessage: "Image unavailable",
+    });
+  }, [client, id, path, serverId]);
+  const acquisition = useObservedImageAcquisitions([candidate])[0];
   const [resolved, setResolved] = useState<{ key: string; metadata: AttachmentMetadata } | null>(
     null,
   );
-
   useEffect(() => {
-    if (!client || cacheKey === null || id === undefined || path === undefined) {
-      return;
-    }
-    const target = resolveFilePreviewReadTarget({ path });
-    if (!target) {
-      return;
-    }
-
-    let cancelled = false;
-    const retained = uploadedImageCache.acquireRetained(cacheKey, async () => {
-      const file = await client.readFile(target.cwd, target.path);
-      return await persistAttachmentFromBytes({
-        id: buildLocalAttachmentId(serverId, id),
-        bytes: file.bytes,
-        mimeType: mimeType || file.mime,
-        fileName,
-      });
-    });
-
-    void retained.promise
+    if (!acquisition) return;
+    let current = true;
+    void acquireGalleryImage(acquisition.key, acquisition.locate, false)
       .then((metadata) => {
-        if (!cancelled) {
-          setResolved({ key: cacheKey, metadata });
-        }
+        if (current) setResolved({ key: acquisition.key, metadata });
         return undefined;
       })
       .catch((error) => {
-        console.warn("[attachments] Failed to load uploaded user message image", {
-          id,
-          path,
-          error,
-        });
+        console.warn("[attachments] Failed to load uploaded image", error);
       });
-
     return () => {
-      cancelled = true;
-      retained.release();
+      current = false;
     };
-  }, [cacheKey, client, fileName, id, mimeType, path, serverId]);
-
-  return resolved?.key === cacheKey ? resolved.metadata : null;
+  }, [acquisition]);
+  return resolved && resolved.key === acquisition?.key ? resolved.metadata : null;
 }

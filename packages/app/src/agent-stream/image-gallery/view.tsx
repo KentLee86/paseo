@@ -6,13 +6,17 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
-import { loadLightboxThumbnail } from "@/components/use-lightbox-preview";
+import {
+  imageAcquisitionForSource,
+  loadLightboxThumbnail,
+} from "@/components/use-lightbox-preview";
 import { resolveMarkdownPreviewImageSource } from "@/components/markdown/image-source";
 import { resolveAssistantImageSource } from "@/utils/assistant-image-source";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import type { TimelineSyncCursor } from "@/timeline/timeline-sync-plan";
 import { loadChatImageHistory, type ChatImageEntry } from "./history";
 import type { OpenChatImage } from "./context";
+import { useObservedImageAcquisitions } from "@/assistant-image/use-file-versions";
 import { galleryNeighbors } from "./cache-policy";
 
 interface GalleryImage extends OpenChatImage {
@@ -80,6 +84,7 @@ export function ChatImageGallery({
   const [failed, setFailed] = useState(false);
   const [paintedKey, setPaintedKey] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
+  const [paintedGeneration, setPaintedGeneration] = useState(0);
   const [thumbnails, setThumbnails] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
     if (!client || !started) return;
@@ -127,12 +132,19 @@ export function ChatImageGallery({
     items.findIndex((entry) => entry.key === selectedKey),
   );
   const selected = items[index]!;
+  const nearby =
+    paintedKey === selected.key ? [index, ...galleryNeighbors(index, items.length)] : [];
+  const candidates = nearby.map((position) => imageAcquisitionForSource(items[position]!.preview));
+  const observed = useObservedImageAcquisitions(candidates);
+  const revisions = JSON.stringify(observed.map((item) => item?.key));
+  const observing = candidates.some((item, position) => item?.observation && !observed[position]);
   const onImageLoad = useStableEvent(() => {
     setPaintedKey(selected.key);
     setStarted(true);
+    setPaintedGeneration((generation) => generation + 1);
   });
   useEffect(() => {
-    if (paintedKey !== selected.key) return;
+    if (paintedKey !== selected.key || observing) return;
     let current = true;
     // Selection changes invalidate queued work. Only one background read runs across generations;
     // a foreground selection can acquire immediately while that one read finishes.
@@ -152,6 +164,12 @@ export function ChatImageGallery({
             });
         } catch {
           // A missing neighbor keeps its placeholder and remains independently selectable.
+          if (current)
+            setThumbnails((previous) => {
+              const next = new Map(previous);
+              next.delete(item.key);
+              return next;
+            });
         }
       }
       return undefined;
@@ -160,7 +178,7 @@ export function ChatImageGallery({
     return () => {
       current = false;
     };
-  }, [index, items, paintedKey, selected.key]);
+  }, [index, items, observing, paintedGeneration, paintedKey, revisions, selected.key]);
   const select = useStableEvent((next: number) => {
     const destination = items[next];
     if (!destination || destination.key === selectedKey) return;

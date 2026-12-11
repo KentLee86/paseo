@@ -5,7 +5,9 @@ import { useFetchQueries } from "@/data/query";
 import {
   createAssistantImageFileAcquisition,
   type AssistantImageAcquisition,
+  type ImageFileClient,
 } from "@/assistant-image/file-acquisition";
+import { useObservedImageAcquisitions } from "@/assistant-image/use-file-versions";
 import {
   persistAttachmentFromBytes,
   resolveAttachmentPreviewUrl,
@@ -15,7 +17,6 @@ import { createAssistantImageAcquisitionCache } from "@/assistant-image/acquisit
 import { retainAttachmentForGarbageCollection } from "@/attachments/gc-retention";
 import { acquireGalleryImage, galleryThumbnail } from "@/agent-stream/image-gallery/disk-cache";
 import { resolveAssistantImageSource } from "@/utils/assistant-image-source";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { AttachmentMetadata } from "@/attachments/types";
 import { resolveMarkdownPreviewImageSource } from "./image-source";
 import { prepareMarkdownSource, type MarkdownDestinations } from "./source";
@@ -33,7 +34,7 @@ const urls = createAssistantImageAcquisitionCache<{ uri: string; attachment: Att
 });
 
 export interface MarkdownImageContext {
-  client?: Pick<DaemonClient, "readFile"> | null;
+  client?: ImageFileClient | null;
   workspaceRoot?: string;
   serverId?: string;
   filePath?: string;
@@ -66,7 +67,7 @@ export function useMarkdownSource(
     [text, workspaceRoot, commandNames, forgeReferencePattern, destinations],
   );
   const sources = [...new Set(prepared.images.map((image) => image.source))];
-  const acquisitions = sources.map((source) => {
+  const candidates = sources.map((source) => {
     if (httpsOnly) return null;
     const resolved = resolveMarkdownPreviewImageSource({
       source,
@@ -84,13 +85,15 @@ export function useMarkdownSource(
         ? resolveAssistantImageSource({ source: resolved, workspaceRoot: context.workspaceRoot })
         : null,
       serverId: context.serverId,
+      client: context.client,
       occurrenceKey,
       unavailableMessage: "Image unavailable",
     });
   });
+  const acquisitions = useObservedImageAcquisitions(candidates);
   const results = useFetchQueries(
     acquisitions.map((acquisition, index) => ({
-      queryKey: ["markdownImage", acquisition?.key ?? sources[index]],
+      queryKey: ["markdownImage", acquisition?.key ?? `${sources[index]}:observing`],
       // A host that hasn't connected yet has no client. Its images stay pending until it does: the
       // key doesn't change when the client arrives, so a read that already failed would not run
       // again. Markdown with no host has no client to wait for and falls back to its alt text.
@@ -148,7 +151,7 @@ export function useMarkdownSource(
   );
   const statuses = sources.map((_source, index) =>
     getMarkdownImageStatus({
-      canAcquire: acquisitions[index] !== null,
+      canAcquire: candidates[index] !== null,
       url: displayUrls[index],
       acquisitionFailed: results[index].isError,
       decodeFailed: decoded[index].isError,

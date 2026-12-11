@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AttachmentMetadata } from "@/attachments/types";
+import type { FileVersion } from "@getpaseo/protocol/messages";
+import { imageFileVersions } from "./file-versions";
 import {
   createAssistantImageFileAcquisition,
   type AssistantImageFileAcquisitionPort,
+  type ImageFileClient,
 } from "./file-acquisition";
 
 class MemoryFileAcquisitionPort implements AssistantImageFileAcquisitionPort {
@@ -34,6 +37,80 @@ class MemoryFileAcquisitionPort implements AssistantImageFileAcquisitionPort {
 }
 
 describe("assistant image file acquisition", () => {
+  it("skips obsolete queued versions before reading original bytes", async () => {
+    const port = new MemoryFileAcquisitionPort();
+    const initial: FileVersion = {
+      status: "ready",
+      cwd: "/workspace",
+      path: "queued.png",
+      size: 4,
+      modifiedAt: "same-time",
+      revision: "a",
+    };
+    let notify: ((value: FileVersion) => void) | undefined;
+    const subscribeFile: NonNullable<ImageFileClient["subscribeFile"]> = async (
+      _target,
+      update,
+    ) => {
+      notify = update;
+      const unsubscribe = async () => undefined;
+      return {
+        initial,
+        unsubscribe,
+        subscription: {
+          subscriptionId: "test",
+          ready: Promise.resolve({ subscriptionId: "test", requestId: "test", initial }),
+          subscribe: () => () => {},
+          release: unsubscribe,
+        },
+      };
+    };
+    const client = {
+      readFile: (cwd: string, path: string) => port.readFile(cwd, path),
+      subscribeFile,
+    };
+    const lease = imageFileVersions(client).retain("/workspace", "queued.png");
+    await lease.ready;
+    const acquisition = createAssistantImageFileAcquisition({
+      client,
+      port,
+      resolution: { kind: "file_rpc", cwd: "/workspace", path: "queued.png" },
+      version: initial,
+      serverId: "server",
+      occurrenceKey: "post",
+      unavailableMessage: "missing",
+    });
+    notify!({ ...initial, revision: "b" });
+    await expect(acquisition?.locate()).rejects.toThrow("Image changed");
+    expect(port.reads).toEqual([]);
+    lease.release();
+  });
+  it("shares one file version across posts and changes identity when the same path is replaced", async () => {
+    const common = {
+      port: new MemoryFileAcquisitionPort(),
+      resolution: { kind: "file_rpc" as const, cwd: "/workspace", path: "same.png" },
+      serverId: "server",
+      unavailableMessage: "missing",
+      version: {
+        status: "ready" as const,
+        cwd: "/workspace",
+        path: "same.png",
+        size: 4,
+        modifiedAt: "same-time",
+        revision: "inode-a",
+      },
+    };
+    const first = createAssistantImageFileAcquisition({ ...common, occurrenceKey: "post-1" });
+    const second = createAssistantImageFileAcquisition({ ...common, occurrenceKey: "post-2" });
+    const replaced = createAssistantImageFileAcquisition({
+      ...common,
+      occurrenceKey: "post-1",
+      version: { ...common.version, revision: "inode-b" },
+    });
+    expect(first?.key).toBe(second?.key);
+    expect(replaced?.key).not.toBe(first?.key);
+    expect((await replaced?.locate())?.id).not.toBe((await first?.locate())?.id);
+  });
   it("recreates the same acquisition with a live port after reconnect", async () => {
     const common = {
       resolution: { kind: "file_rpc" as const, cwd: "/workspace", path: "reconnect.png" },

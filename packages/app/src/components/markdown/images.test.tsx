@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import type { FileVersion } from "@getpaseo/protocol/messages";
+import type { ImageFileClient } from "@/assistant-image/file-acquisition";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FileReadResult } from "@getpaseo/client/internal/daemon-client";
@@ -173,4 +175,69 @@ it("renders daemon-backed Android images without waiting for the size callback",
   const url = "data:image/png;base64,AQIDBA==";
   await waitFor(() => expect(result.current.markdown).toBe(`![Chart](<${url}>)`));
   expect(result.current.readyImageUrls()).toEqual([url]);
+});
+
+it("refreshes a mounted same-path image when revision changes, even at the same size and mtime", async () => {
+  let revision = "inode-a";
+  let notify: ((version: FileVersion) => void) | undefined;
+  const readFile = vi.fn(
+    async (_cwd: string, path: string): Promise<FileReadResult> => ({
+      kind: "image",
+      path,
+      mime: "image/png",
+      size: 4,
+      modifiedAt: "same-time",
+      revision,
+      bytes: new Uint8Array([1, 2, 3, revision === "inode-a" ? 4 : 5]),
+    }),
+  );
+  const version = (): FileVersion => ({
+    status: "ready",
+    cwd: "/repo",
+    path: "mutable.png",
+    size: 4,
+    modifiedAt: "same-time",
+    revision,
+  });
+  const subscribeFile: NonNullable<ImageFileClient["subscribeFile"]> = async (
+    _target,
+    callback,
+  ) => {
+    notify = callback;
+    const initial = version();
+    const unsubscribe = async () => undefined;
+    return {
+      initial,
+      unsubscribe,
+      subscription: {
+        subscriptionId: "test",
+        ready: Promise.resolve({ subscriptionId: "test", requestId: "test", initial }),
+        subscribe: () => () => {},
+        release: unsubscribe,
+      },
+    };
+  };
+  __setAttachmentStoreForTests({
+    ...memoryStore,
+    async resolvePreviewUrl({ attachment }) {
+      return `blob:${attachment.id}`;
+    },
+  });
+  const { result, unmount } = renderMarkdownSource("![Mutable](mutable.png)", {
+    serverId: "mutable-host",
+    workspaceRoot: "/repo",
+    client: { readFile, subscribeFile },
+  });
+  await waitFor(() => expect(Object.keys(result.current.imagePreviews)).toHaveLength(1));
+  const first = Object.keys(result.current.imagePreviews)[0];
+  act(() => notify!(version()));
+  await waitFor(() => expect(readFile).toHaveBeenCalledTimes(1));
+  revision = "inode-b";
+  act(() => notify!(version()));
+  await waitFor(() => {
+    expect(readFile).toHaveBeenCalledTimes(2);
+    expect(Object.keys(result.current.imagePreviews)).toHaveLength(1);
+    expect(Object.keys(result.current.imagePreviews)[0]).not.toBe(first);
+  });
+  unmount();
 });
