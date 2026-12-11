@@ -109,8 +109,12 @@ describe("attachment service", () => {
             return {
               requestId: "req",
               file: {
-                type: "uploaded_file", id: "uploaded", fileName, mimeType,
-                size: bytes.length, path: "/upload/photo.png",
+                type: "uploaded_file",
+                id: "uploaded",
+                fileName,
+                mimeType,
+                size: bytes.length,
+                path: "/upload/photo.png",
               },
               error: null,
             };

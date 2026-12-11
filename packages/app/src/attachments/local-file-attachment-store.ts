@@ -162,12 +162,12 @@ export function createLocalFileAttachmentStore(params: {
       };
     },
 
-    async encodeBase64({ attachment }): Promise<string> {
-      return await fileSystem.readAsBase64(attachmentUri(attachment));
+    encodeBase64({ attachment }): Promise<string> {
+      return fileSystem.readAsBase64(attachmentUri(attachment));
     },
 
-    async readBytes({ attachment }): Promise<Uint8Array> {
-      return await fileSystem.readBytes(attachmentUri(attachment));
+    readBytes({ attachment }): Promise<Uint8Array> {
+      return fileSystem.readBytes(attachmentUri(attachment));
     },
 
     async resolvePreviewUrl({ attachment }): Promise<string> {

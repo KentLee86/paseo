@@ -189,17 +189,22 @@ export async function readAttachmentBytes(attachment: AttachmentMetadata): Promi
   const store = await getAttachmentStore();
   try {
     const bytes = await store.readBytes({ attachment });
-    if (bytes instanceof Uint8Array && bytes.byteLength > 0) return bytes;
+    if (bytes?.byteLength) return bytes;
     throw new Error("Attachment has no bytes.");
   } catch (error) {
     if (attachment.storageType !== "native-file") throw error;
-  }
 
-  const base64 = await store.encodeBase64({ attachment });
-  if (typeof base64 !== "string" || !base64.trim()) {
-    throw new Error("Attachment has no bytes.");
+    const base64 = await store.encodeBase64({ attachment });
+    if (!base64?.trim()) {
+      throw new Error("Attachment has no bytes.", { cause: error });
+    }
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return bytes;
   }
-  return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
 }
 
 /**
@@ -224,6 +229,11 @@ export async function uploadImageAttachments(input: {
       try {
         bytes = await readAttachmentBytes(attachment);
       } catch (cause) {
+        console.warn("[attachments] Could not read image bytes", {
+          fileName,
+          code: cause instanceof Error ? cause.name : typeof cause,
+          message: cause instanceof Error ? cause.message : undefined,
+        });
         throw new Error(`Unable to read image attachment: ${fileName}`, { cause });
       }
       if (bytes.byteLength > FILE_UPLOAD_MAX_BYTES) {

@@ -40,13 +40,16 @@ export function createExpoAttachmentFileSystem(): AttachmentFileSystem {
     async copy(input) {
       await FileSystem.copyAsync(input);
     },
-    async readAsBase64(uri) {
-      return await FileSystem.readAsStringAsync(uri, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
+    readAsBase64(uri) {
+      return FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
     },
     async readBytes(uri) {
-      return await new File(uri).bytes();
+      const file = new File(uri);
+      const bytes = await file.bytes();
+      if (bytes?.byteLength) return bytes;
+      // Synchronous reads return through a different Expo bridge path. Call only when
+      // the async read did not return data, and leave Base64 recovery to the caller.
+      return file.bytesSync();
     },
     async delete(uri, options) {
       await FileSystem.deleteAsync(uri, options);

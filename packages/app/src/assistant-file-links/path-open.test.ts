@@ -226,7 +226,11 @@ it("opens known image paths without asking the daemon to list a directory", asyn
       file: "results/preview.JPG",
       directory: "results",
       workspaceRoot: "/repo",
-      client: { async listDirectory() { return {}; } },
+      client: {
+        async listDirectory() {
+          return {};
+        },
+      },
     }),
   ).resolves.toEqual({ kind: "file" });
 });
