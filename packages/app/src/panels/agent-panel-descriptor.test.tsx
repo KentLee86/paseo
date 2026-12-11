@@ -105,26 +105,41 @@ describe("shared agent descriptor", () => {
     expect(describeAgent({ isTurnActive: true }).statusBucket).toBe("running");
   });
 
-  it("shows background work as running without making the turn active", () => {
-    expect(describeAgent({ backgroundWork: { count: 1 } })).toMatchObject({
+  it("keeps the background work count while a turn starts and finishes", () => {
+    const backgroundWork = { count: 3, runningCount: 2 };
+    const badge = { count: 2, label: "2 background tasks" };
+
+    expect(describeAgent({ backgroundWork })).toMatchObject({
+      statusBucket: "done",
+      backgroundWork: badge,
+    });
+    expect(describeAgent({ backgroundWork, isTurnActive: true })).toMatchObject({
       statusBucket: "running",
-      subtitle: "Background work running",
+      backgroundWork: badge,
     });
     expect(
       describeAgent({
-        backgroundWork: { count: 1 },
-        attentionReason: "error",
+        backgroundWork,
+        status: "running",
         requiresAttention: true,
-      }).statusBucket,
-    ).toBe("failed");
-    expect(describeAgent({ backgroundWork: { count: 1 }, status: "error" }).statusBucket).toBe(
-      "running",
-    );
+        attentionReason: "finished",
+      }),
+    ).toMatchObject({ statusBucket: "attention", backgroundWork: badge });
+    expect(
+      describeAgent({ backgroundWork, requiresAttention: true, attentionReason: "error" }),
+    ).toMatchObject({ statusBucket: "failed", backgroundWork: badge });
+    expect(describeAgent({ backgroundWork, pendingPermissionCount: 1 })).toMatchObject({
+      statusBucket: "needs_input",
+      backgroundWork: badge,
+    });
+    expect(
+      describeAgent({ backgroundWork: { count: 3, runningCount: 0 } }).backgroundWork,
+    ).toBeUndefined();
   });
 
   it("localizes the background work detail", async () => {
     await i18n.changeLanguage("zh-CN");
-    expect(describeAgent({ backgroundWork: { count: 1 } }).subtitle).toBe("后台任务运行中");
+    expect(describeAgent({ backgroundWork: { count: 1 } }).subtitle).toBe("1 个后台任务");
     await i18n.changeLanguage("en");
   });
 
