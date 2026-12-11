@@ -5,6 +5,9 @@ import {
 } from "@/attachments/gc-retention";
 import { getAttachmentStore } from "@/attachments/store";
 import type { AttachmentMetadata, SaveAttachmentInput } from "@/attachments/types";
+import { isRasterImageMimeType } from "@/attachments/file-types";
+import { attachmentBytesToBase64 } from "@/attachments/utils";
+import { isAndroid } from "@/constants/platform";
 import { FILE_UPLOAD_MAX_BYTES } from "@/attachments/upload-limit";
 import { i18n } from "@/i18n/i18next";
 
@@ -187,7 +190,24 @@ export interface PreparedImagePayload {
 
 export async function readAttachmentBytes(attachment: AttachmentMetadata): Promise<Uint8Array> {
   const store = await getAttachmentStore();
-  return await store.readBytes({ attachment });
+  try {
+    const bytes = await store.readBytes({ attachment });
+    if (bytes?.byteLength) return bytes;
+    throw new Error("Attachment has no bytes.");
+  } catch (error) {
+    if (attachment.storageType !== "native-file") throw error;
+
+    const base64 = await store.encodeBase64({ attachment });
+    if (!base64?.trim()) {
+      throw new Error("Attachment has no bytes.", { cause: error });
+    }
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return bytes;
+  }
 }
 
 /**
@@ -208,7 +228,17 @@ export async function uploadImageAttachments(input: {
     const uploaded: UploadedFileAttachment[] = [];
     for (const attachment of input.images ?? []) {
       const fileName = resolveUploadedImageFileName(attachment);
-      const bytes = await readAttachmentBytes(attachment);
+      let bytes: Uint8Array;
+      try {
+        bytes = await readAttachmentBytes(attachment);
+      } catch (cause) {
+        console.warn("[attachments] Could not read image bytes", {
+          fileName,
+          code: cause instanceof Error ? cause.name : typeof cause,
+          message: cause instanceof Error ? cause.message : undefined,
+        });
+        throw new Error(`Unable to read image attachment: ${fileName}`, { cause });
+      }
       if (bytes.byteLength > FILE_UPLOAD_MAX_BYTES) {
         throw new Error(i18n.t("composer.errors.fileTooLarge", { size: "50MB", fileName }));
       }
@@ -259,6 +289,14 @@ export async function prepareImageAttachmentsForSend(input: {
 }
 
 export async function resolveAttachmentPreviewUrl(attachment: AttachmentMetadata): Promise<string> {
+  if (
+    isAndroid &&
+    attachment.storageType === "native-file" &&
+    isRasterImageMimeType(attachment.mimeType)
+  ) {
+    const bytes = await readAttachmentBytes(attachment);
+    return `data:${attachment.mimeType};base64,${attachmentBytesToBase64(bytes)}`;
+  }
   const store = await getAttachmentStore();
   return await store.resolvePreviewUrl({ attachment });
 }
