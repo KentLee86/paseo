@@ -289,6 +289,7 @@ export const en = {
     },
   },
   agentStream: {
+    quickActions: "Quick actions",
     empty: "Start chatting with this agent...",
     scrollToBottom: "Scroll to bottom",
     historyLoadFailed: "Couldn't load agent history",

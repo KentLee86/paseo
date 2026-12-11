@@ -293,6 +293,7 @@ export const ru: TranslationResources = {
     },
   },
   agentStream: {
+    quickActions: "Быстрые действия",
     empty: "Начните общаться с этим агентом...",
     scrollToBottom: "Прокрутить вниз",
     historyLoadFailed: "Не удалось загрузить историю агента",

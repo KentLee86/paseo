@@ -1,13 +1,367 @@
+import { List, X } from "lucide-react-native";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  FlatList,
+  Modal,
+  Platform,
+  View,
+  useWindowDimensions,
+  type ListRenderItem,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StyleSheet } from "react-native-unistyles";
+import { AppearanceText as Text } from "@/appearance/text";
+import { Button } from "@/components/ui/button";
+import { PressHighlight } from "@/components/ui/press-highlight";
+import { useStableEvent } from "@/hooks/use-stable-event";
+import { useOptionalPaneContext } from "@/panels/pane-context";
+import { WindowSafeArea } from "@/window-layout";
+import { useStreamTopOverlayInset } from "../top-overlay";
+import { NATIVE_CHAT_OUTLINE_BUTTON_GAP, NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT } from "./geometry";
+import {
+  buildOutlineRows,
+  captureOutlineAnchor,
+  layoutOutlineRows,
+  restoreOutlineAnchor,
+  scrubOutlineIndex,
+  type OutlineListAnchor,
+  type OutlineRow,
+} from "./mobile-outline-model";
 import type { ActivePromptSource, ChatOutlinePrompt } from "./model";
+import { MobileQuickActions } from "./mobile-quick-actions";
 
 export interface ChatOutlineRailProps {
   prompts: ChatOutlinePrompt[];
   activePrompt: ActivePromptSource;
   onJumpToPrompt: (seq: number) => void;
+  bottomOffset?: number;
+  agentId?: string;
 }
 
-// The outline is a wide-layout pointer affordance. Native navigates the transcript by
-// scrolling, so there is no rail to render.
-export function ChatOutlineRail(_props: ChatOutlineRailProps): null {
-  return null;
+const outlineRowKey = (row: OutlineRow) => row.key;
+
+function OutlineRowView({
+  row,
+  height,
+  selected,
+  onSelect,
+}: {
+  row: OutlineRow;
+  height: number;
+  selected: boolean;
+  onSelect: (seq: number) => void;
+}) {
+  const accessibilityState = useMemo(() => ({ selected }), [selected]);
+  const onPress = useCallback(() => {
+    if (row.kind === "prompt") onSelect(row.prompt.seq);
+  }, [row, onSelect]);
+  if (row.kind === "day") {
+    return (
+      <View style={[styles.day, { height }]}>
+        <Text accessibilityRole="header" style={styles.timestamp}>
+          {row.date}
+        </Text>
+      </View>
+    );
+  }
+  const { seq, preview } = row.prompt;
+  return (
+    <PressHighlight
+      accessibilityRole="button"
+      accessibilityState={accessibilityState}
+      onPress={onPress}
+      style={[styles.prompt, selected && styles.selectedPrompt, { height }]}
+      testID={`mobile-chat-outline-prompt-${seq}`}
+    >
+      <Text numberOfLines={1} style={styles.preview}>
+        {preview || row.timestamp}
+      </Text>
+      {preview ? <Text style={styles.timestamp}>{row.timestamp}</Text> : null}
+    </PressHighlight>
+  );
 }
+
+export function ChatOutlineRail({
+  prompts,
+  activePrompt,
+  onJumpToPrompt,
+  bottomOffset,
+  agentId,
+}: ChatOutlineRailProps) {
+  const { t } = useTranslation();
+  const topInset = useStreamTopOverlayInset();
+  const title = t("settings.appearance.chatOutline.title");
+  const [open, setOpen] = useState(false);
+  const pane = useOptionalPaneContext();
+  const copyCurrentAgentId = useStableEvent(() => {
+    if (agentId) void pane?.copyAgentId?.(agentId);
+  });
+  const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
+  const [scrub, setScrub] = useState<{ index: number; count: number; preview: string } | null>(
+    null,
+  );
+  const scrubSession = useRef<{
+    prompts: ChatOutlinePrompt[];
+    start: number;
+    current: number;
+    before: number | null;
+  } | null>(null);
+  const [initialScroll, setInitialScroll] = useState({ index: 0, offset: 0 });
+  const anchorRef = useRef<OutlineListAnchor | null>(null);
+  const { fontScale } = useWindowDimensions();
+  const rows = useMemo(() => buildOutlineRows(prompts), [prompts]);
+  const layouts = useMemo(() => layoutOutlineRows(rows, fontScale), [rows, fontScale]);
+  const close = useCallback(() => setOpen(false), []);
+  const openList = useCallback(() => {
+    setSelectedSeq((previous) => previous ?? activePrompt.getActiveSeq());
+    setInitialScroll(restoreOutlineAnchor(rows, layouts, anchorRef.current));
+    setOpen(true);
+  }, [activePrompt, rows, layouts]);
+  const expandedState = useMemo(() => ({ expanded: open }), [open]);
+  const contentOffset = useMemo(
+    () => (initialScroll.offset > 0 ? { x: 0, y: initialScroll.offset } : undefined),
+    [initialScroll.offset],
+  );
+  const getItemLayout = useCallback(
+    (_: ArrayLike<OutlineRow> | null | undefined, index: number) => layouts[index],
+    [layouts],
+  );
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const anchor = captureOutlineAnchor(rows, layouts, event.nativeEvent.contentOffset.y);
+      if (anchor) anchorRef.current = anchor;
+    },
+    [rows, layouts],
+  );
+  const onSelect = useCallback(
+    (seq: number) => {
+      setSelectedSeq(seq);
+      close();
+      onJumpToPrompt(seq);
+    },
+    [close, onJumpToPrompt],
+  );
+  const renderRow = useCallback<ListRenderItem<OutlineRow>>(
+    ({ item, index }) => (
+      <OutlineRowView
+        row={item}
+        height={layouts[index].length}
+        selected={item.kind === "prompt" && selectedSeq === item.prompt.seq}
+        onSelect={onSelect}
+      />
+    ),
+    [selectedSeq, layouts, onSelect],
+  );
+  const moveScrub = useStableEvent((distance: number) => {
+    const session = scrubSession.current;
+    if (!session) return;
+    const index = scrubOutlineIndex(session.start, distance, session.prompts.length);
+    const prompt = session.prompts[index];
+    if (!prompt || index === session.current) return;
+    session.current = index;
+    setScrub({ index, count: session.prompts.length, preview: prompt.preview });
+    onJumpToPrompt(prompt.seq);
+  });
+  const startScrub = useStableEvent((distance: number) => {
+    const actual = activePrompt.getActiveSeq();
+    const start = prompts.findIndex((prompt) => prompt.seq === actual);
+    const index = start < 0 ? prompts.length - 1 : start;
+    const prompt = prompts[index];
+    if (!prompt) return;
+    scrubSession.current = { prompts, start: index, current: index, before: selectedSeq };
+    setScrub({ index, count: prompts.length, preview: prompt.preview });
+    moveScrub(distance);
+  });
+  const finishScrub = useStableEvent((commit: boolean) => {
+    const session = scrubSession.current;
+    if (!session) return;
+    scrubSession.current = null;
+    setScrub(null);
+    if (!commit) {
+      if (session.current !== session.start) onJumpToPrompt(session.prompts[session.start].seq);
+      setSelectedSeq(session.before);
+      return;
+    }
+    if (session.current !== session.start) {
+      const seq = session.prompts[session.current].seq;
+      anchorRef.current = { key: String(seq), within: 0 };
+      setSelectedSeq(seq);
+    }
+  });
+  const scrubGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .maxPointers(1)
+        .activeOffsetY([-10, 10])
+        .failOffsetX([-18, 18])
+        .runOnJS(true)
+        .onStart(({ translationY }) => startScrub(translationY))
+        .onUpdate(({ translationY }) => moveScrub(translationY))
+        .onFinalize((_, success) => finishScrub(success)),
+    [finishScrub, moveScrub, startScrub],
+  );
+
+  if (prompts.length === 0) return null;
+
+  const showBottomOutline = Platform.OS === "android" && bottomOffset !== undefined;
+
+  return (
+    <>
+      {showBottomOutline ? (
+        <View pointerEvents="box-none" style={[styles.bottomControls, { bottom: bottomOffset }]}>
+          <GestureDetector gesture={scrubGesture}>
+            <View collapsable={false}>
+              <Button
+                accessibilityLabel={title}
+                accessibilityState={expandedState}
+                leftIcon={List}
+                onPress={openList}
+                style={styles.floatingButton}
+                testID="mobile-chat-outline-scrub"
+                variant="secondary"
+              />
+            </View>
+          </GestureDetector>
+          {scrub ? (
+            <View pointerEvents="none" style={styles.scrubPreview}>
+              <Text style={styles.timestamp}>{`${scrub.index + 1} / ${scrub.count}`}</Text>
+              <Text numberOfLines={2} style={styles.preview}>
+                {scrub.preview}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : (
+        <Button
+          accessibilityLabel={title}
+          accessibilityState={expandedState}
+          leftIcon={List}
+          onPress={openList}
+          style={[styles.openButton, { top: topInset + NATIVE_CHAT_OUTLINE_BUTTON_GAP }]}
+          testID="mobile-chat-outline-open"
+          variant="secondary"
+        />
+      )}
+      {showBottomOutline &&
+      agentId &&
+      pane?.host === "main" &&
+      pane.openNewAgent &&
+      pane.copyAgentId ? (
+        <MobileQuickActions
+          bottom={bottomOffset + 54}
+          onOpenNewAgent={pane.openNewAgent}
+          onCopyAgentId={copyCurrentAgentId}
+        />
+      ) : null}
+      {open ? (
+        <Modal animationType="slide" onRequestClose={close} statusBarTranslucent>
+          <WindowSafeArea>
+            <SafeAreaView style={styles.sheet}>
+              <View style={styles.header}>
+                <Text accessibilityRole="header" style={styles.heading}>
+                  {title}
+                </Text>
+                <Button
+                  accessibilityLabel={t("common.actions.close")}
+                  leftIcon={X}
+                  onPress={close}
+                  variant="ghost"
+                />
+              </View>
+              <FlatList
+                data={rows}
+                keyExtractor={outlineRowKey}
+                getItemLayout={getItemLayout}
+                initialScrollIndex={initialScroll.index || undefined}
+                contentOffset={contentOffset}
+                onScroll={onScroll}
+                scrollEventThrottle={32}
+                keyboardShouldPersistTaps="handled"
+                renderItem={renderRow}
+              />
+            </SafeAreaView>
+          </WindowSafeArea>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create((theme) => ({
+  openButton: {
+    position: "absolute",
+    height: NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT,
+    right: theme.spacing[3],
+  },
+  bottomControls: {
+    position: "absolute",
+    right: theme.spacing[3],
+    alignItems: "flex-end",
+  },
+  floatingButton: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    ...theme.shadow.sm,
+  },
+  scrubPreview: {
+    position: "absolute",
+    bottom: "100%",
+    right: 54,
+    width: 240,
+    marginBottom: theme.spacing[2],
+    gap: theme.spacing[1],
+    padding: theme.spacing[3],
+    borderWidth: 1,
+    borderColor: theme.colors.borderAccent,
+    borderRadius: theme.borderRadius.lg,
+    backgroundColor: theme.colors.surface2,
+    ...theme.shadow.sm,
+  },
+  sheet: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: theme.spacing[4],
+    paddingVertical: theme.spacing[2],
+    borderBottomWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  heading: {
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.lg,
+    fontWeight: "600",
+  },
+  prompt: {
+    paddingHorizontal: theme.spacing[4],
+    justifyContent: "center",
+    borderBottomWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  selectedPrompt: {
+    backgroundColor: theme.colors.surface2,
+    borderColor: theme.colors.accent,
+    borderWidth: 1,
+  },
+  day: {
+    paddingHorizontal: theme.spacing[4],
+    justifyContent: "center",
+    backgroundColor: theme.colors.surface1,
+  },
+  preview: {
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.base,
+  },
+  timestamp: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+  },
+}));

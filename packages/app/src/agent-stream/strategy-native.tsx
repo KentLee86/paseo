@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useNativeSplashHold } from "@/native-splash";
 import { useTranslation } from "react-i18next";
-import type { StreamItem } from "@/types/stream";
+import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
 import type { Theme } from "@/styles/theme";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { useIsMobilePanelActive } from "@/mobile-panels/provider";
@@ -38,6 +38,10 @@ import { useFlickKeyboardDismiss } from "@/keyboard/flick-dismiss";
 import { shouldAnimateNativeScrollToBottom } from "./native-scroll-animation";
 import { useRevisedHistoryRows } from "./history-row-revision";
 import { useBottomAnchorController } from "./bottom-anchor-controller";
+import {
+  NATIVE_CHAT_OUTLINE_BUTTON_GAP,
+  NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT,
+} from "./chat-outline/geometry";
 import {
   createNativeDisclosureHold,
   disclosureAnchor,
@@ -178,6 +182,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
   const { t } = useTranslation();
   const { renderHistoryMountedRow, renderLiveHeadRow, renderLiveAuxiliary } = renderers;
   const listRef = useRef<LegendListRef>(null);
+  const [messageJump, setMessageJump] = useState<{ messageId: string } | null>(null);
   // LegendList places the rows once, behind a hidden reveal, when the list mounts.
   const [isListPlaced, setIsListPlaced] = useState(false);
   const isListPlacedRef = useRef(isListPlaced);
@@ -464,6 +469,43 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     [baseListContentContainerStyle, topOverlayInset],
   );
 
+  const scrollToMessage = useStableEvent((messageId: string) => {
+    finishInitialFill();
+    clearPendingUserScrollEnd();
+    if (isUserScrollActiveRef.current) {
+      isUserScrollActiveRef.current = false;
+      bottomAnchorController.endUserScroll({ isAtEnd: false });
+      drawDistanceExpansion.resumeAfterScroll();
+    }
+    cancelDisclosureHold();
+    bottomAnchorController.detachByUser();
+    programmaticScrollEventBudgetRef.current = 0;
+    setMessageJump({ messageId });
+  });
+  const jumpToListRow = useStableEvent((messageId: string) => {
+    const list = listRef.current;
+    if (!list) return;
+    const row = rows.find((item) => getStreamItemMessageId(item) === messageId);
+    if (!row) return;
+    list.cancelScroll();
+    void list.scrollToKey({
+      key: row.id,
+      animated: false,
+      viewPosition: 0,
+      viewOffset:
+        topOverlayInset + NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT + 2 * NATIVE_CHAT_OUTLINE_BUTTON_GAP,
+    });
+  });
+  useLayoutEffect(() => {
+    if (!messageJump || !isListPlaced || isEndPinned) return;
+    // Let native remove the end pin before commanding the list, or the pin can undo the jump.
+    const frame = requestAnimationFrame(() => {
+      jumpToListRow(messageJump.messageId);
+      setMessageJump((current) => (current === messageJump ? null : current));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isEndPinned, isListPlaced, jumpToListRow, messageJump]);
+
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       historyStartReadyRef.current = true;
@@ -481,6 +523,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
   useEffect(() => {
     const handle: StreamViewportHandle = {
       scrollToBottom: (reason = "jump-to-bottom") => {
+        setMessageJump(null);
         bottomAnchorController.requestLocalAnchor({
           agentId,
           reason,
@@ -490,6 +533,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         bottomAnchorController.prepareForStickyViewportChange();
       },
       holdRow,
+      scrollToMessage,
     };
     viewportRef.current = handle;
     return () => {
@@ -497,7 +541,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         viewportRef.current = null;
       }
     };
-  }, [agentId, bottomAnchorController, holdRow, viewportRef]);
+  }, [agentId, bottomAnchorController, holdRow, scrollToMessage, viewportRef]);
 
   // The scroll-to-bottom button shows whenever following would not resume on its own. A detached
   // list resumes only from the end, so the button shows anywhere short of it. While following, the
@@ -590,6 +634,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
 
   const handleScrollBeginDrag = useStableEvent((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     finishInitialFill();
+    setMessageJump(null);
     clearPendingUserScrollEnd();
     isUserScrollActiveRef.current = true;
     scrollKeyboardDismiss.onScrollBeginDrag(event);
