@@ -315,3 +315,9 @@ npx eas build:view <build-id>
 The Play Console (Internal testing → Production tracks) is the final confirmation that the binary reached the store.
 
 See [docs/release.md](release.md) for the full mobile-build babysitting flow.
+
+## Image gallery viewport
+
+The attachment lightbox fits images into a clipped stage above the navigation row and thumbnail strip. The footer occupies its own layout space, so tall images remain fully visible at the fitted scale and enlarged images cannot draw behind the thumbnails. Safe area insets apply to the whole column.
+
+The lightbox allows zooming from 25% to 800% of the fitted size. Reset returns to the centered fitted size (100%); this percentage is relative to the available stage, rather than the original file pixels. Previous/next buttons, thumbnail selection and swiping at the fitted scale retain their existing behavior. Other ZoomableImage consumers retain their own minimum scale.
