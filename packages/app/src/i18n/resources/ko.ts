@@ -1497,6 +1497,8 @@ export const ko: TranslationResources = {
         rename: "워크스페이스 이름 변경",
         pin: "상단에 고정",
         unpin: "고정 해제",
+        pinInProject: "프로젝트 안에서 상단 고정",
+        unpinInProject: "프로젝트 안 고정 해제",
         select: "선택",
         archive: "보관",
         archiveWorkspace: "워크스페이스 보관",

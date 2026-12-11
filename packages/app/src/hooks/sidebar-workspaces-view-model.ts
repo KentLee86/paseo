@@ -5,6 +5,11 @@ import { selectPrHintFromStatus } from "@/git/pr-hint";
 import { type HostProjectListItem } from "@/projects/host-project-model";
 import type { PendingCreateAttempt } from "@/stores/create-flow-store";
 import type { WorkspaceDescriptor } from "@/stores/session-store";
+import {
+  PROJECT_WORKSPACE_PIN_KEY,
+  PROJECT_WORKSPACE_PIN_RANK_KEY,
+  readProjectPinRank,
+} from "@/components/sidebar/project-workspace-pin";
 import type {
   WorkspaceStructureHostPlacement,
   WorkspaceStructureProject,
@@ -55,6 +60,8 @@ export interface SidebarWorkspaceEntry extends SidebarStatusWorkspacePlacement {
   // Prefills the rename input and signals whether a reset is available.
   title: string | null;
   pinnedAt?: string | null;
+  projectPinned?: boolean;
+  projectPinRank?: number;
   labels?: string[];
   // Checkout branch (null when not a git checkout or detached HEAD).
   currentBranch: string | null;
@@ -74,6 +81,7 @@ export interface SidebarProjectEntry {
   iconWorkingDir: string;
   hosts: WorkspaceStructureHostPlacement[];
   workspaces: SidebarWorkspacePlacement[];
+  projectPinnedCount?: number;
 }
 
 export interface SidebarWorkspacePlacementModel {
@@ -160,6 +168,8 @@ export function createSidebarWorkspaceEntry(input: {
     name: input.workspace.name,
     title: input.workspace.title ?? null,
     pinnedAt: input.workspace.pinnedAt,
+    projectPinned: input.workspace.metadata?.[PROJECT_WORKSPACE_PIN_KEY] === true,
+    projectPinRank: readProjectPinRank(input.workspace.metadata?.[PROJECT_WORKSPACE_PIN_RANK_KEY]),
     labels: input.workspace.labels ?? EMPTY_WORKSPACE_LABELS,
     currentBranch: normalizeCurrentBranch(input.workspace.gitRuntime?.currentBranch),
     statusBucket: effectiveStatus.status,
