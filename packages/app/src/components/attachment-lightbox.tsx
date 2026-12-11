@@ -128,6 +128,7 @@ export function AttachmentLightbox({
           contentSize={contentSize}
           fit={LIGHTBOX_FIT}
           minScale={0.25}
+          panMode="free"
           onError={handleImageError}
           onLoad={onImageLoad}
           onPressOutsideContent={onClose}
