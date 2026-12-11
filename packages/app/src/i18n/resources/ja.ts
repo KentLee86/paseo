@@ -1075,6 +1075,11 @@ export const ja: TranslationResources = {
           failedMergeFromBase: "ベースからのマージに失敗しました",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "ワークスペースをアーカイブすると、開いているチャットとターミナルが閉じます。",
+          archivedChatCount: "アーカイブ済みチャット {{count}}件",
+          archivedChatCountLoading: "アーカイブ済みチャットを集計中…",
+          archivedChatCountUnavailable: "件数を取得できません",
           title: '"{{workspaceName}}"をアーカイブしますか？',
           bulkTitle: "{{count}}件のワークスペースをアーカイブしますか？",
           bulkWorkspaceReason: "{{workspaceName}}：{{reason}}",

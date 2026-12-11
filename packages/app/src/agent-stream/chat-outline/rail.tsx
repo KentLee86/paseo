@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 import { AppearanceText as Text } from "@/appearance/text";
 import { Button } from "@/components/ui/button";
+import { CenteredDialog } from "@/components/ui/centered-dialog";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { useOptionalPaneContext } from "@/panels/pane-context";
@@ -112,7 +113,7 @@ export function ChatOutlineRail({
   } | null>(null);
   const [initialScroll, setInitialScroll] = useState({ index: 0, offset: 0 });
   const anchorRef = useRef<OutlineListAnchor | null>(null);
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height } = useWindowDimensions();
   const rows = useMemo(() => buildOutlineRows(prompts), [prompts]);
   const layouts = useMemo(() => layoutOutlineRows(rows, fontScale), [rows, fontScale]);
   const close = useCallback(() => setOpen(false), []);
@@ -207,7 +208,37 @@ export function ChatOutlineRail({
 
   if (prompts.length === 0) return null;
 
-  const showBottomOutline = Platform.OS === "android" && bottomOffset !== undefined;
+  const android = Platform.OS === "android";
+  const showBottomOutline = android && bottomOffset !== undefined;
+  const lastRow = layouts.at(-1);
+  const dialogListHeight = Math.min((lastRow?.offset ?? 0) + (lastRow?.length ?? 0), height * 0.56);
+  const list = open ? (
+    <>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={styles.heading}>
+          {title}
+        </Text>
+        <Button
+          accessibilityLabel={t("common.actions.close")}
+          leftIcon={X}
+          onPress={close}
+          variant="ghost"
+        />
+      </View>
+      <FlatList
+        data={rows}
+        keyExtractor={outlineRowKey}
+        getItemLayout={getItemLayout}
+        initialScrollIndex={initialScroll.index || undefined}
+        contentOffset={contentOffset}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        keyboardShouldPersistTaps="handled"
+        renderItem={renderRow}
+        style={android ? { height: dialogListHeight, flexGrow: 0 } : undefined}
+      />
+    </>
+  ) : null;
 
   return (
     <>
@@ -257,36 +288,18 @@ export function ChatOutlineRail({
           onCopyAgentId={copyCurrentAgentId}
         />
       ) : null}
-      {open ? (
-        <Modal animationType="slide" onRequestClose={close} statusBarTranslucent>
-          <WindowSafeArea>
-            <SafeAreaView style={styles.sheet}>
-              <View style={styles.header}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {title}
-                </Text>
-                <Button
-                  accessibilityLabel={t("common.actions.close")}
-                  leftIcon={X}
-                  onPress={close}
-                  variant="ghost"
-                />
-              </View>
-              <FlatList
-                data={rows}
-                keyExtractor={outlineRowKey}
-                getItemLayout={getItemLayout}
-                initialScrollIndex={initialScroll.index || undefined}
-                contentOffset={contentOffset}
-                onScroll={onScroll}
-                scrollEventThrottle={32}
-                keyboardShouldPersistTaps="handled"
-                renderItem={renderRow}
-              />
-            </SafeAreaView>
-          </WindowSafeArea>
-        </Modal>
-      ) : null}
+      {list &&
+        (android ? (
+          <CenteredDialog onClose={close} testID="android-message-outline-dialog">
+            {list}
+          </CenteredDialog>
+        ) : (
+          <Modal animationType="slide" onRequestClose={close} statusBarTranslucent>
+            <WindowSafeArea>
+              <SafeAreaView style={styles.sheet}>{list}</SafeAreaView>
+            </WindowSafeArea>
+          </Modal>
+        ))}
     </>
   );
 }

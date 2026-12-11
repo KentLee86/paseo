@@ -1085,6 +1085,11 @@ export const ptBR: TranslationResources = {
           failedMergeFromBase: "Falha ao fazer merge da base",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "Arquivar fecha as conversas e os terminais abertos neste espaço de trabalho.",
+          archivedChatCount: "Conversas arquivadas: {{count}}",
+          archivedChatCountLoading: "Contando conversas arquivadas…",
+          archivedChatCountUnavailable: "Contagem indisponível",
           title: 'Arquivar "{{workspaceName}}"?',
           bulkTitle: "Arquivar {{count}} workspaces?",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",

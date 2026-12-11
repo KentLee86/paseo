@@ -1073,6 +1073,11 @@ export const en = {
           failedMergeFromBase: "Failed to merge from base",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "Archiving closes this workspace’s open chats and terminals.",
+          archivedChatCount: "{{count}} archived chats",
+          archivedChatCountLoading: "Counting archived chats…",
+          archivedChatCountUnavailable: "Count unavailable",
           title: 'Archive "{{workspaceName}}"?',
           bulkTitle: "Archive {{count}} workspaces?",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",
