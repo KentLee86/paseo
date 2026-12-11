@@ -1068,6 +1068,10 @@ export const zhCN: TranslationResources = {
           failedMergeFromBase: "从 base merge 失败",
         },
         archiveWarning: {
+          workspaceArchiveDescription: "归档此工作区会关闭其中已打开的聊天和终端。",
+          archivedChatCount: "已归档聊天 {{count}} 个",
+          archivedChatCountLoading: "正在统计已归档聊天…",
+          archivedChatCountUnavailable: "无法获取数量",
           title: "归档「{{workspaceName}}」？",
           bulkTitle: "归档 {{count}} 个工作区？",
           bulkWorkspaceReason: "{{workspaceName}}：{{reason}}",

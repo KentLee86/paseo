@@ -1110,6 +1110,11 @@ export const es: TranslationResources = {
           failedMergeFromBase: "No se pudo fusionar desde la base",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "Archivar cierra las conversaciones y terminales abiertas de este espacio de trabajo.",
+          archivedChatCount: "Conversaciones archivadas: {{count}}",
+          archivedChatCountLoading: "Contando conversaciones archivadas…",
+          archivedChatCountUnavailable: "Recuento no disponible",
           title: '¿Archivo "{{workspaceName}}"?',
           bulkTitle: "¿Archivar {{count}} espacios de trabajo?",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",

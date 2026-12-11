@@ -1095,6 +1095,11 @@ export const ru: TranslationResources = {
           failedMergeFromBase: "Не удалось выполнить слияние с базовой веткой",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "При архивировании открытые чаты и терминалы этой рабочей области закроются.",
+          archivedChatCount: "Чатов в архиве: {{count}}",
+          archivedChatCountLoading: "Подсчёт архивных чатов…",
+          archivedChatCountUnavailable: "Число архивных чатов недоступно",
           title: "Архивировать «{{workspaceName}}»?",
           bulkTitle: "Архивировать рабочие пространства ({{count}})?",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",
