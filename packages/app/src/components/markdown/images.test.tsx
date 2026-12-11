@@ -2,12 +2,21 @@
 import type { ReactNode } from "react";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FileReadResult } from "@getpaseo/client/internal/daemon-client";
 import { __setAttachmentStoreForTests } from "@/attachments/store";
 import type { AttachmentStore } from "@/attachments/types";
 import { useMarkdownSource, type MarkdownImageContext } from "./images";
 import { PENDING_MARKDOWN_IMAGE } from "./source";
+
+const platform = vi.hoisted(() => ({ android: false }));
+
+vi.mock("@/constants/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/constants/platform")>()),
+  get isAndroid() {
+    return platform.android;
+  },
+}));
 
 const memoryStore: AttachmentStore = {
   storageType: "web-indexeddb",
@@ -59,6 +68,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  platform.android = false;
   __setAttachmentStoreForTests(null);
 });
 
@@ -139,4 +149,28 @@ it("never calls client.readFile for UNC, remote file URI, or Windows device path
     expect(result.current.markdown).toBe("Unc SlashUnc Remote Pipe");
   });
   expect(files.reads).toEqual([]);
+});
+
+it("renders daemon-backed Android images without waiting for the size callback", async () => {
+  platform.android = true;
+  __setAttachmentStoreForTests({
+    ...memoryStore,
+    storageType: "native-file",
+    async save(input) {
+      return { ...(await memoryStore.save(input)), storageType: "native-file" };
+    },
+    async readBytes() {
+      return new Uint8Array([1, 2, 3, 4]);
+    },
+  });
+  const files = createHostFiles();
+  const { result } = renderMarkdownSource("![Chart](file:///repo/chart.png)", {
+    workspaceRoot: "/repo",
+    serverId: "srv_android",
+    client: files,
+  });
+
+  const url = "data:image/png;base64,AQIDBA==";
+  await waitFor(() => expect(result.current.markdown).toBe(`![Chart](<${url}>)`));
+  expect(result.current.readyImageUrls()).toEqual([url]);
 });

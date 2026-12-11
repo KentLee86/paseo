@@ -1,5 +1,5 @@
 import { Image } from "react-native";
-import { isWeb } from "@/constants/platform";
+import { isAndroid, isWeb } from "@/constants/platform";
 import { useMemo, useEffect, useId } from "react";
 import { useFetchQueries } from "@/data/query";
 import { createAssistantImageFileAcquisition } from "@/assistant-image/file-acquisition";
@@ -121,11 +121,16 @@ export function useMarkdownSource(
     (source) =>
       resolved.get(source) ?? (/^(https?:|data:|blob:)/i.test(source) ? source : undefined),
   );
+  // The Android Markdown renderer can load the app-generated raster data URI itself.
+  // Its React Native size callback can leave a cached image stuck on the placeholder.
+  const renderDirectly = sources.map(
+    (source) => isAndroid && resolved.get(source)?.startsWith("data:image/") === true,
+  );
   const decoded = useFetchQueries(
     displayUrls.map((uri, index) => ({
       queryKey: ["markdownImageDecode", occurrenceKey, uri ?? sources[index]],
       refetchOnReconnect: true,
-      enabled: uri !== undefined,
+      enabled: uri !== undefined && !renderDirectly[index],
       immutableWhen: () => true,
       dataShape: "value",
       gcTime: 0,
@@ -141,7 +146,7 @@ export function useMarkdownSource(
       url: displayUrls[index],
       acquisitionFailed: results[index].isError,
       decodeFailed: decoded[index].isError,
-      decoded: decoded[index].data === true,
+      decoded: renderDirectly[index] || decoded[index].data === true,
     }),
   );
   const unavailableImages = new Set(
