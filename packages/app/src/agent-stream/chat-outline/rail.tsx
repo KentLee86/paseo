@@ -1,8 +1,11 @@
-import { List, X } from "lucide-react-native";
-import { useCallback, useMemo, useRef, useState } from "react";
+import List from "lucide-react-native/icons/list";
+import Search from "lucide-react-native/icons/search";
+import X from "lucide-react-native/icons/x";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FlatList,
+  Keyboard,
   Modal,
   Platform,
   View,
@@ -17,6 +20,8 @@ import { StyleSheet } from "react-native-unistyles";
 import { AppearanceText as Text } from "@/appearance/text";
 import { Button } from "@/components/ui/button";
 import { CenteredDialog } from "@/components/ui/centered-dialog";
+import { SearchField } from "@/components/ui/search-field";
+import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { useOptionalPaneContext } from "@/panels/pane-context";
@@ -26,6 +31,7 @@ import { NATIVE_CHAT_OUTLINE_BUTTON_GAP, NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT } fro
 import {
   buildOutlineRows,
   captureOutlineAnchor,
+  filterOutlinePrompts,
   layoutOutlineRows,
   restoreOutlineAnchor,
   scrubOutlineIndex,
@@ -44,6 +50,7 @@ export interface ChatOutlineRailProps {
 }
 
 const outlineRowKey = (row: OutlineRow) => row.key;
+const ANDROID_OUTLINE_HEIGHT_FRACTION = 0.7;
 
 function OutlineRowView({
   row,
@@ -62,8 +69,11 @@ function OutlineRowView({
   }, [row, onSelect]);
   if (row.kind === "day") {
     return (
-      <View style={[styles.day, { height }]}>
-        <Text accessibilityRole="header" style={styles.timestamp}>
+      <View style={[styles.day, Platform.OS === "android" && styles.androidDay, { height }]}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.timestamp, Platform.OS === "android" && styles.androidDate]}
+        >
           {row.date}
         </Text>
       </View>
@@ -86,6 +96,48 @@ function OutlineRowView({
   );
 }
 
+function OutlineDialogHeader({
+  title,
+  showSearch,
+  searchOpen,
+  onSearch,
+  onClose,
+}: {
+  title: string;
+  showSearch: boolean;
+  searchOpen: boolean;
+  onSearch: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const searchState = useMemo(() => ({ expanded: searchOpen }), [searchOpen]);
+  return (
+    <View style={styles.header}>
+      <Text accessibilityRole="header" style={styles.heading}>
+        {title}
+      </Text>
+      <View style={styles.headerActions}>
+        {showSearch ? (
+          <Button
+            accessibilityLabel={t("common.actions.search")}
+            accessibilityState={searchState}
+            leftIcon={Search}
+            onPress={onSearch}
+            variant={searchOpen ? "secondary" : "ghost"}
+            testID="android-message-outline-search-button"
+          />
+        ) : null}
+        <Button
+          accessibilityLabel={t("common.actions.close")}
+          leftIcon={X}
+          onPress={onClose}
+          variant="ghost"
+        />
+      </View>
+    </View>
+  );
+}
+
 export function ChatOutlineRail({
   prompts,
   activePrompt,
@@ -97,6 +149,10 @@ export function ChatOutlineRail({
   const topInset = useStreamTopOverlayInset();
   const title = t("settings.appearance.chatOutline.title");
   const [open, setOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<EditingTextInputHandle>(null);
+  const listRef = useRef<FlatList<OutlineRow>>(null);
   const pane = useOptionalPaneContext();
   const copyCurrentAgentId = useStableEvent(() => {
     if (agentId) void pane?.copyAgentId?.(agentId);
@@ -114,14 +170,46 @@ export function ChatOutlineRail({
   const [initialScroll, setInitialScroll] = useState({ index: 0, offset: 0 });
   const anchorRef = useRef<OutlineListAnchor | null>(null);
   const { fontScale, height } = useWindowDimensions();
-  const rows = useMemo(() => buildOutlineRows(prompts), [prompts]);
-  const layouts = useMemo(() => layoutOutlineRows(rows, fontScale), [rows, fontScale]);
-  const close = useCallback(() => setOpen(false), []);
+  const android = Platform.OS === "android";
+  const filter = query.trim();
+  const filteredRows = useMemo(
+    () => buildOutlineRows(filterOutlinePrompts(prompts, filter)),
+    [filter, prompts],
+  );
+  const layouts = useMemo(
+    () => layoutOutlineRows(filteredRows, fontScale),
+    [filteredRows, fontScale],
+  );
+  const close = useCallback(() => {
+    if (searchOpen) Keyboard.dismiss();
+    setSearchOpen(false);
+    setQuery("");
+    setOpen(false);
+  }, [searchOpen]);
+  useEffect(() => {
+    if (!open || !searchOpen) return;
+    const frame = requestAnimationFrame(() => searchRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open, searchOpen]);
+  useEffect(() => {
+    if (filter) listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [filter]);
+
+  const toggleSearch = useCallback(() => {
+    if (searchOpen) {
+      Keyboard.dismiss();
+      setQuery("");
+      setSearchOpen(false);
+      return;
+    }
+    setInitialScroll(restoreOutlineAnchor(filteredRows, layouts, anchorRef.current));
+    setSearchOpen(true);
+  }, [filteredRows, layouts, searchOpen]);
   const openList = useCallback(() => {
     setSelectedSeq((previous) => previous ?? activePrompt.getActiveSeq());
-    setInitialScroll(restoreOutlineAnchor(rows, layouts, anchorRef.current));
+    setInitialScroll(restoreOutlineAnchor(filteredRows, layouts, anchorRef.current));
     setOpen(true);
-  }, [activePrompt, rows, layouts]);
+  }, [activePrompt, filteredRows, layouts]);
   const expandedState = useMemo(() => ({ expanded: open }), [open]);
   const contentOffset = useMemo(
     () => (initialScroll.offset > 0 ? { x: 0, y: initialScroll.offset } : undefined),
@@ -133,18 +221,20 @@ export function ChatOutlineRail({
   );
   const onScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const anchor = captureOutlineAnchor(rows, layouts, event.nativeEvent.contentOffset.y);
+      if (filter) return;
+      const anchor = captureOutlineAnchor(filteredRows, layouts, event.nativeEvent.contentOffset.y);
       if (anchor) anchorRef.current = anchor;
     },
-    [rows, layouts],
+    [filter, filteredRows, layouts],
   );
   const onSelect = useCallback(
     (seq: number) => {
       setSelectedSeq(seq);
+      if (filter) anchorRef.current = { key: String(seq), within: 0 };
       close();
       onJumpToPrompt(seq);
     },
-    [close, onJumpToPrompt],
+    [close, filter, onJumpToPrompt],
   );
   const renderRow = useCallback<ListRenderItem<OutlineRow>>(
     ({ item, index }) => (
@@ -206,36 +296,60 @@ export function ChatOutlineRail({
     [finishScrub, moveScrub, startScrub],
   );
 
+  const listStyle = useMemo(() => {
+    if (!android) return undefined;
+    const lastRow = layouts.at(-1);
+    const contentHeight = lastRow ? lastRow.offset + lastRow.length : 88;
+    return {
+      height: Math.min(contentHeight, height * ANDROID_OUTLINE_HEIGHT_FRACTION),
+      flexGrow: 0,
+      flexShrink: 1,
+    };
+  }, [android, height, layouts]);
+  const empty = useMemo(
+    () => (filter ? <Text style={styles.empty}>{t("common.empty.noResults")}</Text> : undefined),
+    [filter, t],
+  );
+
   if (prompts.length === 0) return null;
 
-  const android = Platform.OS === "android";
   const showBottomOutline = android && bottomOffset !== undefined;
-  const lastRow = layouts.at(-1);
-  const dialogListHeight = Math.min((lastRow?.offset ?? 0) + (lastRow?.length ?? 0), height * 0.56);
   const list = open ? (
     <>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.heading}>
-          {title}
-        </Text>
-        <Button
-          accessibilityLabel={t("common.actions.close")}
-          leftIcon={X}
-          onPress={close}
-          variant="ghost"
-        />
-      </View>
+      <OutlineDialogHeader
+        title={title}
+        showSearch={android}
+        searchOpen={searchOpen}
+        onSearch={toggleSearch}
+        onClose={close}
+      />
+      {searchOpen ? (
+        <View style={styles.search}>
+          <SearchField
+            ref={searchRef}
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t("common.placeholders.search")}
+            clearAccessibilityLabel={t("sessions.actions.clearSearch")}
+            fullWidth
+            testID="android-message-outline-search-field"
+          />
+        </View>
+      ) : null}
       <FlatList
-        data={rows}
+        key={filter ? "filtered" : "unfiltered"}
+        ref={listRef}
+        data={filteredRows}
         keyExtractor={outlineRowKey}
         getItemLayout={getItemLayout}
-        initialScrollIndex={initialScroll.index || undefined}
-        contentOffset={contentOffset}
+        initialScrollIndex={filter ? undefined : initialScroll.index || undefined}
+        contentOffset={filter ? undefined : contentOffset}
         onScroll={onScroll}
         scrollEventThrottle={32}
         keyboardShouldPersistTaps="handled"
         renderItem={renderRow}
-        style={android ? { height: dialogListHeight, flexGrow: 0 } : undefined}
+        ListEmptyComponent={empty}
+        style={listStyle}
       />
     </>
   ) : null;
@@ -290,7 +404,12 @@ export function ChatOutlineRail({
       ) : null}
       {list &&
         (android ? (
-          <CenteredDialog onClose={close} testID="android-message-outline-dialog">
+          <CenteredDialog
+            onClose={close}
+            maxHeight="70%"
+            avoidKeyboard={searchOpen}
+            testID="android-message-outline-dialog"
+          >
             {list}
           </CenteredDialog>
         ) : (
@@ -348,7 +467,20 @@ const styles = StyleSheet.create((theme) => ({
     borderBottomWidth: 1,
     borderColor: theme.colors.border,
   },
+  headerActions: { flexDirection: "row", alignItems: "center" },
+  search: {
+    paddingHorizontal: theme.spacing[4],
+    paddingVertical: theme.spacing[2],
+    borderBottomWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  empty: {
+    padding: theme.spacing[4],
+    color: theme.colors.foregroundMuted,
+    textAlign: "center",
+  },
   heading: {
+    flexShrink: 1,
     color: theme.colors.foreground,
     fontSize: theme.fontSize.lg,
     fontWeight: "600",
@@ -368,6 +500,15 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[4],
     justifyContent: "center",
     backgroundColor: theme.colors.surface1,
+  },
+  androidDay: {
+    backgroundColor: theme.colors.surface2,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+  },
+  androidDate: {
+    color: theme.colors.foreground,
+    fontWeight: theme.fontWeight.semibold,
   },
   preview: {
     color: theme.colors.foreground,

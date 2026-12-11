@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, View, type DimensionValue } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StyleSheet } from "react-native-unistyles";
 import { Modal } from "@/components/ui/modal";
@@ -8,10 +8,14 @@ import { WindowSafeArea } from "@/window-layout";
 export function CenteredDialog({
   children,
   onClose,
+  maxHeight,
+  avoidKeyboard = false,
   testID,
 }: {
   children: ReactNode;
   onClose: () => void;
+  maxHeight?: DimensionValue;
+  avoidKeyboard?: boolean;
   testID?: string;
 }) {
   return (
@@ -23,18 +27,32 @@ export function CenteredDialog({
       onRequestClose={onClose}
     >
       <WindowSafeArea>
-        <SafeAreaView style={styles.frame}>
+        <View style={styles.viewport}>
           <Pressable accessible={false} style={styles.backdrop} onPress={onClose} />
-          <View accessibilityViewIsModal style={styles.card} testID={testID}>
-            {children}
-          </View>
-        </SafeAreaView>
+          <KeyboardAvoidingView
+            behavior="height"
+            enabled={avoidKeyboard}
+            pointerEvents="box-none"
+            style={styles.viewport}
+          >
+            <SafeAreaView pointerEvents="box-none" style={styles.frame}>
+              <View
+                accessibilityViewIsModal
+                style={[styles.card, maxHeight !== undefined && { maxHeight }]}
+                testID={testID}
+              >
+                {children}
+              </View>
+            </SafeAreaView>
+          </KeyboardAvoidingView>
+        </View>
       </WindowSafeArea>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create((theme) => ({
+  viewport: { flex: 1 },
   frame: {
     flex: 1,
     alignItems: "center",
