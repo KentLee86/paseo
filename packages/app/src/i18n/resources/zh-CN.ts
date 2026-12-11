@@ -2,6 +2,22 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const zhCN: TranslationResources = {
+  androidShare: {
+    recentChats: "分享到最近聊天",
+    projects: "选择项目",
+    newAgent: "＋ 新建代理",
+    searchChats: "搜索聊天",
+    searchProjects: "搜索项目",
+    files_one: "{{count}} 个附件",
+    files_other: "{{count}} 个附件",
+    adding: "正在添加到草稿…",
+    noChats: "没有匹配的聊天。",
+    noProjects: "没有匹配的项目。",
+    untitled: "未命名聊天",
+    unreadable: "无法读取分享的内容。",
+    disconnected: "请连接此主机后重试。",
+    fileFailed: "无法附加 {{name}}。{{error}}",
+  },
   pluginCombobox: {
     searching: "搜索中…",
     empty: "无结果",

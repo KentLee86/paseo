@@ -1,3 +1,4 @@
+import { AndroidSharePicker } from "@/sharing/android-share-picker";
 import { useHardwareKeyboardPresent } from "@/keyboard";
 import { LaunchScreen, useNativeSplashLaunchCommit } from "@/native-splash";
 import {
@@ -964,6 +965,7 @@ function AppShell() {
         <AppWithSidebar>
           <WorkspaceRouteNavigationBridge />
           <RootStack />
+          <AndroidSharePicker />
         </AppWithSidebar>
       </HorizontalScrollProvider>
     </MobilePanelsProvider>

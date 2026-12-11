@@ -2,6 +2,22 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ru: TranslationResources = {
+  androidShare: {
+    recentChats: "Поделиться в недавнем чате",
+    projects: "Выберите проект",
+    newAgent: "+ Новый агент",
+    searchChats: "Поиск чатов",
+    searchProjects: "Поиск проектов",
+    files_one: "{{count}} вложение",
+    files_other: "Вложения: {{count}}",
+    adding: "Добавление в черновик…",
+    noChats: "Подходящие чаты не найдены.",
+    noProjects: "Подходящие проекты не найдены.",
+    untitled: "Чат без названия",
+    unreadable: "Не удалось прочитать полученные данные.",
+    disconnected: "Подключитесь к этому хосту и повторите попытку.",
+    fileFailed: "Не удалось прикрепить {{name}}. {{error}}",
+  },
   pluginCombobox: {
     searching: "Поиск…",
     empty: "Нет результатов",

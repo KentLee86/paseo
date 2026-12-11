@@ -1,6 +1,22 @@
 import { pluginGallery } from "./plugin-gallery";
 
 export const en = {
+  androidShare: {
+    recentChats: "Share to recent chats",
+    projects: "Choose a project",
+    newAgent: "+ New agent",
+    searchChats: "Search chats",
+    searchProjects: "Search projects",
+    files_one: "{{count}} attachment",
+    files_other: "{{count}} attachments",
+    adding: "Adding to draft…",
+    noChats: "No matching chats.",
+    noProjects: "No matching projects.",
+    untitled: "Untitled chat",
+    unreadable: "Could not read the shared content.",
+    disconnected: "Connect to this host and try again.",
+    fileFailed: "Could not attach {{name}}. {{error}}",
+  },
   pluginCombobox: {
     searching: "Searching…",
     empty: "No results",

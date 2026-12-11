@@ -10,6 +10,7 @@ import { useAllDirectoryDemand } from "./use-directory-demand";
 export interface AggregatedAgent extends AgentDirectoryEntry {
   serverId: string;
   serverLabel: string;
+  lastUserMessageAt?: Date | null;
 }
 
 export interface AggregatedAgentsResult {
@@ -104,6 +105,7 @@ export function useAggregatedAgents(options?: {
           backgroundWork: agent.backgroundWork,
           turn: agent.turn,
           lastActivityAt: agent.lastActivityAt,
+          lastUserMessageAt: agent.lastUserMessageAt,
           cwd: agent.cwd,
           workspaceId: agent.workspaceId,
           provider: agent.provider,
