@@ -103,6 +103,7 @@ export { useComposer, useComposers } from "./composer.js";
 export type {
   PluginComposer,
   PluginComposerAttachment,
+  PluginExportedUserAttachment,
   PluginComposerFocusOptions,
   PluginComposerItemContribution,
   PluginComposerItemProps,
