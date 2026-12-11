@@ -217,7 +217,11 @@ describe("AttachmentLightbox", () => {
       const source: ImageLightboxSource =
         index === 1 ? attachmentSource : { type: "uri", uri: `blob:image-${index}` };
       return (
-        <AttachmentLightbox source={source} onClose={onClose} gallery={{ index, count: 3, select }} />
+        <AttachmentLightbox
+          source={source}
+          onClose={onClose}
+          gallery={{ index, count: 3, select }}
+        />
       );
     }
     const previous = () => queryByTestId("attachment-lightbox-previous")!;
@@ -227,13 +231,21 @@ describe("AttachmentLightbox", () => {
     render(<Gallery />);
     expect(position()).toBe("1 / 3");
     expect(previous().getAttribute("aria-disabled")).toBe("true");
+    click(previous());
+    expect(position()).toBe("1 / 3");
+    expect(onClose).not.toHaveBeenCalled();
     click(next());
     expect(position()).toBe("2 / 3");
     expect(document.body.textContent).toContain("Couldn't load image");
     click(next());
     expect(position()).toBe("3 / 3");
     expect(next().getAttribute("aria-disabled")).toBe("true");
-    expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe("blob:image-2");
+    click(next());
+    expect(position()).toBe("3 / 3");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe(
+      "blob:image-2",
+    );
     click(previous());
     expect(position()).toBe("2 / 3");
     expect(onClose).not.toHaveBeenCalled();

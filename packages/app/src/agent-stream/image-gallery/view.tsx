@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
-import { Image as ImageIcon } from "lucide-react-native";
+import ImageIcon from "lucide-react-native/icons/image";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
-import { useLightboxPreview } from "@/components/use-lightbox-preview";
+import { loadLightboxThumbnail } from "@/components/use-lightbox-preview";
 import { resolveMarkdownPreviewImageSource } from "@/components/markdown/image-source";
 import { resolveAssistantImageSource } from "@/utils/assistant-image-source";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import type { TimelineSyncCursor } from "@/timeline/timeline-sync-plan";
 import { loadChatImageHistory, type ChatImageEntry } from "./history";
 import type { OpenChatImage } from "./context";
+import { galleryNeighbors } from "./cache-policy";
 
 interface GalleryImage extends OpenChatImage {
   key: string;
@@ -29,6 +30,7 @@ interface ChatImageGalleryProps {
 }
 
 const THUMB_STEP = 58;
+let backgroundTail: Promise<void> = Promise.resolve();
 
 function imageKey(image: Pick<OpenChatImage, "cursor" | "identity">) {
   return `${image.cursor.seq}\u0000${image.identity}`;
@@ -38,28 +40,49 @@ function entryPreview(
   entry: ChatImageEntry,
   client: DaemonClient | null,
   serverId: string,
-  agentId: string,
   workspaceRoot: string,
 ): ImageLightboxSource {
   if (entry.source.type === "upload") {
     return { type: "upload", image: entry.source.image, client, serverId };
   }
-  const source = resolveMarkdownPreviewImageSource({ source: entry.source.source, markdownPath: "", workspaceRoot });
-  const resolution = source === null ? null : resolveAssistantImageSource({ source, workspaceRoot });
+  const source = resolveMarkdownPreviewImageSource({
+    source: entry.source.source,
+    markdownPath: "",
+    workspaceRoot,
+  });
+  const resolution =
+    source === null ? null : resolveAssistantImageSource({ source, workspaceRoot });
   if (resolution?.kind === "direct") return { type: "uri", uri: resolution.uri };
   if (!client || resolution?.kind !== "file_rpc") return { type: "unavailable" };
-  return { type: "file", client, serverId, resolution, occurrence: `${agentId}:${entry.cursor.epoch}:${entry.cursor.seq}` };
+  return {
+    type: "file",
+    client,
+    serverId,
+    resolution,
+    occurrence: `${entry.cursor.epoch}:${entry.cursor.seq}`,
+  };
 }
 
-export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, opened, onClose, onJump }: ChatImageGalleryProps) {
+export function ChatImageGallery({
+  client,
+  agentId,
+  serverId,
+  workspaceRoot,
+  opened,
+  onClose,
+  onJump,
+}: ChatImageGalleryProps) {
   const { t } = useTranslation();
   const initialKey = imageKey(opened);
   const [entries, setEntries] = useState<readonly ChatImageEntry[]>([]);
   const [selectedKey, setSelectedKey] = useState(initialKey);
   const [loading, setLoading] = useState(client !== null);
   const [failed, setFailed] = useState(false);
+  const [paintedKey, setPaintedKey] = useState<string | null>(null);
+  const [started, setStarted] = useState(false);
+  const [thumbnails, setThumbnails] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
-    if (!client) return;
+    if (!client || !started) return;
     let current = true;
     setLoading(true);
     setFailed(false);
@@ -71,24 +94,73 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
       isCurrent: () => current,
       onEntries: setEntries,
     })
-      .catch(() => { if (current) setFailed(true); })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, [agentId, client, opened.cursor.epoch, workspaceRoot]);
+      .catch(() => {
+        if (current) setFailed(true);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [agentId, client, opened.cursor.epoch, started, workspaceRoot]);
 
   const items = useMemo(() => {
     const images: GalleryImage[] = entries.map((entry) => ({
-      ...entry, key: imageKey(entry), preview: entryPreview(entry, client, serverId, agentId, workspaceRoot),
+      ...entry,
+      key: imageKey(entry),
+      preview: entryPreview(entry, client, serverId, workspaceRoot),
     }));
     const current = images.findIndex((entry) => entry.key === initialKey);
-    if (current >= 0) return images;
+    if (current >= 0) {
+      // Keep the already displayed attachment instead of reading its remote file a second time.
+      images[current] = { ...opened, key: initialKey };
+      return images;
+    }
     // An optimistic, streamed, or locally stored image can precede its server index entry.
     const insertion = images.findIndex((entry) => entry.cursor.seq > opened.cursor.seq);
     images.splice(insertion < 0 ? images.length : insertion, 0, { ...opened, key: initialKey });
     return images;
-  }, [agentId, client, entries, initialKey, opened, serverId, workspaceRoot]);
-  const index = Math.max(0, items.findIndex((entry) => entry.key === selectedKey));
+  }, [client, entries, initialKey, opened, serverId, workspaceRoot]);
+  const index = Math.max(
+    0,
+    items.findIndex((entry) => entry.key === selectedKey),
+  );
   const selected = items[index]!;
+  const onImageLoad = useStableEvent(() => {
+    setPaintedKey(selected.key);
+    setStarted(true);
+  });
+  useEffect(() => {
+    if (paintedKey !== selected.key) return;
+    let current = true;
+    // Selection changes invalidate queued work. Only one background read runs across generations;
+    // a foreground selection can acquire immediately while that one read finishes.
+    const task = backgroundTail.then(async () => {
+      for (const position of [index, ...galleryNeighbors(index, items.length)]) {
+        if (!current) return undefined;
+        const item = items[position]!;
+        try {
+          const url = await loadLightboxThumbnail(item.preview);
+          if (url && current)
+            setThumbnails((previous) => {
+              const next = new Map(previous);
+              next.delete(item.key);
+              next.set(item.key, url);
+              if (next.size > 64) next.delete(next.keys().next().value!);
+              return next;
+            });
+        } catch {
+          // A missing neighbor keeps its placeholder and remains independently selectable.
+        }
+      }
+      return undefined;
+    });
+    backgroundTail = task.catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [index, items, paintedKey, selected.key]);
   const select = useStableEvent((next: number) => {
     const destination = items[next];
     if (!destination || destination.key === selectedKey) return;
@@ -100,7 +172,10 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
   const center = useStableEvent(() => {
     const width = layoutWidth.current;
     if (width <= 0) return;
-    strip.current?.scrollToOffset({ offset: Math.max(0, THUMB_STEP * index - (width - THUMB_STEP) / 2), animated: false });
+    strip.current?.scrollToOffset({
+      offset: Math.max(0, THUMB_STEP * index - (width - THUMB_STEP) / 2),
+      animated: false,
+    });
   });
   useEffect(() => {
     const frame = requestAnimationFrame(center);
@@ -112,6 +187,7 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
       source={selected.preview}
       onClose={onClose}
       selectionKey={selected.key}
+      onImageLoad={onImageLoad}
       gallery={{ index, count: items.length, select }}
       filmstrip={
         <View style={styles.strip}>
@@ -125,16 +201,29 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
             testID="chat-image-filmstrip"
             horizontal
             data={items}
-            extraData={selectedKey}
+            extraData={thumbnails}
             keyExtractor={(entry) => entry.key}
             initialNumToRender={8}
             maxToRenderPerBatch={6}
             windowSize={3}
             showsHorizontalScrollIndicator
-            onLayout={(event) => { layoutWidth.current = event.nativeEvent.layout.width; center(); }}
-            getItemLayout={(_, position) => ({ length: THUMB_STEP, offset: THUMB_STEP * position, index: position })}
+            onLayout={(event) => {
+              layoutWidth.current = event.nativeEvent.layout.width;
+              center();
+            }}
+            getItemLayout={(_, position) => ({
+              length: THUMB_STEP,
+              offset: THUMB_STEP * position,
+              index: position,
+            })}
             renderItem={({ item, index: position }) => (
-              <Thumbnail image={item} index={position} selected={item.key === selectedKey} onPress={() => select(position)} />
+              <Thumbnail
+                image={item}
+                url={thumbnails.get(item.key)}
+                index={position}
+                selected={item.key === selectedKey}
+                onPress={() => select(position)}
+              />
             )}
           />
         </View>
@@ -143,9 +232,20 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
   );
 }
 
-function Thumbnail({ image, index, selected, onPress }: { image: GalleryImage; index: number; selected: boolean; onPress: () => void }) {
+function Thumbnail({
+  image,
+  url,
+  index,
+  selected,
+  onPress,
+}: {
+  image: GalleryImage;
+  url: string | undefined;
+  index: number;
+  selected: boolean;
+  onPress: () => void;
+}) {
   const { t } = useTranslation();
-  const preview = useLightboxPreview(image.preview);
   return (
     <Pressable
       testID={`chat-image-thumb-${index}`}
@@ -156,26 +256,37 @@ function Thumbnail({ image, index, selected, onPress }: { image: GalleryImage; i
       style={styles.thumbSlot}
     >
       <View style={[styles.thumbnail, selected && styles.selected]}>
-        {preview.status === "ready" ? (
-          <Image
-            source={preview.url}
-            recyclingKey={image.key}
-            contentFit="cover"
-            style={styles.image}
-          />
-        ) : <ImageIcon color="#ddd" size={18} />}
+        {url ? (
+          <Image source={url} recyclingKey={image.key} contentFit="cover" style={styles.image} />
+        ) : (
+          <ImageIcon color="#ddd" size={18} />
+        )}
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create(() => ({
-  strip: { position: "absolute", left: 0, right: 0, bottom: 8, backgroundColor: "rgba(0,0,0,0.82)", paddingVertical: 6 },
+  strip: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 8,
+    backgroundColor: "rgba(0,0,0,0.82)",
+    paddingVertical: 6,
+  },
   status: { color: "white", textAlign: "center" },
   thumbSlot: { width: THUMB_STEP, alignItems: "center", justifyContent: "center" },
   thumbnail: {
-    width: 52, height: 52, borderWidth: 2, borderColor: "transparent", borderRadius: 7,
-    backgroundColor: "#333", overflow: "hidden", justifyContent: "center", alignItems: "center",
+    width: 52,
+    height: 52,
+    borderWidth: 2,
+    borderColor: "transparent",
+    borderRadius: 7,
+    backgroundColor: "#333",
+    overflow: "hidden",
+    justifyContent: "center",
+    alignItems: "center",
   },
   selected: { borderColor: "white" },
   image: { width: "100%", height: "100%" },

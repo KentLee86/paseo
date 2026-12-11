@@ -27,6 +27,7 @@ interface ZoomableImageProps {
   maxScale?: number;
   minScale?: number;
   onError?: () => void;
+  onLoad?: () => void;
   onPressOutsideContent?: () => void;
   onFitSwipe?: (step: -1 | 1) => void;
   style?: StyleProp<ViewStyle>;
@@ -43,6 +44,7 @@ export function ZoomableImage({
   maxScale,
   minScale = 1,
   onError,
+  onLoad,
   onPressOutsideContent,
   onFitSwipe,
   style,
@@ -57,7 +59,10 @@ export function ZoomableImage({
     (uri.startsWith("data:image/") ? !uri.startsWith("data:image/svg") : isRasterImagePath(uri));
   const source = useMemo(() => ({ uri }), [uri]);
   const [paintedUri, setPaintedUri] = useState<string | null>(null);
-  const handleLoad = useCallback(() => setPaintedUri(uri), [uri]);
+  const handleLoad = useCallback(() => {
+    setPaintedUri(uri);
+    onLoad?.();
+  }, [onLoad, uri]);
 
   useEffect(() => {
     if (contentSize || androidRaster) return;

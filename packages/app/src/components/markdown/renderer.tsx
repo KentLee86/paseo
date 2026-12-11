@@ -14,10 +14,10 @@ import { classifyLink } from "@getpaseo/protocol/link-classification";
 import { pluginOverviewUrl } from "@getpaseo/protocol/plugin-overview";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { useOptionalToast } from "@/contexts/toast-context";
-import { AttachmentLightbox } from "@/components/attachment-lightbox";
+import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
 import { ChatImageRowContext } from "@/agent-stream/image-gallery/context";
 import type { Theme } from "@/styles/theme";
-import { isWeb } from "@/constants/platform";
+import { isAndroid, isWeb } from "@/constants/platform";
 import { density, resolveDensity } from "@/styles/density";
 import { MarkdownBlockStack } from "./block-stack";
 import { LinkMenu, useLinkMenuLongPress, type LinkMenuSubject } from "./link-menu";
@@ -198,7 +198,15 @@ const MarkdownPart = memo(function MarkdownPart({
     if (!streaming || preStabilized) return text;
     return (stabilizerRef.current ??= createStreamingMarkdownStabilizer()).stabilize(text);
   }, [streaming, preStabilized, text]);
-  const { markdown, imageSources, linkRecognition, linkSource, readyImageUrls } = useMarkdownSource(
+  const {
+    markdown,
+    imageSources,
+    imagePreviews,
+    imageAcquisitions,
+    linkRecognition,
+    linkSource,
+    readyImageUrls,
+  } = useMarkdownSource(
     stabilizedText,
     resolveHostImageContext(destinations, imageContext, environment),
     {
@@ -206,7 +214,7 @@ const MarkdownPart = memo(function MarkdownPart({
       forgeReferencePattern: activeForgeShorthand?.pattern,
       destinations,
     },
-    imageOccurrence,
+    chatImage ? `${chatImage.cursor.epoch}:${chatImage.cursor.seq}` : imageOccurrence,
   );
   const { t } = useTranslation();
   const toast = useOptionalToast();
@@ -258,13 +266,20 @@ const MarkdownPart = memo(function MarkdownPart({
     if (!inspection || !workspace) return null;
     return { kind: "path", source: link.source, inspection, workspace };
   });
+  function imagePreviewForUrl(url: string): ImageLightboxSource {
+    const acquisition = imageAcquisitions[url];
+    if (isAndroid && acquisition) return { type: "acquired", acquisition };
+    const metadata = imagePreviews[url];
+    if (metadata) return { type: "attachment", metadata };
+    return { type: "uri", uri: url };
+  }
   const pressImage = useStableEvent(({ url }: { url: string }) => {
     if (url === PENDING_MARKDOWN_IMAGE) return;
     if (chatImage) {
       chatImage.open({
         cursor: chatImage.cursor,
         identity: imageSources[url] ?? url,
-        preview: { type: "uri", uri: url },
+        preview: imagePreviewForUrl(url),
       });
       return;
     }
@@ -309,7 +324,7 @@ const MarkdownPart = memo(function MarkdownPart({
       </LinkMenu>
       {gallery !== null ? (
         <AttachmentLightbox
-          source={{ type: "uri", uri: gallery.urls[gallery.index]! }}
+          source={imagePreviewForUrl(gallery.urls[gallery.index]!)}
           onClose={closeImage}
           gallery={{ index: gallery.index, count: gallery.urls.length, select: selectImage }}
         />

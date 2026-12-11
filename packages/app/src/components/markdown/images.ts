@@ -2,7 +2,10 @@ import { Image } from "react-native";
 import { isAndroid, isWeb } from "@/constants/platform";
 import { useMemo, useEffect, useId } from "react";
 import { useFetchQueries } from "@/data/query";
-import { createAssistantImageFileAcquisition } from "@/assistant-image/file-acquisition";
+import {
+  createAssistantImageFileAcquisition,
+  type AssistantImageAcquisition,
+} from "@/assistant-image/file-acquisition";
 import {
   persistAttachmentFromBytes,
   resolveAttachmentPreviewUrl,
@@ -10,6 +13,7 @@ import {
 } from "@/attachments/service";
 import { createAssistantImageAcquisitionCache } from "@/assistant-image/acquisition-cache";
 import { retainAttachmentForGarbageCollection } from "@/attachments/gc-retention";
+import { acquireGalleryImage, galleryThumbnail } from "@/agent-stream/image-gallery/disk-cache";
 import { resolveAssistantImageSource } from "@/utils/assistant-image-source";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { AttachmentMetadata } from "@/attachments/types";
@@ -18,7 +22,7 @@ import { prepareMarkdownSource, type MarkdownDestinations } from "./source";
 import { decodeMarkdownImage, getMarkdownImageStatus } from "./image-decoding";
 
 const urls = createAssistantImageAcquisitionCache<{ uri: string; attachment: AttachmentMetadata }>({
-  capacity: 500,
+  capacity: 32,
   onRetain: ({ uri, attachment }) => {
     const release = retainAttachmentForGarbageCollection(attachment.id);
     return () => {
@@ -97,8 +101,10 @@ export function useMarkdownSource(
       queryFn: async () => {
         if (!acquisition) throw new Error("No image acquisition");
         return urls.acquire(acquisition.key, async () => {
-          const attachment = await acquisition.locate();
-          const uri = await resolveAttachmentPreviewUrl(attachment);
+          const attachment = await acquireGalleryImage(acquisition.key, acquisition.locate, false);
+          const uri = isAndroid
+            ? await galleryThumbnail(attachment, 640)
+            : await resolveAttachmentPreviewUrl(attachment);
           return { attachment, uri };
         });
       },
@@ -158,6 +164,15 @@ export function useMarkdownSource(
     linkRecognition: prepared.linkRecognition,
     linkSource: prepared.linkSource,
     imageSources: Object.fromEntries([...resolved].map(([source, url]) => [url, source])),
+    imagePreviews: Object.fromEntries<AttachmentMetadata>(
+      results.flatMap((result) => (result.data ? [[result.data.uri, result.data.attachment]] : [])),
+    ),
+    imageAcquisitions: Object.fromEntries<AssistantImageAcquisition>(
+      results.flatMap((result, index) => {
+        const acquisition = acquisitions[index];
+        return result.data && acquisition ? [[result.data.uri, acquisition]] : [];
+      }),
+    ),
     readyImageUrls: () =>
       displayUrls.filter(
         (url, index): url is string => url !== undefined && statuses[index] === "ready",
