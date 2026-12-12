@@ -265,25 +265,30 @@ function ShareDestinationSheet({
           <LoadingSpinner color={theme.colors.foregroundMuted} />
         ) : page === "chats" ? (
           chats.length > 0 ? (
-            chats.map(({ agent, title }) => (
-              <DestinationRow
-                key={`${agent.serverId}:${agent.id}`}
-                title={title}
-                subtitle={`${agent.serverLabel} · ${timeFormat.format(getShareChatDate(agent))}`}
-                disabled={busy || !ready}
-                testID={`android-share-chat-${agent.id}`}
-                onPress={() =>
-                  void choose(
-                    agent.serverId,
-                    buildDraftStoreKey({
-                      serverId: agent.serverId,
-                      agentId: agent.id,
-                    }),
-                    () => navigateToAgent({ serverId: agent.serverId, agentId: agent.id }),
-                  )
-                }
-              />
-            ))
+            chats.map(({ agent, title }) => {
+              const workspaceName = agent.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? agent.cwd;
+              return (
+                <DestinationRow
+                  key={`${agent.serverId}:${agent.id}`}
+                  hostLabel={agent.serverLabel}
+                  hostMeta={timeFormat.format(getShareChatDate(agent))}
+                  title={title}
+                  subtitle={workspaceName !== title ? workspaceName : undefined}
+                  disabled={busy || !ready}
+                  testID={`android-share-chat-${agent.id}`}
+                  onPress={() =>
+                    void choose(
+                      agent.serverId,
+                      buildDraftStoreKey({
+                        serverId: agent.serverId,
+                        agentId: agent.id,
+                      }),
+                      () => navigateToAgent({ serverId: agent.serverId, agentId: agent.id }),
+                    )
+                  }
+                />
+              );
+            })
           ) : (
             <Text style={styles.empty}>{t("androidShare.noChats")}</Text>
           )
@@ -299,8 +304,10 @@ function ShareDestinationSheet({
             return (
               <ProjectDestinationRow
                 key={key}
-                title={host.isOnline ? title : `${title} (offline)`}
-                subtitle={`${host.serverName} · ${host.repoRoot}`}
+                hostName={host.serverName}
+                isOnline={host.isOnline}
+                title={title}
+                subtitle={host.repoRoot}
                 disabled={busy || !ready || !host.isOnline}
                 actionsDisabled={busy}
                 isFavorite={isFavorite}
@@ -335,6 +342,8 @@ function ShareDestinationSheet({
 }
 
 function DestinationRow({
+  hostLabel,
+  hostMeta,
   title,
   subtitle,
   onPress,
@@ -342,6 +351,8 @@ function DestinationRow({
   testID,
   accent,
 }: {
+  hostLabel?: string;
+  hostMeta?: string;
   title: string;
   subtitle?: string;
   onPress: () => void;
@@ -355,21 +366,41 @@ function DestinationRow({
       disabled={disabled}
       onPress={onPress}
       testID={testID}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed, disabled && styles.disabled]}
+      style={({ pressed }) => [
+        hostLabel ? styles.splitRow : styles.row,
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+      ]}
     >
-      <Text style={accent ? styles.accent : styles.title} numberOfLines={1}>
-        {title}
-      </Text>
-      {subtitle ? (
-        <Text style={styles.subtitle} numberOfLines={1}>
-          {subtitle}
-        </Text>
+      {hostLabel ? (
+        <View style={styles.hostColumn}>
+          <Text style={styles.hostName} numberOfLines={1}>
+            {hostLabel}
+          </Text>
+          {hostMeta ? (
+            <Text style={styles.hostMeta} numberOfLines={1}>
+              {hostMeta}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
+      <View style={hostLabel ? styles.workspaceColumn : undefined}>
+        <Text style={accent ? styles.accent : styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
 
 function ProjectDestinationRow({
+  hostName,
+  isOnline,
   title,
   subtitle,
   onPress,
@@ -383,6 +414,8 @@ function ProjectDestinationRow({
   onMoveDown,
   testID,
 }: {
+  hostName: string;
+  isOnline: boolean;
   title: string;
   subtitle?: string;
   onPress: () => void;
@@ -412,14 +445,34 @@ function ProjectDestinationRow({
           disabled && styles.disabled,
         ]}
       >
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {subtitle}
+        <View style={styles.hostColumn}>
+          <View style={styles.hostNameRow}>
+            <View
+              style={[
+                styles.statusDot,
+                isOnline ? styles.statusDotOnline : styles.statusDotOffline,
+              ]}
+            />
+            <Text style={styles.hostName} numberOfLines={1}>
+              {hostName}
+            </Text>
+          </View>
+          {!isOnline ? (
+            <Text style={styles.hostMeta} numberOfLines={1}>
+              offline
+            </Text>
+          ) : null}
+        </View>
+        <View style={styles.workspaceColumn}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
           </Text>
-        ) : null}
+          {subtitle ? (
+            <Text style={styles.subtitle} numberOfLines={1} ellipsizeMode="middle">
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
       </Pressable>
       <View style={styles.projectActions}>
         {isFavorite ? (
@@ -429,6 +482,7 @@ function ProjectDestinationRow({
               accessibilityLabel={t("androidShare.moveFavoriteUp")}
               disabled={actionsDisabled || !canMoveUp}
               onPress={onMoveUp}
+              hitSlop={4}
               testID={`${testID}-move-up`}
               style={({ pressed }) => [
                 styles.iconButton,
@@ -436,13 +490,14 @@ function ProjectDestinationRow({
                 (actionsDisabled || !canMoveUp) && styles.iconDisabled,
               ]}
             >
-              <ChevronUp size={16} color={theme.colors.foregroundMuted} />
+              <ChevronUp size={15} color={theme.colors.foregroundMuted} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("androidShare.moveFavoriteDown")}
               disabled={actionsDisabled || !canMoveDown}
               onPress={onMoveDown}
+              hitSlop={4}
               testID={`${testID}-move-down`}
               style={({ pressed }) => [
                 styles.iconButton,
@@ -450,7 +505,7 @@ function ProjectDestinationRow({
                 (actionsDisabled || !canMoveDown) && styles.iconDisabled,
               ]}
             >
-              <ChevronDown size={16} color={theme.colors.foregroundMuted} />
+              <ChevronDown size={15} color={theme.colors.foregroundMuted} />
             </Pressable>
           </>
         ) : null}
@@ -462,6 +517,7 @@ function ProjectDestinationRow({
           accessibilityState={{ selected: isFavorite }}
           disabled={actionsDisabled}
           onPress={onToggleFavorite}
+          hitSlop={4}
           testID={`${testID}-favorite`}
           style={({ pressed }) => [
             styles.iconButton,
@@ -470,7 +526,7 @@ function ProjectDestinationRow({
           ]}
         >
           <Star
-            size={17}
+            size={16}
             color={isFavorite ? theme.colors.accent : theme.colors.foregroundMuted}
             fill={isFavorite ? theme.colors.accent : "none"}
           />
@@ -492,10 +548,20 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: theme.borderRadius.md,
     backgroundColor: theme.colors.surface1,
   },
+  splitRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[3],
+    minHeight: 50,
+    gap: theme.spacing[2],
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surface1,
+  },
   projectRow: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 46,
+    minHeight: 50,
     borderRadius: theme.borderRadius.md,
     backgroundColor: theme.colors.surface1,
     overflow: "hidden",
@@ -503,10 +569,54 @@ const styles = StyleSheet.create((theme) => ({
   projectMain: {
     flex: 1,
     minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: theme.spacing[3],
     paddingVertical: theme.spacing[3],
+    gap: theme.spacing[2],
+  },
+  hostColumn: {
+    width: 92,
+    flexShrink: 0,
+    paddingRight: theme.spacing[2],
+    borderRightWidth: 1,
+    borderRightColor: theme.colors.border,
     justifyContent: "center",
-    gap: theme.spacing[1],
+    gap: 2,
+  },
+  hostNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    flexShrink: 0,
+  },
+  statusDotOnline: {
+    backgroundColor: theme.colors.statusSuccess,
+  },
+  statusDotOffline: {
+    backgroundColor: theme.colors.foregroundMuted,
+  },
+  hostName: {
+    flex: 1,
+    minWidth: 0,
+    color: theme.colors.foreground,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  hostMeta: {
+    color: theme.colors.foregroundMuted,
+    fontSize: 11,
+  },
+  workspaceColumn: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: "center",
+    gap: 2,
   },
   projectActions: {
     flexDirection: "row",
@@ -515,8 +625,8 @@ const styles = StyleSheet.create((theme) => ({
     paddingRight: theme.spacing[2],
   },
   iconButton: {
-    width: 32,
-    height: 32,
+    width: 28,
+    height: 28,
     borderRadius: theme.borderRadius.sm,
     alignItems: "center",
     justifyContent: "center",
@@ -524,9 +634,9 @@ const styles = StyleSheet.create((theme) => ({
   iconDisabled: { opacity: 0.3 },
   pressed: { backgroundColor: theme.colors.surface2 },
   disabled: { opacity: 0.6 },
-  title: { color: theme.colors.foreground, fontSize: 15, fontWeight: "600" },
+  title: { color: theme.colors.foreground, fontSize: 14, fontWeight: "600" },
   accent: { color: theme.colors.accent, fontSize: 15, fontWeight: "600" },
-  subtitle: { color: theme.colors.foregroundMuted, fontSize: 13 },
+  subtitle: { color: theme.colors.foregroundMuted, fontSize: 12 },
   empty: { color: theme.colors.foregroundMuted, fontSize: 14, paddingVertical: theme.spacing[3] },
   error: { color: theme.colors.statusDanger, fontSize: 14 },
 }));
