@@ -416,7 +416,10 @@ export function ChatOutlineRail({
       {showBottomOutline ? (
         <View pointerEvents="box-none" style={[styles.bottomControls, { bottom: bottomOffset }]}>
           <GestureDetector gesture={scrubGesture}>
-            <View collapsable={false}>
+            <View
+              collapsable={false}
+              style={open || scrubPeeking || scrub ? undefined : styles.idleControl}
+            >
               <Button
                 accessibilityLabel={title}
                 accessibilityState={expandedState}
@@ -493,6 +496,7 @@ const styles = StyleSheet.create((theme) => ({
     right: theme.spacing[3],
     alignItems: "flex-end",
   },
+  idleControl: { opacity: 0.72 },
   floatingButton: {
     width: 46,
     height: 46,
