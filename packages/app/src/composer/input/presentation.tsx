@@ -86,8 +86,8 @@ export function ComposerInputPresentation({
   );
   // Fullscreen and clear controls share the text rail; the toolbar disc owns its separate corner inset.
   const actionRailStyle = useMemo(
-    () => [styles.actionRail, { right: railOffset }],
-    [railOffset],
+    () => [styles.actionRail, !showFullscreenButton && styles.actionRailSingle, { right: railOffset }],
+    [railOffset, showFullscreenButton],
   );
   const exitStyle = useMemo(() => [styles.iconButton, { marginRight: railOffset }], [railOffset]);
   const hasInlineRailActions = (showFullscreenButton || (showClearButton && onClear)) && !fullscreen;
@@ -99,10 +99,10 @@ export function ComposerInputPresentation({
         testID="composer-clear-button"
         onPointerDown={keepEditorFocused}
         onPress={onClear}
-        hitSlop={6}
+        hitSlop={4}
         style={({ pressed }) => [styles.clearButton, pressed && styles.clearButtonPressed]}
       >
-        <X color={theme.colors.foregroundMuted} size={14} strokeWidth={2.25} />
+        <X color={theme.colors.foreground} size={glyphSize} strokeWidth={2} />
       </Pressable>
     ) : null;
   return (
@@ -192,16 +192,19 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     gap: 8,
   },
+  actionRailSingle: {
+    top: -4,
+  },
   clearButton: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: theme.colors.surface2,
+    width: TOOLBAR_CONTROL_HEIGHT,
+    height: TOOLBAR_CONTROL_HEIGHT,
+    borderRadius: theme.borderRadius.full,
+    backgroundColor: theme.colors.surface3,
     alignItems: "center",
     justifyContent: "center",
   },
   clearButtonPressed: {
-    backgroundColor: theme.colors.surface3,
+    backgroundColor: theme.colors.surface4,
   },
   fullscreen: {
     flex: 1,
