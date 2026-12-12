@@ -548,6 +548,20 @@ const OMP_FAST_CONTROL = {
   icon: "zap",
 } satisfies AgentOptionControl;
 
+function getOmpFastControl(
+  state: OmpSessionState,
+  selected: unknown = state.fastModeEnabled,
+): AgentOptionControl {
+  if (selected && state.fastModeEnabled && !state.fastModeActive) {
+    return {
+      ...OMP_FAST_CONTROL,
+      description: OMP_FAST_INACTIVE_MESSAGE,
+      tooltip: OMP_FAST_INACTIVE_MESSAGE,
+    };
+  }
+  return OMP_FAST_CONTROL;
+}
+
 function resolveThinkingOptionId(
   cachedThinkingOptionId: string | null,
   sessionThinkingLevel: OmpThinkingLevel | undefined,
@@ -778,6 +792,8 @@ export class OmpAgentSession implements AgentSession {
   private unsubscribeRuntime: (() => void) | null = null;
   private readonly providerIdleScheduler: OmpProviderIdleScheduler;
   private readonly providerIdleDeadlineMs: number;
+  private providerIdleWait = 0;
+  private abortingProviderIdleTurn = false;
   private readonly noTurnScheduler: OmpNoTurnScheduler;
   private readonly usagePoller: OmpUsagePoller;
   private readonly turnMeter = new TurnMeter();
@@ -883,14 +899,7 @@ export class OmpAgentSession implements AgentSession {
 
   get controls(): AgentOptionControl[] {
     if (!hasOmpFastMode(this.state)) return [];
-    return [
-      {
-        ...OMP_FAST_CONTROL,
-        ...(this.state.fastModeEnabled && !this.state.fastModeActive
-          ? { description: OMP_FAST_INACTIVE_MESSAGE, tooltip: OMP_FAST_INACTIVE_MESSAGE }
-          : {}),
-      },
-    ];
+    return [getOmpFastControl(this.state)];
   }
 
   async applyOptions(options: ProviderOptions): Promise<Record<string, unknown>> {
@@ -1231,13 +1240,15 @@ export class OmpAgentSession implements AgentSession {
     if (!request) {
       throw new Error(`No pending permission request with id '${requestId}'`);
     }
+    // A rejected form answer must leave the pending card and its waiters intact.
+    const formResponse = this.questionUi.takeFormResponse(requestId, response);
     this.pendingExtensionUiRequests.delete(requestId);
     this.lastProviderActivityAt = Date.now();
     this.notifyExtensionUiWaiters();
 
-    const approvalResponse = buildOmpRpcUiPermissionResponse(request, response);
-    if (approvalResponse) {
-      this.runtimeSession.respondToExtensionUiRequest(requestId, approvalResponse);
+    const reply = formResponse ?? buildOmpRpcUiPermissionResponse(request, response);
+    if (reply) {
+      this.runtimeSession.respondToExtensionUiRequest(requestId, reply);
     } else {
       this.questionUi.respond(request, response, (id, uiResponse) =>
         this.runtimeSession.respondToExtensionUiRequest(id, uiResponse),
@@ -1464,6 +1475,7 @@ export class OmpAgentSession implements AgentSession {
     this.activeTurnTerminalAssistantMessage = null;
     this.messagesAwaitingAsyncWork = null;
     this.activeTurnStarted = false;
+    this.abortingProviderIdleTurn = false;
     this.outOfBandTurnStartAnnounced = false;
     this.activeTurnHasUserMessage = false;
     this.pendingClientMessages.length = 0;
@@ -2588,25 +2600,32 @@ export class OmpAgentSession implements AgentSession {
     turnId: string | undefined,
     messages: OmpAgentMessage[],
   ): Promise<void> {
-    while (!this.closed && this.activeTurnStarted && this.currentTurnIdForEvent() === turnId) {
+    // Abort can emit another agent_end before the RPC replies. The deadline owns the outcome.
+    if (this.abortingProviderIdleTurn) return;
+    const wait = ++this.providerIdleWait;
+    while (this.isCurrentProviderIdleWait(wait, turnId)) {
       // A question or approval waiting for the user is not a hung provider.
       // Wait for the card to settle instead of counting the wait as silence.
       if (this.pendingExtensionUiRequests.size > 0) {
         await this.waitForExtensionUiRequestsToClear();
         continue;
       }
-      if (Date.now() - this.lastProviderActivityAt >= this.providerIdleDeadlineMs) {
+      // A running tool (including ask) may go quiet even without a separate UI request.
+      if (
+        this.activeToolCalls.size === 0 &&
+        Date.now() - this.lastProviderActivityAt >= this.providerIdleDeadlineMs
+      ) {
+        this.abortingProviderIdleTurn = true;
         this.usagePoller.stopTurn();
         await this.failProviderIdleTurn(turnId);
         return;
       }
       try {
         const state = await this.runtimeSession.getState();
+        // An interrupt or newer agent_end can take over while getState is in flight.
+        if (!this.isCurrentProviderIdleWait(wait, turnId)) return;
         this.installState(state);
-        if (this.closed || !this.activeTurnStarted || this.currentTurnIdForEvent() !== turnId) {
-          // An interrupt settled this turn while the state check was in flight.
-          return;
-        }
+        if (!this.isCurrentProviderIdleWait(wait, turnId)) return;
         if (!state.isStreaming && !state.isCompacting) {
           this.completeTurn(turnId, messages);
           return;
@@ -2616,6 +2635,15 @@ export class OmpAgentSession implements AgentSession {
       }
       await this.providerIdleScheduler.waitForRetry();
     }
+  }
+
+  private isCurrentProviderIdleWait(wait: number, turnId: string | undefined): boolean {
+    return (
+      !this.closed &&
+      this.activeTurnStarted &&
+      this.currentTurnIdForEvent() === turnId &&
+      wait === this.providerIdleWait
+    );
   }
 
   /**
@@ -2633,10 +2661,10 @@ export class OmpAgentSession implements AgentSession {
       );
       this.runtimeDead = true;
     }
-    this.clearPendingExtensionUiRequests();
     if (this.closed || this.currentTurnIdForEvent() !== turnId) {
       return;
     }
+    this.clearPendingExtensionUiRequests();
     this.resetActiveTurn({ terminalizeWork: true });
     this.emit({
       type: "turn_failed",
@@ -3004,6 +3032,7 @@ export class OmpAgentClient implements AgentClient {
       cwd: config.cwd,
       protocolMode: "rpc-ui",
       model: config.model,
+      thinkingOptionId: normalizeOmpThinkingOption(config.thinkingOptionId) ?? undefined,
       modeId: launchMode.modeId,
       noSession: true,
       extraArgs: [...launchMode.extraArgs, "--no-skills", "--no-title"],
@@ -3013,7 +3042,7 @@ export class OmpAgentClient implements AgentClient {
       if (!hasOmpFastMode(state)) return { controls: [], options };
 
       return {
-        controls: [OMP_FAST_CONTROL],
+        controls: [getOmpFastControl(state, options.fast_mode)],
         options: { fast_mode: state.fastModeEnabled, ...options },
       };
     } finally {

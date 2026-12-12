@@ -45,7 +45,9 @@ export async function renderOmpToolResultImages(options: {
     const item = await renderProviderImageOutputAsAssistantMarkdown(image, {
       materialize: async ({ data, mimeType }) =>
         materializeProviderImage({
-          data: data.startsWith("blob:") ? await readOmpImageBlob(data, blobDirectory) : data,
+          data: data.startsWith("blob:")
+            ? await readOmpImageBlob(data, mimeType, blobDirectory)
+            : data,
           mimeType,
         }),
     });
@@ -55,13 +57,28 @@ export async function renderOmpToolResultImages(options: {
 }
 
 // OMP 18 replaces inline image bytes in the transcript with a content hash.
-async function readOmpImageBlob(reference: string, directory?: string): Promise<string> {
+async function readOmpImageBlob(
+  reference: string,
+  mimeType: string | null,
+  directory?: string,
+): Promise<string> {
   const hash = /^blob:sha256:([a-f0-9]{64})$/.exec(reference)?.[1];
   if (!hash || !directory) throw new Error("Unresolved OMP image reference");
-  const file = await open(
-    join(directory, hash),
-    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-  );
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  const file = await open(join(directory, hash), flags).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT" || !mimeType) throw error;
+    const extension: Record<string, string | undefined> = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/webp": "webp",
+      "image/gif": "gif",
+      "image/bmp": "bmp",
+      "image/tiff": "tiff",
+    };
+    const ext = extension[mimeType];
+    if (!ext) throw error;
+    return open(join(directory, `${hash}.${ext}`), flags);
+  });
   try {
     const stat = await file.stat();
     if (!stat.isFile() || stat.size === 0 || stat.size > MAX_PROVIDER_IMAGE_BYTES) {

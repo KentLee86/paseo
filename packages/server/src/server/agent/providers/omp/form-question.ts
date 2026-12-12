@@ -125,7 +125,10 @@ function choiceQuestion(field: OmpFormChoiceField): FieldQuestion {
       if (!typed) return array ? defaults : defaults[0];
       if (!array) return valueOf.get(typed) ?? (field.other ? typed : defaults[0]);
       const { selected, custom } = splitMultiSelectAnswer(typed, labels);
-      const values = selected.flatMap((label) => valueOf.get(label) ?? []);
+      const values: string[] = [];
+      for (const option of options) {
+        if (selected.includes(option.cardLabel)) values.push(option.value);
+      }
       return field.other && custom && !values.includes(custom) ? [...values, custom] : values;
     },
   };
@@ -147,7 +150,19 @@ function fieldQuestion(field: OmpFormField): FieldQuestion {
       ...(field.placeholder ? { placeholder: field.placeholder } : {}),
     },
     value(answer) {
-      return answer || field.value;
+      const text = answer || field.value;
+      if (!field.numeric || (!text && !field.required)) return text;
+      const { min, max } = field.numeric;
+      const value = Number(text);
+      if (
+        !text.trim() ||
+        !Number.isFinite(value) ||
+        (min !== undefined && value < min) ||
+        (max !== undefined && value > max)
+      ) {
+        throw new Error(`${field.name}: 숫자 범위를 확인하세요.`);
+      }
+      return value;
     },
   };
 }
@@ -180,6 +195,7 @@ export class OmpFormQuestion {
   private constructor(
     readonly request: AgentPermissionRequest,
     private readonly fields: FieldQuestion[],
+    private readonly hidden: Map<string, string>,
   ) {}
 
   static fromHtml(input: { id: string; html: string; provider: AgentProvider }): OmpFormQuestion {
@@ -205,6 +221,7 @@ export class OmpFormQuestion {
         metadata: { extensionUiMethod: "form" },
       },
       fields,
+      form.hidden,
     );
   }
 
@@ -219,7 +236,7 @@ export class OmpFormQuestion {
       return value === undefined ? [] : [[field.name, value]];
     });
     // fromEntries defines own keys, so a control named `__proto__` stays a field.
-    const data: OmpFormData = Object.fromEntries(entries);
+    const data: OmpFormData = Object.fromEntries([...this.hidden, ...entries]);
     return { data };
   }
 }

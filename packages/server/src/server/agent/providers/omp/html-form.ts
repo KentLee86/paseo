@@ -41,6 +41,7 @@ export interface OmpFormTextField {
   value: string;
   placeholder: string;
   required: boolean;
+  numeric?: { min?: number; max?: number };
 }
 
 export type OmpFormField = OmpFormChoiceField | OmpFormTextField;
@@ -48,6 +49,8 @@ export type OmpFormField = OmpFormChoiceField | OmpFormTextField;
 export interface OmpHtmlForm {
   /** One field per control name, in document order. */
   fields: OmpFormField[];
+  /** Hidden input name/value pairs preserved in the form reply. */
+  hidden: Map<string, string>;
   /** Text after the last field. */
   notes: string;
 }
@@ -96,7 +99,7 @@ const BLOCK = new Set([
   "summary",
 ]);
 const CONTROLS = new Set(["input", "select", "textarea"]);
-const IGNORED_INPUTS = new Set(["button", "file", "hidden", "image", "reset", "submit"]);
+const IGNORED_INPUTS = new Set(["button", "file", "image", "reset", "submit"]);
 
 function isElement(node: Node): node is Element {
   return "tagName" in node;
@@ -108,6 +111,13 @@ function isText(node: Node): node is DefaultTreeAdapterMap["textNode"] {
 
 function attr(element: Element, name: string): string | undefined {
   return element.attrs.find((item) => item.name === name)?.value;
+}
+
+function numericAttr(element: Element, name: string): number | undefined {
+  const raw = attr(element, name);
+  if (!raw?.trim()) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
 }
 
 function hasAttr(element: Element, name: string): boolean {
@@ -191,6 +201,7 @@ function firstNamed(fields: OmpFormField[]): OmpFormField[] {
 
 class FormReader {
   private readonly fields: OmpFormField[] = [];
+  private readonly hidden = new Map<string, string>();
   private readonly groups = new Map<string, OmpFormChoiceField>();
   private readonly labelFor = new Map<string, Element>();
   private context: string[] = [];
@@ -222,6 +233,7 @@ class FormReader {
     }
     return {
       fields: firstNamed(this.fields.filter((field) => field.name)),
+      hidden: this.hidden,
       notes: this.takeContext(),
     };
   }
@@ -376,6 +388,10 @@ class FormReader {
     const type = (attr(control, "type") ?? "text").toLowerCase();
     if (IGNORED_INPUTS.has(type)) return;
     const value = attr(control, "value");
+    if (type === "hidden") {
+      if (name) this.hidden.set(name, value ?? "");
+      return;
+    }
     if (type === "radio" || type === "checkbox") {
       const option = {
         value: value ?? "on",
@@ -411,6 +427,9 @@ class FormReader {
       value: value ?? "",
       placeholder: attr(control, "placeholder") ?? "",
       required,
+      ...(type === "number" || type === "range"
+        ? { numeric: { min: numericAttr(control, "min"), max: numericAttr(control, "max") } }
+        : {}),
     });
   }
 

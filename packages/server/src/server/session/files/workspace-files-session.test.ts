@@ -336,6 +336,33 @@ describe("WorkspaceFilesSession", () => {
     expect(message.payload.directory).not.toBeNull();
   });
 
+  test("distinguishes missing images from file and directory type mismatches", async () => {
+    const cwd = makeDir("workspace-files-image-errors-");
+    writeFileSync(join(cwd, "preview.png"), "image");
+    const { subsystem, emitted, binary } = makeSubsystem({ hasBinaryChannel: true });
+
+    for (const [requestedPath, mode, expected] of [
+      ["missing.png", "file", "File or folder no longer exists"],
+      ["preview.png", "list", "Expected a directory, but the path is a file"],
+      [".", "file", "Expected a file, but the path is a directory"],
+      ["preview.png/child.jpg", "file", "A parent path is not a directory"],
+    ] as const) {
+      await subsystem.handleFileExplorerRequest({
+        type: "file_explorer_request",
+        cwd,
+        path: requestedPath,
+        mode,
+        requestId: requestedPath,
+        acceptBinary: true,
+      });
+      expect(emitted.at(-1)).toMatchObject({
+        type: "file_explorer_response",
+        payload: { requestId: requestedPath, error: expected, file: null, directory: null },
+      });
+    }
+    expect(binary).toEqual([]);
+  });
+
   test("reads file content inline when the client has no binary channel", async () => {
     const cwd = makeDir("workspace-files-read-");
     writeFileSync(join(cwd, "notes.txt"), "hello world");
