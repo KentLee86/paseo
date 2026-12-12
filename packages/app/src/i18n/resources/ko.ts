@@ -166,6 +166,7 @@ export const ko: TranslationResources = {
       accessibilityLabel: "에이전트에게 메시지...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "전체 화면",
+      clearText: "입력 내용 지우기",
       exitFullscreen: "전체 화면 종료",
       focusHint: "{{shortcut}}로 포커스",
       addAttachment: "첨부 추가",
