@@ -459,7 +459,7 @@ export function ChatOutlineRail({
       pane.openNewAgent &&
       pane.copyAgentId ? (
         <MobileQuickActions
-          bottom={bottomOffset + 54}
+          bottom={bottomOffset}
           onOpenNewAgent={pane.openNewAgent}
           onCopyAgentId={copyCurrentAgentId}
         />
