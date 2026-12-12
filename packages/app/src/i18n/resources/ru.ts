@@ -17,6 +17,10 @@ export const ru: TranslationResources = {
     unreadable: "Не удалось прочитать полученные данные.",
     disconnected: "Подключитесь к этому хосту и повторите попытку.",
     fileFailed: "Не удалось прикрепить {{name}}. {{error}}",
+    favoriteProject: "Добавить проект в избранное",
+    unfavoriteProject: "Убрать проект из избранного",
+    moveFavoriteUp: "Поднять избранный проект",
+    moveFavoriteDown: "Опустить избранный проект",
   },
   pluginCombobox: {
     searching: "Поиск…",

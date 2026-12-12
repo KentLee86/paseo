@@ -16,6 +16,10 @@ export const en = {
     unreadable: "Could not read the shared content.",
     disconnected: "Connect to this host and try again.",
     fileFailed: "Could not attach {{name}}. {{error}}",
+    favoriteProject: "Favorite project",
+    unfavoriteProject: "Remove project from favorites",
+    moveFavoriteUp: "Move favorite project up",
+    moveFavoriteDown: "Move favorite project down",
   },
   pluginCombobox: {
     searching: "Searching…",

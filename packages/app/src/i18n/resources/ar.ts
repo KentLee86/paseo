@@ -17,6 +17,10 @@ export const ar: TranslationResources = {
     unreadable: "تعذرت قراءة المحتوى المُشارَك.",
     disconnected: "اتصل بهذا المضيف وحاول مجددًا.",
     fileFailed: "تعذر إرفاق {{name}}. {{error}}",
+    favoriteProject: "إضافة المشروع إلى المفضلة",
+    unfavoriteProject: "إزالة المشروع من المفضلة",
+    moveFavoriteUp: "نقل المشروع المفضل للأعلى",
+    moveFavoriteDown: "نقل المشروع المفضل للأسفل",
   },
   pluginCombobox: {
     searching: "جارٍ البحث…",

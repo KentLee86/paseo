@@ -17,6 +17,10 @@ export const ja: TranslationResources = {
     unreadable: "共有された内容を読み込めませんでした。",
     disconnected: "このホストに接続してから再試行してください。",
     fileFailed: "{{name}} を添付できませんでした。{{error}}",
+    favoriteProject: "プロジェクトをお気に入りに追加",
+    unfavoriteProject: "プロジェクトをお気に入りから削除",
+    moveFavoriteUp: "お気に入りの順序を上へ",
+    moveFavoriteDown: "お気に入りの順序を下へ",
   },
   pluginCombobox: {
     searching: "検索中…",

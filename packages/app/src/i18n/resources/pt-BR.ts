@@ -17,6 +17,10 @@ export const ptBR: TranslationResources = {
     unreadable: "Não foi possível ler o conteúdo compartilhado.",
     disconnected: "Conecte-se a este host e tente novamente.",
     fileFailed: "Não foi possível anexar {{name}}. {{error}}",
+    favoriteProject: "Favoritar projeto",
+    unfavoriteProject: "Remover projeto dos favoritos",
+    moveFavoriteUp: "Mover projeto favorito para cima",
+    moveFavoriteDown: "Mover projeto favorito para baixo",
   },
   pluginCombobox: {
     searching: "Pesquisando…",
