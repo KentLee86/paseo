@@ -1703,6 +1703,81 @@ function firstTrimmedString(sources: readonly unknown[]): string | null {
   return null;
 }
 
+// Claude emits the same notification for an intentional Stop block and a failed
+// hook. Only accept a complete, linked transcript for this exact assistant reply.
+const summaryPrefix =
+  "이미 전달한 본문·링크·질문은 반복하지 마세요. 결정 목록은 다시 쓰지 마세요. 이번 긴 작업의 결과와 검증 근거를 `## 요약`으로 한 번 덧붙이세요. 아래에 새 결정이 요청된 경우 그 항목만 요약 뒤에 붙이세요. ";
+const summaryReasons = new Set([
+  summaryPrefix + "도구를 실행하지 마세요.",
+  summaryPrefix +
+    "요약 작성 자체에는 도구가 필요 없습니다. 요청받은 작업과 검증을 마친 뒤 요약하세요.",
+]);
+
+export async function isSummaryOnlyStop(
+  file: string,
+  sessionId: string,
+  answer: string,
+): Promise<boolean> {
+  // The JSONL append may lag the SDK event. Bound both the wait and bytes read.
+  for (const delay of [0, 60, 180]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    const handle = await promises.open(file, "r").catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (!handle) continue;
+    try {
+      const { size } = await handle.stat();
+      const tail = Buffer.alloc(Math.min(size, 128 * 1024));
+      const { bytesRead } = await handle.read(tail, 0, tail.length, size - tail.length);
+      const lines = tail.toString("utf8", 0, bytesRead).split("\n");
+      if (size > tail.length) lines.shift();
+      lines.pop(); // Ignore an incomplete last record.
+      const rows = [];
+      for (const line of lines.reverse()) {
+        if (!line.trim()) continue;
+        const row = JSON.parse(line);
+        if (!row.uuid) continue;
+        if (row.sessionId !== sessionId || row.isSidechain) return false;
+        rows.push(row);
+        if (rows.length === 4) break;
+      }
+      const [stop, block, meta, reply] = rows;
+      if (stop?.subtype !== "stop_hook_summary") continue;
+      const a = block?.attachment;
+      const reason = stop.hookErrors?.[0];
+      return (
+        stop.type === "system" &&
+        stop.preventedContinuation === false &&
+        Array.isArray(stop.failedHookErrorIndexes) &&
+        stop.failedHookErrorIndexes.length === 0 &&
+        Array.isArray(stop.hookErrors) &&
+        stop.hookErrors.length === 1 &&
+        summaryReasons.has(reason) &&
+        stop.parentUuid === block?.uuid &&
+        block?.type === "attachment" &&
+        a?.type === "hook_blocking_error" &&
+        a.hookEvent === "Stop" &&
+        !!stop.toolUseID &&
+        stop.toolUseID === a.toolUseID &&
+        a.blockingError?.blockingError === reason &&
+        /^\/[\w./-]+\/ai-sot-config\/hooks\/log-session\.py --agent claude$/.test(
+          a.blockingError.command,
+        ) &&
+        block.parentUuid === meta?.uuid &&
+        meta?.type === "user" &&
+        meta.isMeta === true &&
+        meta.parentUuid === answer &&
+        reply?.type === "assistant" &&
+        reply.uuid === answer
+      );
+    } finally {
+      await handle.close();
+    }
+  }
+  return false;
+}
+
 function readTranscriptUuid(message: SDKMessage): string | null {
   const root = toObjectRecord(message) ?? {};
   const messageType = readTrimmedString(root.type);
@@ -4981,8 +5056,43 @@ class ClaudeAgentSession implements AgentSession {
     ]);
   }
 
+  private stopCandidate: { sessionId: string; answer: string } | null = null;
+
+  private async matchesSummaryStop(
+    message: Extract<SDKMessage, { type: "system"; subtype: "notification" }>,
+  ): Promise<boolean> {
+    const candidate = this.stopCandidate;
+    this.stopCandidate = null;
+    if (
+      !candidate?.answer ||
+      candidate.sessionId !== message.session_id ||
+      !/^[a-zA-Z0-9_-]+$/.test(candidate.sessionId) ||
+      !["stop hook problem", "stop hook problem · ctrl+o to see"].includes(message.text)
+    )
+      return false;
+    try {
+      const file = await this.resolveHistoryPath(candidate.sessionId);
+      return !!file && (await isSummaryOnlyStop(file, candidate.sessionId, candidate.answer));
+    } catch {
+      // Missing, unreadable or unfamiliar transcripts must never hide warnings.
+      return false;
+    }
+  }
+
   private async routeSdkMessageFromPump(message: SDKMessage): Promise<void> {
     this.observeRateLimitUsage(message);
+    if (message.type === "assistant" && !message.parent_tool_use_id) {
+      this.stopCandidate = { sessionId: message.session_id, answer: message.uuid };
+    } else if (message.type === "result" || (message.type === "user" && !message.isSynthetic)) {
+      this.stopCandidate = null;
+    } else if (
+      message.type === "system" &&
+      message.subtype === "notification" &&
+      message.key === "stop-hook-error" &&
+      (await this.matchesSummaryStop(message))
+    ) {
+      return;
+    }
     await this.routeSdkMessage(message);
   }
 

@@ -4556,6 +4556,105 @@ describe("ClaudeAgentSession context window usage", () => {
     }
   });
 
+  test.each([
+    "summary",
+    "mixed",
+    "failed",
+    "stale",
+    "foreign",
+    "missing",
+    "other reason",
+    "other session",
+    "malformed",
+    "delayed",
+  ])("Stop summary notification: %s", async (kind) => {
+    const configDir = await fs.mkdtemp(path.join(os.tmpdir(), "paseo-stop-"));
+    const dir = claudeProjectDirSync(process.cwd(), { configDir });
+    await fs.mkdir(dir, { recursive: true });
+    const reason =
+      "이미 전달한 본문·링크·질문은 반복하지 마세요. 결정 목록은 다시 쓰지 마세요. 이번 긴 작업의 결과와 검증 근거를 `## 요약`으로 한 번 덧붙이세요. 아래에 새 결정이 요청된 경우 그 항목만 요약 뒤에 붙이세요. 도구를 실행하지 마세요." +
+      (kind === "other reason" ? " 추가 지시" : "");
+    const rows =
+      [
+        { type: "assistant", uuid: kind === "stale" ? "old" : "answer" },
+        { type: "user", isMeta: true, parentUuid: "answer", uuid: "meta" },
+        {
+          type: "attachment",
+          parentUuid: "meta",
+          uuid: "block",
+          attachment: {
+            type: "hook_blocking_error",
+            hookEvent: "Stop",
+            toolUseID: "stop",
+            blockingError: {
+              command:
+                kind === "foreign"
+                  ? "other"
+                  : "/home/me/repos/ai-sot-config/hooks/log-session.py --agent claude",
+              blockingError: reason,
+            },
+          },
+        },
+        {
+          type: "system",
+          subtype: "stop_hook_summary",
+          uuid: "summary",
+          parentUuid: "block",
+          toolUseID: "stop",
+          hookErrors: kind === "mixed" ? [reason, "error"] : [reason],
+          failedHookErrorIndexes: kind === "failed" ? [0] : [],
+          preventedContinuation: false,
+        },
+      ]
+        .map((row) =>
+          JSON.stringify({ ...row, sessionId: kind === "other session" ? "another" : "session-1" }),
+        )
+        .join("\n") + "\n";
+    const write = () => fs.writeFile(path.join(dir, "session-1.jsonl"), rows);
+    if (kind === "malformed") await fs.writeFile(path.join(dir, "session-1.jsonl"), "{\n");
+    else if (kind !== "missing" && kind !== "delayed") await write();
+    const notice = {
+      type: "system",
+      subtype: "notification",
+      key: "stop-hook-error",
+      text: "stop hook problem · ctrl+o to see",
+      priority: "immediate",
+      uuid: "notice",
+      session_id: "session-1",
+    };
+    const client = new ClaudeAgentClient({
+      logger,
+      runtimeSettings: { env: { CLAUDE_CONFIG_DIR: configDir } },
+      queryFactory: createQueryFactoryForTurns([
+        [
+          {
+            type: "assistant",
+            uuid: "answer",
+            session_id: "session-1",
+            parent_tool_use_id: null,
+            message: { id: "msg", role: "assistant", content: [{ type: "text", text: "done" }] },
+          },
+          notice,
+          { ...notice, uuid: "second" },
+          createSuccessResult(),
+        ],
+      ]),
+      resolveBinary: async () => "/test/claude/bin",
+    });
+    const session = await client.createSession({ provider: "claude", cwd: process.cwd() });
+    try {
+      if (kind === "delayed") setTimeout(() => void write(), 40);
+      const events = await collectStreamEvents(session, "turn");
+      const warnings = events.filter(
+        (e) => e.type === "timeline" && e.item.type === "notification",
+      );
+      expect(warnings).toHaveLength(["summary", "delayed"].includes(kind) ? 1 : 2);
+    } finally {
+      await session.close();
+      await fs.rm(configDir, { recursive: true, force: true });
+    }
+  });
+
   test("shows Claude Code system notifications in the timeline and daemon log", async () => {
     const logs: Array<{ level: number; msg: string; key?: string; text?: string }> = [];
     const notification = (key: string, text: string, priority: string) => ({
