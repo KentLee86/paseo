@@ -276,17 +276,22 @@ export class OmpQuestionUi {
     };
   }
 
+  takeFormResponse(
+    requestId: string,
+    response: AgentPermissionResponse,
+  ): OmpExtensionUiResponse | undefined {
+    const form = this.forms.get(requestId);
+    if (!form) return undefined;
+    const reply = form.response(response);
+    this.forget(requestId);
+    return reply;
+  }
+
   respond(
     request: AgentPermissionRequest,
     response: AgentPermissionResponse,
     send: SendResponse,
   ): void {
-    const form = this.forms.get(request.id);
-    if (form) {
-      this.forms.delete(request.id);
-      send(request.id, form.response(response));
-      return;
-    }
     if (request.metadata?.ompAsk !== true) {
       send(request.id, genericResponse(request, response));
       return;

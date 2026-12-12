@@ -526,8 +526,8 @@ const OmpExtensionUiRequestSchema = z
   })
   .passthrough();
 
-/** Submitted value of one form control: text, or the checked values of a group. */
-export type OmpFormValue = string | string[];
+/** Submitted value of one form control: text, number, or the checked values of a group. */
+export type OmpFormValue = string | number | string[];
 export type OmpFormData = Record<string, OmpFormValue>;
 
 export interface OmpExtensionUiResponse {
