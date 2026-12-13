@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { Fragment, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { ChatImageGallery } from "./view";
@@ -23,14 +23,6 @@ vi.mock("@/components/use-lightbox-preview", () => ({
 }));
 vi.mock("expo-image", () => ({ Image: () => null }));
 vi.mock("lucide-react-native", () => ({ Image: () => null }));
-vi.mock("react-native", async (original) => ({
-  ...(await original<typeof import("react-native")>()),
-  // Mount every cell to prove virtualization isn't what limits reads.
-  FlatList: ({ data, renderItem }: {
-    data: unknown[];
-    renderItem: (entry: { item: unknown; index: number }) => ReactNode;
-  }) => data.map((item, index) => <Fragment key={index}>{renderItem({ item, index })}</Fragment>),
-}));
 vi.mock("./history", () => ({
   loadChatImageHistory: async ({ onEntries }: { onEntries: (entries: unknown[]) => void }) => {
     onEntries(Array.from({ length: 50 }, (_, seq) => ({
@@ -45,12 +37,15 @@ vi.mock("./history", () => ({
 afterEach(cleanup);
 
 it("keeps the full count while only passing ten sources to the preview reader at a time", async () => {
-  render(<ChatImageGallery client={{} as DaemonClient} agentId="chat" serverId="server"
+  const view = render(<ChatImageGallery client={{} as DaemonClient} agentId="chat" serverId="server"
     workspaceRoot="/tmp" opened={{ cursor: { seq: 49, epoch: "test" }, identity: "49",
       preview: { type: "uri", uri: "https://example.com/49.png" } }}
     onClose={vi.fn()} onJump={vi.fn()} />);
   await waitFor(() => expect(controls.count).toBe(50));
   expect(controls.index).toBe(49);
+  expect(view.queryByTestId("chat-image-thumb-0")).toBeNull();
+  expect(view.getByTestId("chat-image-thumb-48")).toBeTruthy();
+  expect(view.getAllByTestId(/^chat-image-thumb-/)).toHaveLength(10);
   expect(seen.size).toBe(10);
   act(() => controls.select(46));
   expect(seen.size).toBe(10);

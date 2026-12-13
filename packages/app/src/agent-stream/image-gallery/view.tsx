@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { ScrollView, Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { Image as ImageIcon } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -121,12 +121,12 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
     setSelectedKey(destination.key);
     if (destination.cursor.seq !== selected.cursor.seq) onJump(destination.cursor);
   });
-  const strip = useRef<FlatList<GalleryImage>>(null);
+  const strip = useRef<ScrollView>(null);
   const layoutWidth = useRef(0);
   const center = useStableEvent(() => {
     const width = layoutWidth.current;
     if (width <= 0) return;
-    strip.current?.scrollToOffset({ offset: Math.max(0, THUMB_STEP * index - (width - THUMB_STEP) / 2), animated: false });
+    strip.current?.scrollTo({ x: Math.max(0, THUMB_STEP * index - (width - THUMB_STEP) / 2), animated: false });
   });
   useEffect(() => {
     const frame = requestAnimationFrame(center);
@@ -151,14 +151,13 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
           ) : loading && count === 1 ? (
             <Text style={styles.status} accessibilityLiveRegion="polite">{t("common.loading")}</Text>
           ) : null}
-          <FlatList
+          <ScrollView
             ref={strip}
             onContentSizeChange={center}
+            key={count}
             testID="chat-image-filmstrip"
             horizontal
             style={styles.thumbnailList}
-            data={items}
-            extraData={{ selectedKey, range }}
             onScrollBeginDrag={(event) => { drag.current = event.nativeEvent.contentOffset.x; }}
             scrollEventThrottle={32}
             onScroll={(event) => {
@@ -172,26 +171,26 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
               drag.current = offset;
               move(middle(previous), middle(offset));
             }}
-            keyExtractor={(entry) => entry.key}
-            initialNumToRender={10}
-            maxToRenderPerBatch={6}
-            windowSize={3}
             showsHorizontalScrollIndicator
             onLayout={(event) => { layoutWidth.current = event.nativeEvent.layout.width; center(); }}
-            getItemLayout={(_, position) => ({ length: THUMB_STEP, offset: THUMB_STEP * position, index: position })}
-            renderItem={({ item, index: position }) => (
-              <Thumbnail image={item}
-                source={position >= range.start && position < range.end ? previewFor(item) : null}
-                index={position} selected={item.key === selectedKey} onPress={() => select(position)} />
-            )}
-          />
+          >
+            <View style={{ width: THUMB_STEP * range.start }} />
+            {items.slice(range.start, range.end).map((item, offset) => {
+              const position = range.start + offset;
+              return (
+                <Thumbnail key={item.key} image={item} source={previewFor(item)}
+                  index={position} selected={item.key === selectedKey} onPress={() => select(position)} />
+              );
+            })}
+            <View style={{ width: THUMB_STEP * (count - range.end) }} />
+          </ScrollView>
         </View>
       }
     />
   );
 }
 
-function Thumbnail({ image, source, index, selected, onPress }: { image: GalleryImage; source: ImageLightboxSource | null; index: number; selected: boolean; onPress: () => void }) {
+function Thumbnail({ image, source, index, selected, onPress }: { image: GalleryImage; source: ImageLightboxSource; index: number; selected: boolean; onPress: () => void }) {
   const { t } = useTranslation();
   const preview = useLightboxPreview(source);
   return (
@@ -204,7 +203,7 @@ function Thumbnail({ image, source, index, selected, onPress }: { image: Gallery
       style={styles.thumbSlot}
     >
       <View style={[styles.thumbnail, selected && styles.selected]}>
-        {source && preview.status === "ready" ? (
+        {preview.status === "ready" ? (
           <Image
             source={preview.url}
             recyclingKey={image.key}
