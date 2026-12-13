@@ -177,6 +177,7 @@ export const fr: TranslationResources = {
       accessibilityLabel: "Écrire à l’agent…",
       terminalAccessibilityLabel: "Prompt du terminal",
       fullscreen: "Plein écran",
+      imageQuality: { low: "Réduite", standard: "Standard", original: "Original" },
       clearText: "Effacer le texte du message",
       exitFullscreen: "Quitter le plein écran",
       focusHint: "{{shortcut}} pour saisir",

@@ -162,7 +162,9 @@ import type { PaneHost } from "@/panels/panel-manifest";
 import { useAppSettings } from "@/hooks/use-settings";
 import { RenderProfile } from "@/utils/render-profiler";
 import { AfterPaintPublication } from "@/composer/after-paint-publication";
-import { isWeb, isNative } from "@/constants/platform";
+import { canReduceImage } from "@/attachments/image-quality";
+import { ImageQualityControl } from "./attachments/image-quality-control";
+import { isWeb, isNative, isAndroid } from "@/constants/platform";
 import type { ForgeSearchItem } from "@getpaseo/protocol/messages";
 import type { AgentMetric } from "@getpaseo/protocol/agent-types";
 import type {
@@ -412,28 +414,34 @@ function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | nu
   } = args;
   if (selectedAttachments.length === 0 && pendingFiles.length === 0) return null;
   return (
-    <View style={styles.attachmentTray} testID="composer-attachment-tray">
-      {selectedAttachments.map((attachment, index) =>
-        renderComposerAttachmentPill({
-          serverId,
-          attachment,
-          index,
-          disabled: isComposerLocked,
-          onOpen: handleOpenAttachment,
-          onRemove: handleRemoveAttachment,
-          labels,
-        }),
-      )}
-      {pendingFiles.map(({ id, file }) => (
-        <AttachmentFrame key={id} testID="composer-pending-file-attachment">
-          <AttachmentLabel
-            icon={pendingFilePillIcon}
-            title={file.fileName}
-            subtitle={getFileTypeLabel(file.fileName) ?? ""}
-          />
-        </AttachmentFrame>
-      ))}
-    </View>
+    <>
+      <View style={styles.attachmentTray} testID="composer-attachment-tray">
+        {selectedAttachments.map((attachment, index) =>
+          renderComposerAttachmentPill({
+            serverId,
+            attachment,
+            index,
+            disabled: isComposerLocked,
+            onOpen: handleOpenAttachment,
+            onRemove: handleRemoveAttachment,
+            labels,
+          }),
+        )}
+        {pendingFiles.map(({ id, file }) => (
+          <AttachmentFrame key={id} testID="composer-pending-file-attachment">
+            <AttachmentLabel
+              icon={pendingFilePillIcon}
+              title={file.fileName}
+              subtitle={getFileTypeLabel(file.fileName) ?? ""}
+            />
+          </AttachmentFrame>
+        ))}
+      </View>
+      {isAndroid &&
+      selectedAttachments.some((item) => item.kind === "image" && canReduceImage(item.metadata)) ? (
+        <ImageQualityControl disabled={isComposerLocked} />
+      ) : null}
+    </>
   );
 }
 

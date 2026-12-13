@@ -175,6 +175,7 @@ export const zhCN: TranslationResources = {
       accessibilityLabel: "给 Agent 发消息...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "全屏",
+      imageQuality: { low: "低画质", standard: "标准", original: "原图" },
       clearText: "清空输入内容",
       exitFullscreen: "退出全屏",
       focusHint: "{{shortcut}} 聚焦",

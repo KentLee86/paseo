@@ -176,6 +176,7 @@ export const es: TranslationResources = {
       accessibilityLabel: "Agente de mensajes...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "Pantalla completa",
+      imageQuality: { low: "Reducida", standard: "Normal", original: "Original" },
       clearText: "Borrar texto del mensaje",
       exitFullscreen: "Salir de pantalla completa",
       focusHint: "{{shortcut}}para enfocar",
