@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
 import { View, ScrollView } from "react-native";
 import { useTranslation } from "react-i18next";
-import { StyleSheet } from "react-native-unistyles";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import type { Theme } from "@/styles/theme";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { AppearanceText as Text } from "@/appearance/text";
-import { SettingsSection, SettingsCard, SettingsDetailRow } from "@/components/settings";
+import { SettingsSection, SettingsCard } from "@/components/settings";
 import { CenteredDialog } from "@/components/ui/centered-dialog";
 import { SearchField } from "@/components/ui/search-field";
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,8 @@ import { useQuickCatalog } from "@/quick-actions/catalog";
 import { saveBindings, useQuickBindings } from "@/quick-actions/preferences";
 import type { QuickDirection } from "@/agent-stream/chat-outline/mobile-outline-model";
 
+const Chevron = withUnistyles(ChevronRight);
+const chevronColor = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 function DirectionRow({
   direction,
   summary,
@@ -32,13 +36,20 @@ function DirectionRow({
 }) {
   const { t } = useTranslation();
   const open = useStableEvent(() => onOpen(direction));
+  const label = t(`agentStream.quickDirections.${direction}` as const);
   return (
-    <SettingsDetailRow
+    <PressHighlight
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${summary}`}
       testID={`quick-direction-${direction}`}
-      label={`${arrows[direction]}  ${t(`agentStream.quickDirections.${direction}` as const)}`}
-      summary={summary}
+      style={styles.option}
       onPress={open}
-    />
+    >
+      <Text style={styles.arrow}>{arrows[direction]}</Text>
+      <Text style={styles.direction}>{label}</Text>
+      <Text style={styles.summary}>{summary}</Text>
+      <Chevron size={16} uniProps={chevronColor} />
+    </PressHighlight>
   );
 }
 function Option({
@@ -157,6 +168,19 @@ export function QuickActionsSection() {
   );
 }
 const styles = StyleSheet.create((theme) => ({
+  arrow: {
+    width: 22,
+    textAlign: "center",
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.lg,
+  },
+  direction: { maxWidth: "36%", color: theme.colors.foreground, fontSize: theme.fontSize.content },
+  summary: {
+    flex: 1,
+    textAlign: "right",
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.base,
+  },
   heading: { flexDirection: "row", alignItems: "center", padding: theme.spacing[3] },
   label: { flex: 1, color: theme.colors.foreground, fontSize: theme.fontSize.base },
   mark: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.lg },
