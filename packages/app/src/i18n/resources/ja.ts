@@ -315,6 +315,7 @@ export const ja: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
     quickDirections: en.agentStream.quickDirections,
     quickActions: "クイックアクション",
     empty: "このエージェントとチャットを始めましょう...",

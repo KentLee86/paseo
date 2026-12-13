@@ -313,6 +313,16 @@ export const ko: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: {
+      title: "최근 방문 채팅",
+      current: "현재",
+      sent: "나",
+      reply: "답변",
+      attachment: "첨부",
+      empty: "메시지 없음",
+      unavailable: "채팅을 열 수 없습니다.",
+      drag: "위로 밀어 선택하고 손을 떼면 이동합니다.",
+    },
     quickDirections: {
       functionTab: "기능 선택",
       phraseTab: "직접 입력",
