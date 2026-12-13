@@ -314,6 +314,7 @@ export const ptBR: TranslationResources = {
     },
   },
   agentStream: {
+    quickDirections: en.agentStream.quickDirections,
     quickActions: "Ações rápidas",
     empty: "Comece a conversar com este agente...",
     scrollToBottom: "Rolar para o fim",

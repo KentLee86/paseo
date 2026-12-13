@@ -315,6 +315,7 @@ export const ru: TranslationResources = {
     },
   },
   agentStream: {
+    quickDirections: en.agentStream.quickDirections,
     quickActions: "Быстрые действия",
     empty: "Начните общаться с этим агентом...",
     scrollToBottom: "Прокрутить вниз",

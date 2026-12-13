@@ -340,6 +340,10 @@ function canShowNativeOutline(
   return !isWeb && active && epoch !== null && hasIndex && !historical;
 }
 
+function showNativeControls(outline: boolean, active: boolean, historical: boolean) {
+  return outline || (Platform.OS === "android" && active && !historical);
+}
+
 function OutlineOverlay({
   native,
   inset,
@@ -353,7 +357,10 @@ function OutlineOverlay({
   bottomOffset?: number;
   outline: ReturnType<typeof useChatOutline>;
 }) {
-  if (native ? outline.prompts.length === 0 : inset <= 0 || outline.prompts.length < 2) return null;
+  // A chat with no outline entries still needs the Android back/forward trigger.
+  if (!native && (inset <= 0 || outline.prompts.length < 2)) return null;
+  if (!outline.prompts.length && (Platform.OS !== "android" || bottomOffset === undefined))
+    return null;
   return (
     <ChatOutlineRail
       prompts={outline.prompts}
@@ -1367,7 +1374,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
               </ToolCallExpansionContext.Provider>
             </MessageOuterSpacingProvider>
             <OutlineOverlay
-              native={showNativeOutline}
+              native={showNativeControls(showNativeOutline, isActive, Boolean(historyPagination))}
               inset={outlineInset}
               agentId={agentId}
               outline={chatOutline}
