@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ptBR: TranslationResources = {
+  androidExit: { title: "Sair do Paseo?", leave: "Sair" },
   androidShare: {
     recentChats: "Compartilhar em conversas recentes",
     projects: "Escolha um projeto",

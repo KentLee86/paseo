@@ -1,6 +1,7 @@
 import { pluginGallery } from "./plugin-gallery";
 
 export const en = {
+  androidExit: { title: "Leave Paseo?", leave: "Leave" },
   androidShare: {
     recentChats: "Share to recent chats",
     projects: "Choose a project",
