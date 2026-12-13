@@ -245,3 +245,42 @@ it("refreshes the tail but reuses completed older pages until the history change
   expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(5);
   expect(h.onEntries.mock.calls[2]![0]).toEqual([]);
 });
+
+it("exposes previous photos before the oldest request and retains them on a late failure", async () => {
+  const h = setup();
+  h.fetchAgentTimeline.mockResolvedValueOnce(page({ hasOlder: true, entries: [
+    reply(22, "![previous](previous.png)"), reply(29, "![opened](opened.png)"),
+  ] })).mockImplementationOnce(async () => {
+    expect(h.onEntries.mock.calls[0]?.[0].map(e => e.identity)).toEqual(["previous.png", "opened.png"]);
+    throw new Error("interrupted");
+  });
+  await expect(loadChatImageHistory({
+    client: {fetchAgentTimeline: h.fetchAgentTimeline}, agentId: "agent-1", epoch,
+    workspaceRoot: "/workspace", isCurrent: h.isCurrent, onEntries: h.onEntries, focusSeq: 29,
+  })).rejects.toThrow("interrupted");
+  expect(h.onEntries).toHaveBeenCalledTimes(1);
+});
+
+it("starts near an older selection even when recent pages have no photos", async () => {
+  const h = setup();
+  const older = page({ direction: "before", startCursor: cursor(1), endCursor: cursor(9),
+    entries: [reply(4, "![earlier](earlier.png)"), reply(9, "![selected](selected.png)")] });
+  h.fetchAgentTimeline.mockResolvedValueOnce(page({ hasOlder: true }))
+    .mockResolvedValueOnce(older)
+    .mockResolvedValueOnce({...older, endCursor: cursor(19)});
+  await loadChatImageHistory({
+    client: {fetchAgentTimeline: h.fetchAgentTimeline}, agentId: "agent-1", epoch,
+    workspaceRoot: "/workspace", isCurrent: h.isCurrent, onEntries: h.onEntries, focusSeq: 9,
+  });
+  expect(h.fetchAgentTimeline.mock.calls[1]?.[1]).toMatchObject({cursor: cursor(10)});
+  expect(h.onEntries.mock.calls.map(([rows]) => rows.length)).toEqual([2, 2]);
+});
+
+it("bounds each request and scans the remaining index in larger pages", async () => {
+  const h = setup();
+  h.fetchAgentTimeline.mockResolvedValueOnce(page({ hasOlder: true }))
+    .mockResolvedValueOnce(page({ direction: "before", startCursor: cursor(1), endCursor: cursor(19) }));
+  await h.load();
+  expect(h.fetchAgentTimeline.mock.calls[0]?.[1]).toMatchObject({ timeout: 12000, limit: 40 });
+  expect(h.fetchAgentTimeline.mock.calls[1]?.[1]).toMatchObject({ timeout: 12000, limit: 160 });
+});

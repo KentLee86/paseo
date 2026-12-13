@@ -57,9 +57,10 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
   const [entries, setEntries] = useState<readonly ChatImageEntry[]>([]);
   const [selectedKey, setSelectedKey] = useState(initialKey);
   const [loading, setLoading] = useState(client !== null);
+  const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!client) return;
+    if (!client) { setLoading(false); return; }
     let current = true;
     setLoading(true);
     setFailed(false);
@@ -67,14 +68,17 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
       client,
       agentId,
       epoch: opened.cursor.epoch,
+      focusSeq: opened.cursor.seq,
       workspaceRoot,
       isCurrent: () => current,
-      onEntries: setEntries,
+      onEntries: (rows) => {
+        if (current) setEntries(previous => retry && previous.length > rows.length ? previous : rows);
+      },
     })
       .catch(() => { if (current) setFailed(true); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [agentId, client, opened.cursor.epoch, workspaceRoot]);
+  }, [agentId, client, opened.cursor.epoch, opened.cursor.seq, workspaceRoot, retry]);
 
   const items = useMemo(() => {
     const images: GalleryImage[] = entries.map((entry) => ({
@@ -137,13 +141,19 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
       gallery={{ index, count: items.length, select }}
       filmstrip={
         <View style={styles.strip}>
-          {loading || failed ? (
-            <Text style={styles.status} accessibilityLiveRegion="polite">
-              {loading ? t("common.loading") : t("agentStream.historyLoadFailed")}
-            </Text>
+          {failed ? (
+            <Pressable accessibilityRole="button" testID="chat-image-retry"
+              onPress={() => setRetry(value => value + 1)}>
+              <Text style={styles.status} accessibilityLiveRegion="polite">
+                {t("agentStream.historyLoadFailed")} {t("common.actions.retry")}
+              </Text>
+            </Pressable>
+          ) : loading && count === 1 ? (
+            <Text style={styles.status} accessibilityLiveRegion="polite">{t("common.loading")}</Text>
           ) : null}
           <FlatList
             ref={strip}
+            onContentSizeChange={center}
             testID="chat-image-filmstrip"
             horizontal
             style={styles.thumbnailList}
@@ -163,7 +173,7 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
               move(middle(previous), middle(offset));
             }}
             keyExtractor={(entry) => entry.key}
-            initialNumToRender={8}
+            initialNumToRender={10}
             maxToRenderPerBatch={6}
             windowSize={3}
             showsHorizontalScrollIndicator
