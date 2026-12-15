@@ -317,6 +317,8 @@ export function MessageNavigator({
       setSelectedSeq(seq);
     }
   });
+  // Web pan translation restarts at activation. Count from the original press instead.
+  const pressY = useRef(0);
   const showScrubPeek = useCallback(() => setScrubPeeking(true), []);
   const scrubGesture = useMemo(
     () =>
@@ -325,9 +327,12 @@ export function MessageNavigator({
         .activeOffsetY([-10, 10])
         .failOffsetX([-18, 18])
         .runOnJS(true)
-        .onBegin(showScrubPeek)
-        .onStart(({ translationY }) => startScrub(translationY))
-        .onUpdate(({ translationY }) => moveScrub(translationY))
+        .onBegin(({ absoluteY }) => {
+          pressY.current = absoluteY;
+          showScrubPeek();
+        })
+        .onStart(({ absoluteY }) => startScrub(absoluteY - pressY.current))
+        .onUpdate(({ absoluteY }) => moveScrub(absoluteY - pressY.current))
         .onFinalize((_, success) => finishScrub(success)),
     [finishScrub, moveScrub, showScrubPeek, startScrub],
   );
