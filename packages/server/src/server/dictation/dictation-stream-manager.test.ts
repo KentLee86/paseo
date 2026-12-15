@@ -56,11 +56,13 @@ class FakeRealtimeSession extends EventEmitter implements StreamingTranscription
 
 class FakeSttProvider implements SpeechToTextProvider {
   public readonly id = "fake";
+  public lastPrompt?: string;
   public lastLanguage?: string;
   constructor(private readonly session: FakeRealtimeSession) {}
   createSession(
     params: Parameters<SpeechToTextProvider["createSession"]>[0],
   ): StreamingTranscriptionSession {
+    this.lastPrompt = params.prompt;
     this.lastLanguage = params.language;
     return this.session;
   }
@@ -165,6 +167,35 @@ describe("DictationStreamManager (provider-agnostic provider)", () => {
     await manager.handleStart("d-lang", "audio/pcm;rate=24000;bits=16");
     return sttProvider;
   }
+
+  it("reads language on each recording and preserves a custom prompt", async () => {
+    const provider = new FakeSttProvider(new FakeRealtimeSession());
+    let language = "en";
+    const manager = new DictationStreamManager({
+      logger: pino({ level: "silent" }),
+      emit: () => {},
+      sessionId: "same-connection",
+      stt: provider,
+      language: () => language,
+    });
+    try {
+      vi.stubEnv("PASEO_DICTATION_TRANSCRIPTION_PROMPT", undefined);
+      for (const code of ["en", "ko", "fr"]) {
+        language = code;
+        await manager.handleStart(code, "audio/pcm;rate=24000;bits=16");
+        expect(provider.lastLanguage).toBe(code);
+        expect(provider.lastPrompt?.includes("번역하지")).toBe(code === "ko");
+        manager.handleCancel(code);
+      }
+      vi.stubEnv("PASEO_DICTATION_TRANSCRIPTION_PROMPT", "custom");
+      language = "ko";
+      await manager.handleStart("custom", "audio/pcm;rate=24000;bits=16");
+      expect(provider.lastPrompt).toBe("custom");
+      manager.handleCancel("custom");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it("lets the provider detect the language when dictation language is unset", async () => {
     const sttProvider = await startWithResolvedDictationLanguage({});

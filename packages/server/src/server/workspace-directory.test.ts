@@ -351,7 +351,7 @@ function createAgent(
 }
 
 describe("WorkspaceDirectory", () => {
-  test("treats background work as waiting without changing foreground status", async () => {
+  test("preserves attention when only background work remains", async () => {
     const workspace = new WorkspaceStatus();
     workspace.hasRootAgent({
       id: "root-agent",
@@ -360,6 +360,12 @@ describe("WorkspaceDirectory", () => {
       requiresAttention: true,
       attentionReason: "finished",
     });
+    await expect(workspace.workspaceStatus()).resolves.toBe("attention");
+  });
+
+  test("retains agent waits after discounting counted background work", async () => {
+    const workspace = new WorkspaceStatus();
+    workspace.hasRootAgent({ id: "lead", status: "idle", backgroundWork: { count: 1 }, waitingOn: 2 });
     await expect(workspace.workspaceStatus()).resolves.toBe("waiting");
   });
 
@@ -459,7 +465,7 @@ describe("WorkspaceDirectory", () => {
     await expect(workspace.workspaceStatus()).resolves.toBe("running");
   });
 
-  test("same-workspace subagent with background work contributes waiting to its parent workspace", async () => {
+  test("same-workspace subagent with background work leaves its parent workspace done", async () => {
     const workspace = new WorkspaceStatus();
 
     workspace.hasRootAgent({ id: "parent-agent", status: "idle" });
@@ -469,7 +475,7 @@ describe("WorkspaceDirectory", () => {
       backgroundWork: { count: 1 },
     });
 
-    await expect(workspace.workspaceStatus()).resolves.toBe("waiting");
+    await expect(workspace.workspaceStatus()).resolves.toBe("done");
   });
   test("keeps the workspace idle when root and delegated agents only have passive background work", async () => {
     const workspace = new WorkspaceStatus();

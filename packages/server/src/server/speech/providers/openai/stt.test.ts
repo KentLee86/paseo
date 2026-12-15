@@ -41,9 +41,10 @@ describe("OpenAISTT", () => {
   });
 
   test.each([
+    { language: "ko", prompt: "한국어", model: "gpt-transcribe" },
     { language: "pt", prompt: "Only transcribe the speaker." },
     { language: undefined, prompt: "" },
-  ])("sends only configured transcription hints: %o", async ({ language, prompt }) => {
+  ])("sends only configured transcription hints: %o", async ({ language, prompt, model = "gpt-4o-transcribe" }) => {
     transcriptionsCreateMock.mockImplementation(
       async (request: { file: NodeJS.ReadableStream }) => {
         await new Promise<void>((resolve, reject) => {
@@ -56,7 +57,7 @@ describe("OpenAISTT", () => {
     );
 
     const provider = new OpenAISTT(
-      { apiKey: "sk-test", model: "gpt-4o-transcribe" },
+      { apiKey: "sk-test", model },
       pino({ level: "silent" }),
     );
     const session = provider.createSession({
@@ -83,7 +84,7 @@ describe("OpenAISTT", () => {
     await expect(transcript).resolves.toBe("hello");
     expect(transcriptionsCreateMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        model: "gpt-4o-transcribe",
+        model,
         response_format: "json",
       }),
     );
