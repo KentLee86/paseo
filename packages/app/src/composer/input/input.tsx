@@ -1,3 +1,7 @@
+import { useActionHandler } from "@/actions";
+import { insertAtSelection } from "@/composer/insert-text";
+import { insertPhraseAction, phraseAt } from "@/quick-actions/model";
+import { useQuickBindings } from "@/quick-actions/preferences";
 import { useKeyboardFocusSurface } from "@/keyboard";
 import type { SendShortcut } from "@/hooks/use-settings";
 import {
@@ -51,6 +55,8 @@ import {
   resolveComposerLeadingEdge,
 } from "@/composer/input/toolbar-rails";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
+import X from "lucide-react-native/icons/x";
+import { Button } from "@/components/ui/button";
 import Mic from "lucide-react-native/icons/mic";
 import MicOff from "lucide-react-native/icons/mic-off";
 import CornerDownLeft from "lucide-react-native/icons/corner-down-left";
@@ -112,6 +118,7 @@ import {
   resolveVoiceTooltipText,
 } from "./labels";
 import {
+  shouldShowClearText,
   applyDictationTranscript,
   computeCanStartDictation,
   resolveAlternateSendAction,
@@ -161,6 +168,7 @@ export interface MessageInputProps {
   submissionError?: React.ReactNode;
   value: string;
   onChangeText: (text: string) => void;
+  onClear?: () => void;
   onSubmit: (payload: MessagePayload) => void;
   /** When true, the submit button is enabled even without text or images (e.g. external attachment selected). */
   hasExternalContent?: boolean;
@@ -1205,6 +1213,7 @@ function computeSendButtonState(input: SendButtonStateInput): SendButtonStateOut
 interface ResolvedMessageInputProps {
   value: string;
   onChangeText: (text: string) => void;
+  onClear?: () => void;
   onSubmit: (payload: MessagePayload) => void;
   hasExternalContent: boolean;
   allowEmptySubmit: boolean;
@@ -1332,6 +1341,8 @@ function shouldShowFullscreenControl(
   return compact && !readOnly && !overlayVisible && renderedLines > 2;
 }
 
+const phraseActionIds = Platform.OS === "android" ? [insertPhraseAction] : [];
+
 export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
   function MessageInput(props, ref) {
     const {
@@ -1381,7 +1392,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       textReplacement,
       submitLabel,
     } = resolveMessageInputProps(props);
-    const { isPaneFocused } = useComposerKeyboardScope();
+    const { isPaneFocused, isActiveComposer } = useComposerKeyboardScope();
     const mode = resolveComposerInputMode(inputMode);
     const { t } = useTranslation();
     const isCompact = useIsCompactFormFactor();
@@ -1698,6 +1709,27 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const showRealtimeOverlay = isRealtimeVoiceForCurrentAgent;
     const showOverlay = showDictationOverlay || showRealtimeOverlay;
     const surfacePresentation = resolveComposerSurfacePresentation(showOverlay);
+    useActionHandler(
+      phraseActionIds,
+      ({ index }) => {
+        const input = textInputRef.current;
+        const phrase = phraseAt(useQuickBindings.getState(), index);
+        if (!input || !phrase) return { handled: false };
+        const snapshot = getComposerInputSnapshot(input, valueRef.current, selectionRef.current);
+        const inserted = insertAtSelection(snapshot, phrase);
+        replaceText(inserted.text, inserted.selection);
+        input.focus();
+      },
+      {
+        enabled: () =>
+          isActiveComposer &&
+          inputMode === "chat" &&
+          !readOnly &&
+          !disabled &&
+          !isSubmitLoading &&
+          !showOverlay,
+      },
+    );
 
     useEffect(() => {
       if (isDictating || isDictationProcessing) {
@@ -2303,6 +2335,23 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       ],
       [controlSizing, leadingEdge, trailingEdge],
     );
+    const showClearText = shouldShowClearText({
+      android: Platform.OS === "android",
+      chat: inputMode === "chat",
+      hasLiveText,
+      readOnly,
+      disabled,
+      isSubmitLoading,
+      showOverlay,
+      isDictating,
+      isRealtimeVoiceForCurrentAgent,
+      isFullscreen,
+    });
+    const clearIcon = useCallback((color: string) => <X color={color} size={20} />, []);
+    const clearText = useCallback(() => {
+      replaceText("");
+      minimizeInputHeight();
+    }, [replaceText, minimizeInputHeight]);
     const toolbar = useMemo(
       () => (
         <>
@@ -2332,6 +2381,17 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             {!isFullscreen && (
               <View style={styles.rightButtonGroup}>
                 {beforeVoiceContent}
+                {showClearText ? (
+                  <Button
+                    testID="composer-clear-text"
+                    accessibilityLabel={t("composer.input.clearText")}
+                    variant="ghost"
+                    size="sm"
+                    style={styles.clearButton}
+                    leftIcon={clearIcon}
+                    onPress={clearText}
+                  />
+                ) : null}
                 <VoiceButtonTooltip
                   visible={mode.showVoice}
                   onVoicePress={handleVoicePress}
@@ -2362,6 +2422,9 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         t,
         leftContent,
         beforeVoiceContent,
+        showClearText,
+        clearIcon,
+        clearText,
         mode.showVoice,
         showOverlay,
         dictationStartError,
@@ -2462,6 +2525,15 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             renderedLines,
           )}
           onEnter={enterFullscreen}
+          showClearButton={Boolean(
+            Platform.OS !== "android" &&
+            props.onClear &&
+            !readOnly &&
+            !disabled &&
+            !showOverlay &&
+            (hasLiveText || attachments.length > 0),
+          )}
+          onClear={props.onClear}
           overlay={voiceOverlay}
         />
       </View>
@@ -2618,6 +2690,12 @@ const styles = StyleSheet.create((theme: Theme) => ({
     height: TOOLBAR_DISC_SIZE,
     alignItems: "center",
     justifyContent: "center",
+  },
+  clearButton: {
+    ...toolbarSlot(),
+    marginHorizontal: theme.spacing[1],
+    padding: 0,
+    borderRadius: theme.borderRadius.full,
   },
   voiceButton: {
     ...toolbarSlot(),

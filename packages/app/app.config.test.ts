@@ -82,6 +82,30 @@ describe("Android app config", () => {
     30_000,
   );
 
+  it("registers the main activity for Android single and multiple shares", async () => {
+    const manifest = await resolveAndroidManifest();
+    const activity = manifest.application[0].activity.find(
+      (entry: ManifestEntry) => entry.$["android:name"] === ".MainActivity",
+    );
+    const filters = activity["intent-filter"] as {
+      action?: ManifestEntry[];
+      category?: ManifestEntry[];
+      data?: ManifestEntry[];
+    }[];
+    for (const action of ["SEND", "SEND_MULTIPLE"]) {
+      expect(
+        filters.find((filter) =>
+          filter.action?.some(
+            (entry) => entry.$["android:name"] === `android.intent.action.${action}`,
+          ),
+        ),
+      ).toMatchObject({
+        category: [{ $: { "android:name": "android.intent.category.DEFAULT" } }],
+        data: [{ $: { "android:mimeType": "*/*" } }],
+      });
+    }
+  }, 30_000);
+
   // Without it, a dark device paints AppCompat's #303030 between the splash and the first screen.
   it("paints the app window in the splash colour", async () => {
     const appTheme = await resolveAndroidAppThemeItems();

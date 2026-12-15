@@ -171,6 +171,7 @@ export function SidebarModelProvider({
   const showBackground = useSidebarViewStore((state) => state.showBackground);
   const groupMode = useSidebarViewStore((state) => state.groupMode);
   const workspaceSort = useSidebarViewStore((state) => state.workspaceSort);
+  const manualWorkspaceOrder = workspaceSort === "manual";
   const labelFilter = useSidebarViewStore((state) => state.labelFilter);
   const projectFilters = useSidebarViewStore((state) => state.projectFilters);
   const reconcileLabelFilter = useSidebarViewStore((state) => state.reconcileLabelFilter);
@@ -275,8 +276,18 @@ export function SidebarModelProvider({
         projects: filteredProjects,
         pinnedKeys,
         pinnedWorkspaceOrder,
+        groupMode,
+        manualWorkspaceOrder,
+        workspaceEntriesByKey: filteredWorkspaceEntriesByKey,
       }),
-    [filteredProjects, pinnedKeys, pinnedWorkspaceOrder],
+    [
+      filteredProjects,
+      pinnedKeys,
+      pinnedWorkspaceOrder,
+      groupMode,
+      manualWorkspaceOrder,
+      filteredWorkspaceEntriesByKey,
+    ],
   );
   // Project mode renders rows from structural placements and reads entries per block/row, so
   // status updates must not rebuild workspaceGroups or shortcutModel in project mode.

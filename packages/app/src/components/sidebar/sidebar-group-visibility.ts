@@ -87,11 +87,13 @@ export function selectSidebarGroupVisibility<T extends SidebarGroupItem>(
   let hiddenCount = 0;
 
   items.forEach((item, index) => {
+    const isOpen = isOpenWorkspace(item, selection);
     const inBaseline =
-      index < limit || (policy.kind === "workspaces" && policy.getStatusBucket(item) !== "done");
+      index < limit ||
+      (policy.kind === "workspaces" && (isOpen || policy.getStatusBucket(item) !== "done"));
     if (inBaseline) {
       baseline.push(item);
-    } else if (leadingItem === null && isOpenWorkspace(item, selection)) {
+    } else if (leadingItem === null && isOpen) {
       leadingItem = item;
     } else {
       hiddenCount += 1;

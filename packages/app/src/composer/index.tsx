@@ -162,7 +162,9 @@ import type { PaneHost } from "@/panels/panel-manifest";
 import { useAppSettings } from "@/hooks/use-settings";
 import { RenderProfile } from "@/utils/render-profiler";
 import { AfterPaintPublication } from "@/composer/after-paint-publication";
-import { isWeb, isNative } from "@/constants/platform";
+import { canReduceImage } from "@/attachments/image-quality";
+import { ImageQualityControl } from "./attachments/image-quality-control";
+import { isWeb, isNative, isAndroid } from "@/constants/platform";
 import type { ForgeSearchItem } from "@getpaseo/protocol/messages";
 import type { AgentMetric } from "@getpaseo/protocol/agent-types";
 import type {
@@ -411,8 +413,14 @@ function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | nu
     labels,
   } = args;
   if (selectedAttachments.length === 0 && pendingFiles.length === 0) return null;
-  return (
-    <View style={styles.attachmentTray} testID="composer-attachment-tray">
+  const showQuality =
+    isAndroid &&
+    selectedAttachments.some((item) => item.kind === "image" && canReduceImage(item.metadata));
+  const tray = (
+    <View
+      style={[styles.attachmentTray, showQuality && styles.attachmentTrayWithQuality]}
+      testID="composer-attachment-tray"
+    >
       {selectedAttachments.map((attachment, index) =>
         renderComposerAttachmentPill({
           serverId,
@@ -433,6 +441,13 @@ function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | nu
           />
         </AttachmentFrame>
       ))}
+    </View>
+  );
+  if (!showQuality) return tray;
+  return (
+    <View style={styles.attachmentRow}>
+      {tray}
+      <ImageQualityControl disabled={isComposerLocked} />
     </View>
   );
 }
@@ -2562,6 +2577,15 @@ function ComposerContentImpl({
     t,
   ]);
 
+  const handleClearComposer = useCallback(() => {
+    clearDraft("abandoned");
+    replaceUserInput("");
+    setSelectedAttachments([]);
+    resetSuppression();
+    setSendError(null);
+    messageInputRef.current?.focus();
+  }, [clearDraft, replaceUserInput, resetSuppression, setSelectedAttachments]);
+
   const messageInputNode = (
     <RenderProfile id="MessageInput">
       <StableMessageInput
@@ -2570,6 +2594,7 @@ function ComposerContentImpl({
         submissionError={sendErrorNode}
         value={textSource.getSnapshot()}
         onChangeText={setUserInput}
+        onClear={handleClearComposer}
         onSubmit={handleSubmit}
         hasExternalContent={hasExternalContent}
         allowEmptySubmit={allowEmptySubmit}
@@ -2811,6 +2836,8 @@ const styles = StyleSheet.create((theme: Theme) => ({
   discPressed: {
     opacity: 0.7,
   },
+  attachmentRow: { flexDirection: "row", alignItems: "flex-start", gap: theme.spacing[2] },
+  attachmentTrayWithQuality: { flex: 1, minWidth: 0 },
   attachmentTray: {
     flexDirection: "row",
     gap: theme.spacing[2],

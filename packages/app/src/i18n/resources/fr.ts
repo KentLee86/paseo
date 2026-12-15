@@ -2,6 +2,27 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const fr: TranslationResources = {
+  androidExit: { title: "Quitter Paseo ?", leave: "Quitter" },
+  androidShare: {
+    recentChats: "Partager dans les discussions récentes",
+    projects: "Choisir un projet",
+    newAgent: "+ Nouvel agent",
+    searchChats: "Rechercher des discussions",
+    searchProjects: "Rechercher des projets",
+    files_one: "{{count}} pièce jointe",
+    files_other: "{{count}} pièces jointes",
+    adding: "Ajout au brouillon…",
+    noChats: "Aucune discussion correspondante.",
+    noProjects: "Aucun projet correspondant.",
+    untitled: "Discussion sans titre",
+    unreadable: "Impossible de lire le contenu partagé.",
+    disconnected: "Connectez-vous à cet hôte et réessayez.",
+    fileFailed: "Impossible de joindre {{name}}. {{error}}",
+    favoriteProject: "Ajouter le projet aux favoris",
+    unfavoriteProject: "Retirer le projet des favoris",
+    moveFavoriteUp: "Monter le projet favori",
+    moveFavoriteDown: "Descendre le projet favori",
+  },
   pluginCombobox: {
     searching: "Recherche…",
     empty: "Aucun résultat",
@@ -157,6 +178,8 @@ export const fr: TranslationResources = {
       accessibilityLabel: "Écrire à l’agent…",
       terminalAccessibilityLabel: "Prompt du terminal",
       fullscreen: "Plein écran",
+      imageQuality: { low: "Réduite", standard: "Standard", original: "Original" },
+      clearText: "Effacer le texte du message",
       exitFullscreen: "Quitter le plein écran",
       focusHint: "{{shortcut}} pour saisir",
       addAttachment: "Ajouter une pièce jointe",
@@ -294,6 +317,9 @@ export const fr: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
+    quickDirections: en.agentStream.quickDirections,
+    quickActions: "Actions rapides",
     empty: "Commencez à discuter avec cet agent…",
     scrollToBottom: "Faire défiler vers le bas",
     historyLoadFailed: "Impossible de charger l’historique de l’agent",
@@ -386,6 +412,8 @@ export const fr: TranslationResources = {
     attachments: {
       dismissImage: "Ignorer l’image",
       closeImage: "Fermer l’image",
+      previousImage: "Image précédente",
+      nextImage: "Image suivante",
       imageLoadFailed: "Impossible de charger l’image",
       imageUnavailable: "Image indisponible",
       imagePreviewUnavailable: "Aperçu de l’image indisponible.",
@@ -1083,6 +1111,11 @@ export const fr: TranslationResources = {
           failedMergeFromBase: "Échec de la fusion depuis la base",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "L’archivage ferme les conversations et les terminaux ouverts de cet espace de travail.",
+          archivedChatCount: "Conversations archivées : {{count}}",
+          archivedChatCountLoading: "Décompte des conversations archivées…",
+          archivedChatCountUnavailable: "Décompte indisponible",
           title: "Archiver « {{workspaceName}} » ?",
           bulkTitle: "Archiver {{count}} espaces de travail ?",
           bulkWorkspaceReason: "{{workspaceName}} : {{reason}}",
@@ -1516,6 +1549,10 @@ export const fr: TranslationResources = {
         rename: "Renommer l’espace de travail",
         pin: "Épingler en haut",
         unpin: "Désépingler",
+        moveToTop: "Déplacer tout en haut",
+        moveToBottom: "Déplacer tout en bas",
+        pinInProject: "Épingler dans le projet",
+        unpinInProject: "Désépingler du projet",
         select: "Sélectionner",
         archive: "Archiver",
         archiveWorkspace: "Archiver l’espace de travail",
@@ -1884,6 +1921,7 @@ export const fr: TranslationResources = {
     chooseModelForCommands: "Sélectionnez un modèle pour afficher les commandes",
   },
   loadOlderHistory: {
+    load: "Messages précédents",
     failed: "Impossible de charger l’historique plus ancien",
   },
   imageAttachmentPicker: {

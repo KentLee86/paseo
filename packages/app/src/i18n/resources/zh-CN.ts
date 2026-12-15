@@ -2,6 +2,27 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const zhCN: TranslationResources = {
+  androidExit: { title: "要退出 Paseo 吗？", leave: "退出" },
+  androidShare: {
+    recentChats: "分享到最近聊天",
+    projects: "选择项目",
+    newAgent: "＋ 新建代理",
+    searchChats: "搜索聊天",
+    searchProjects: "搜索项目",
+    files_one: "{{count}} 个附件",
+    files_other: "{{count}} 个附件",
+    adding: "正在添加到草稿…",
+    noChats: "没有匹配的聊天。",
+    noProjects: "没有匹配的项目。",
+    untitled: "未命名聊天",
+    unreadable: "无法读取分享的内容。",
+    disconnected: "请连接此主机后重试。",
+    fileFailed: "无法附加 {{name}}。{{error}}",
+    favoriteProject: "收藏项目",
+    unfavoriteProject: "取消收藏项目",
+    moveFavoriteUp: "上移收藏项目",
+    moveFavoriteDown: "下移收藏项目",
+  },
   pluginCombobox: {
     searching: "搜索中…",
     empty: "无结果",
@@ -155,6 +176,8 @@ export const zhCN: TranslationResources = {
       accessibilityLabel: "给 Agent 发消息...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "全屏",
+      imageQuality: { low: "低画质", standard: "标准", original: "原图" },
+      clearText: "清空输入内容",
       exitFullscreen: "退出全屏",
       focusHint: "{{shortcut}} 聚焦",
       addAttachment: "添加附件",
@@ -291,6 +314,9 @@ export const zhCN: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
+    quickDirections: en.agentStream.quickDirections,
+    quickActions: "快捷操作",
     empty: "开始和这个 Agent 对话...",
     scrollToBottom: "滚动到底部",
     historyLoadFailed: "无法加载智能体历史记录",
@@ -381,6 +407,8 @@ export const zhCN: TranslationResources = {
     attachments: {
       dismissImage: "关闭图片",
       closeImage: "关闭图片",
+      previousImage: "上一张图片",
+      nextImage: "下一张图片",
       imageLoadFailed: "无法加载图片",
       imageUnavailable: "图片不可用",
       imagePreviewUnavailable: "图片预览不可用。",
@@ -1049,6 +1077,10 @@ export const zhCN: TranslationResources = {
           failedMergeFromBase: "从 base merge 失败",
         },
         archiveWarning: {
+          workspaceArchiveDescription: "归档此工作区会关闭其中已打开的聊天和终端。",
+          archivedChatCount: "已归档聊天 {{count}} 个",
+          archivedChatCountLoading: "正在统计已归档聊天…",
+          archivedChatCountUnavailable: "无法获取数量",
           title: "归档「{{workspaceName}}」？",
           bulkTitle: "归档 {{count}} 个工作区？",
           bulkWorkspaceReason: "{{workspaceName}}：{{reason}}",
@@ -1477,6 +1509,10 @@ export const zhCN: TranslationResources = {
         rename: "重命名 workspace",
         pin: "置顶",
         unpin: "取消置顶",
+        moveToTop: "移到顶部",
+        moveToBottom: "移到底部",
+        pinInProject: "在项目内置顶",
+        unpinInProject: "取消项目内置顶",
         select: "选择",
         archive: "归档",
         archiveWorkspace: "归档工作区",
@@ -1822,6 +1858,7 @@ export const zhCN: TranslationResources = {
     chooseModelForCommands: "选择模型以查看命令",
   },
   loadOlderHistory: {
+    load: "更早的消息",
     failed: "无法加载更早历史",
   },
   imageAttachmentPicker: {

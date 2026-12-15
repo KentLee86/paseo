@@ -1,7 +1,8 @@
 import { useCallback, useMemo, type ReactNode, type Ref } from "react";
-import { View, type ViewProps } from "react-native";
+import { Pressable, View, type ViewProps } from "react-native";
 import Maximize2 from "lucide-react-native/icons/maximize-2";
 import Minimize2 from "lucide-react-native/icons/minimize-2";
+import X from "lucide-react-native/icons/x";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ComposerFullscreenBody, ComposerFullscreenFooter } from "@/composer/dock";
@@ -11,9 +12,11 @@ import {
   iconSizeFor,
   TOOLBAR_CONTROL_HEIGHT,
   TOOLBAR_CONTROL_SIZES,
+  TOOLBAR_DISC_GLYPH_SIZES,
+  TOOLBAR_DISC_SIZE,
   type ControlSizing,
 } from "@/components/ui/control-geometry";
-import { StyleSheet } from "react-native-unistyles";
+import { StyleSheet, useUnistyles } from "react-native-unistyles";
 import { useComposerFullscreenExit } from "./fullscreen-exit";
 import { resolveGlyphRailOffset } from "./state";
 
@@ -42,6 +45,8 @@ export function ComposerInputPresentation({
   attachmentSlot,
   showFullscreenButton,
   onEnter,
+  showClearButton,
+  onClear,
   overlay,
 }: {
   fullscreen: boolean;
@@ -58,14 +63,18 @@ export function ComposerInputPresentation({
   attachmentSlot: ReactNode;
   showFullscreenButton: boolean;
   onEnter: () => void;
+  showClearButton?: boolean;
+  onClear?: () => void;
   overlay: ReactNode;
 }) {
   const { t } = useTranslation();
+  const { theme } = useUnistyles();
   // A retained tab keeps its fullscreen editor mounted while hidden; the global exit
   // action (Escape, hardware back) belongs only to the pane the user is in.
   const { isActiveComposer } = useComposerKeyboardScope();
   const exitScopeRef = useComposerFullscreenExit(fullscreen && isActiveComposer, onExit);
   const glyphSize = iconSizeFor("md")[controlSizing];
+  const discGlyphSize = TOOLBAR_DISC_GLYPH_SIZES[controlSizing];
   const railOffset = resolveGlyphRailOffset({
     controlSize: TOOLBAR_CONTROL_SIZES[controlSizing],
     glyphIconSize: glyphSize,
@@ -78,9 +87,27 @@ export function ComposerInputPresentation({
     (color: string) => <Minimize2 color={color} size={glyphSize} />,
     [glyphSize],
   );
-  // Fullscreen controls share the text rail; the toolbar disc owns its separate corner inset.
-  const enterStyle = useMemo(() => [styles.enterButton, { right: railOffset }], [railOffset]);
+  // Align the action rail directly with the Send disc on the right edge.
+  const actionRailStyle = useMemo(
+    () => [styles.actionRail, !showFullscreenButton && styles.actionRailSingle],
+    [showFullscreenButton],
+  );
   const exitStyle = useMemo(() => [styles.iconButton, { marginRight: railOffset }], [railOffset]);
+  const hasInlineRailActions = (showFullscreenButton || (showClearButton && onClear)) && !fullscreen;
+  const clearButtonNode =
+    showClearButton && onClear ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("providerCatalog.clearSearch")}
+        testID="composer-clear-button"
+        onPointerDown={keepEditorFocused}
+        onPress={onClear}
+        hitSlop={4}
+        style={({ pressed }) => [styles.clearButton, pressed && styles.clearButtonPressed]}
+      >
+        <X color={theme.colors.foreground} size={discGlyphSize} strokeWidth={2} />
+      </Pressable>
+    ) : null;
   return (
     <View
       ref={exitScopeRef}
@@ -89,6 +116,7 @@ export function ComposerInputPresentation({
     >
       {fullscreen ? (
         <View style={styles.exitRow}>
+          {clearButtonNode}
           <Button
             variant="ghost"
             size="sm"
@@ -97,7 +125,7 @@ export function ComposerInputPresentation({
             onPress={onExit}
             style={exitStyle}
             leftIcon={minimizeIcon}
-            hitSlop={8}
+            hitSlop={4}
           >
             {null}
           </Button>
@@ -114,19 +142,24 @@ export function ComposerInputPresentation({
           {fullscreen ? null : attachmentSlot}
           <View style={fullscreen ? styles.fullscreenTextSurface : styles.inlineTextSurface}>
             {surface}
-            {showFullscreenButton && !fullscreen ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                accessibilityLabel={t("composer.input.fullscreen")}
-                leftIcon={maximizeIcon}
-                onPointerDown={keepEditorFocused}
-                onPress={onEnter}
-                style={enterStyle}
-                hitSlop={8}
-              >
-                {null}
-              </Button>
+            {hasInlineRailActions ? (
+              <View style={actionRailStyle} pointerEvents="box-none">
+                {showFullscreenButton ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    accessibilityLabel={t("composer.input.fullscreen")}
+                    leftIcon={maximizeIcon}
+                    onPointerDown={keepEditorFocused}
+                    onPress={onEnter}
+                    style={styles.iconButton}
+                    hitSlop={4}
+                  >
+                    {null}
+                  </Button>
+                ) : null}
+                {clearButtonNode}
+              </View>
             ) : null}
           </View>
           {/* Keep the agent controls mounted for composer commands in fullscreen. */}
@@ -154,14 +187,28 @@ const styles = StyleSheet.create((theme) => ({
     borderWidth: 0,
     borderRadius: theme.borderRadius.full,
   },
-  enterButton: {
+  actionRail: {
     position: "absolute",
     top: 0,
-    width: TOOLBAR_CONTROL_HEIGHT,
-    height: TOOLBAR_CONTROL_HEIGHT,
-    padding: 0,
-    borderWidth: 0,
+    right: 0,
+    width: TOOLBAR_DISC_SIZE,
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 8,
+  },
+  actionRailSingle: {
+    top: -4,
+  },
+  clearButton: {
+    width: TOOLBAR_DISC_SIZE,
+    height: TOOLBAR_DISC_SIZE,
     borderRadius: theme.borderRadius.full,
+    backgroundColor: theme.colors.surface3,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  clearButtonPressed: {
+    backgroundColor: theme.colors.surface4,
   },
   fullscreen: {
     flex: 1,
@@ -171,7 +218,13 @@ const styles = StyleSheet.create((theme) => ({
   },
   fullscreenInputWrapper: { flex: 1, minHeight: 0 },
   fullscreenTextSurface: { flex: 1, minHeight: 0 },
-  exitRow: { alignItems: "flex-end", flexShrink: 0 },
+  exitRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 12,
+    flexShrink: 0,
+  },
   // The send error rides the keyboard with Send; below the body it would sit behind it.
   footer: { flexShrink: 0, gap: theme.spacing[3] },
   sendRow: { alignItems: "flex-end" },

@@ -1,3 +1,5 @@
+import { useFileTabBack } from "@/navigation/android-back";
+import { useChatNavigation } from "@/quick-actions/use-chat-navigation";
 import {
   AdaptiveWorkspaceChrome,
   type WorkspaceCompactHeaderTabs,
@@ -1956,6 +1958,18 @@ function WorkspaceScreenContent({
     [clearCloseHover, persistenceKey],
   );
 
+  useFileTabBack(
+    activeTab?.descriptor,
+    {
+      isRouteFocused,
+      hasWorkspace: Boolean(persistenceKey),
+      paneFocusSuspended,
+      isMobile,
+      isExplorerSidebarShowing,
+    },
+    handleCloseTabById,
+  );
+
   const handleCopyAgentId = useCallback(
     async (agentId: string) => {
       if (!agentId) return;
@@ -2508,6 +2522,14 @@ function WorkspaceScreenContent({
     workspaceId: normalizedWorkspaceId,
   });
 
+  useChatNavigation({
+    serverId: normalizedServerId,
+    workspaceId: normalizedWorkspaceId,
+    active: activeTab?.descriptor,
+    tabs,
+    enabled: workspaceActionsEnabled,
+    navigateToTabId,
+  });
   const workspaceHandlerOptions = { enabled: workspaceActionsEnabled };
   useActionHandler(
     [
@@ -2695,9 +2717,13 @@ function WorkspaceScreenContent({
           });
         },
         onOpenImportSheet: openImportSheet,
+        onOpenNewAgent: () => handleCreateDraftTab({ paneId: input.paneId ?? undefined }),
+        onCopyAgentId: handleCopyAgentId,
       }),
     [
       handleCloseTabById,
+      handleCreateDraftTab,
+      handleCopyAgentId,
       panelRevisions,
       handleOpenWorkspaceFileFromPane,
       navigateToTabId,

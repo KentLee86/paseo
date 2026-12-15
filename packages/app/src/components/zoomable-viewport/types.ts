@@ -17,7 +17,9 @@ export interface ZoomableViewportProps {
   fit?: ViewportFitOptions;
   maxScale?: number;
   minScale?: number;
+  panMode?: "bounded" | "free";
   onPressOutsideContent?: () => void;
+  onFitSwipe?: (step: -1 | 1) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   wheelActivation?: "always" | "modifier";

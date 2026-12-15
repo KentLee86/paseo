@@ -56,6 +56,7 @@ export function ZoomableViewport({
   fit,
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
+  panMode = "bounded",
   onPressOutsideContent,
   style,
   testID,
@@ -76,7 +77,7 @@ export function ZoomableViewport({
     () => (viewport ? fitContentSize(contentSize, viewport, fit) : null),
     [contentSize, fit, viewport],
   );
-  const limits = useMemo(() => ({ minScale, maxScale }), [maxScale, minScale]);
+  const limits = useMemo(() => ({ minScale, maxScale, panMode }), [maxScale, minScale, panMode]);
 
   const commitTransform = useCallback((next: ViewportTransform) => {
     transformRef.current = next;
@@ -149,8 +150,8 @@ export function ZoomableViewport({
     () =>
       fittedContent !== null &&
       viewport !== null &&
-      canPanContent(transformRef.current.scale, fittedContent, viewport),
-    [fittedContent, viewport],
+      (panMode === "free" || canPanContent(transformRef.current.scale, fittedContent, viewport)),
+    [fittedContent, panMode, viewport],
   );
 
   const beginPointer = useCallback(
@@ -283,10 +284,10 @@ export function ZoomableViewport({
     const canPan =
       fittedContent !== null &&
       viewport !== null &&
-      canPanContent(transform.scale, fittedContent, viewport);
+      (panMode === "free" || canPanContent(transform.scale, fittedContent, viewport));
     if (canPan) cursor = isDragging ? "grabbing" : "grab";
     return { ...canvasDomStyle, cursor };
-  }, [fittedContent, isDragging, transform.scale, viewport]);
+  }, [fittedContent, isDragging, panMode, transform.scale, viewport]);
   const renderedContentStyle = useMemo<React.CSSProperties>(
     () => ({
       ...contentDomStyle,
@@ -336,6 +337,7 @@ export function ZoomableViewport({
           maxScale={maxScale}
           minScale={minScale}
           onReset={reset}
+          resetEnabled={panMode === "free" || transform.scale !== 1}
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
           scale={transform.scale}

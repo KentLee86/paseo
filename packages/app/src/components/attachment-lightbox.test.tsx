@@ -99,6 +99,8 @@ vi.mock("@/components/zoomable-viewport/image", () => ({
       {
         "data-testid": `${String(props.testID)}-image`,
         "data-source": props.uri,
+        "data-min-scale": props.minScale,
+        "data-pan-mode": props.panMode,
         role: "img",
       },
       actions.map((action) =>
@@ -129,6 +131,17 @@ vi.mock("@/attachments/use-attachment-preview-url", () => ({
   useAttachmentPreviewUrl: (metadata: AttachmentMetadata | null) =>
     useAttachmentPreviewUrlMock(metadata),
 }));
+
+vi.mock("@/attachments/use-daemon-uploaded-image", () => ({
+  useDaemonUploadedImage: () => null,
+}));
+
+vi.mock("@/attachments/service", () => ({
+  persistAttachmentFromBytes: vi.fn(),
+}));
+
+const gallery = { index: 0, count: 2, select: vi.fn() };
+const filmstripContent = <div data-testid="test-filmstrip" />;
 
 let root: Root | null = null;
 let container: HTMLElement | null = null;
@@ -200,6 +213,54 @@ describe("AttachmentLightbox", () => {
     const image = queryByTestId("attachment-lightbox-image");
     expect(image?.getAttribute("data-source")).toBe("blob:assistant-image");
     expect(useAttachmentPreviewUrlMock).toHaveBeenLastCalledWith(null);
+  });
+
+  it("allows shrinking below fit and keeps the filmstrip outside the clipped image stage", () => {
+    render(
+      <AttachmentLightbox
+        source={assistantImageSource}
+        onClose={vi.fn()}
+        gallery={gallery}
+        filmstrip={filmstripContent}
+      />,
+    );
+    const stage = queryByTestId("attachment-lightbox-stage")!;
+    const image = queryByTestId("attachment-lightbox-image")!;
+    const filmstrip = queryByTestId("test-filmstrip")!;
+    expect(Number(image.getAttribute("data-min-scale"))).toBeLessThan(1);
+    expect(image.getAttribute("data-pan-mode")).toBe("free");
+    expect(stage.contains(image)).toBe(true);
+    expect(stage.contains(filmstrip)).toBe(false);
+    expect(stage.parentElement).toBe(filmstrip.parentElement);
+  });
+
+  it("moves between images without closing, including when the middle image fails", () => {
+    const onClose = vi.fn();
+    function Gallery() {
+      const [index, select] = React.useState(0);
+      const source: ImageLightboxSource =
+        index === 1 ? attachmentSource : { type: "uri", uri: `blob:image-${index}` };
+      return (
+        <AttachmentLightbox source={source} onClose={onClose} gallery={{ index, count: 3, select }} />
+      );
+    }
+    const previous = () => queryByTestId("attachment-lightbox-previous")!;
+    const next = () => queryByTestId("attachment-lightbox-next")!;
+    const position = () => queryByTestId("attachment-lightbox-count")?.textContent;
+    useAttachmentPreviewUrlMock.mockReturnValue({ status: "failed" });
+    render(<Gallery />);
+    expect(position()).toBe("1 / 3");
+    expect(previous().getAttribute("aria-disabled")).toBe("true");
+    click(next());
+    expect(position()).toBe("2 / 3");
+    expect(document.body.textContent).toContain("Couldn't load image");
+    click(next());
+    expect(position()).toBe("3 / 3");
+    expect(next().getAttribute("aria-disabled")).toBe("true");
+    expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe("blob:image-2");
+    click(previous());
+    expect(position()).toBe("2 / 3");
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("calls onClose when the backdrop is pressed", () => {

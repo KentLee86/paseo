@@ -293,3 +293,29 @@ export function resolveComposerSubmitBehavior(
   if (!shouldSubmitOnEnter || sendShortcut !== "enter" || isWebRuntime) return undefined;
   return "submit";
 }
+
+export function shouldShowClearText(input: {
+  android: boolean;
+  chat: boolean;
+  hasLiveText: boolean;
+  readOnly: boolean;
+  disabled: boolean;
+  isSubmitLoading: boolean;
+  showOverlay: boolean;
+  isDictating: boolean;
+  isRealtimeVoiceForCurrentAgent: boolean;
+  isFullscreen: boolean;
+}) {
+  return (
+    input.android &&
+    input.chat &&
+    input.hasLiveText &&
+    !input.readOnly &&
+    !input.disabled &&
+    !input.isSubmitLoading &&
+    !input.showOverlay &&
+    !input.isDictating &&
+    !input.isRealtimeVoiceForCurrentAgent &&
+    !input.isFullscreen
+  );
+}

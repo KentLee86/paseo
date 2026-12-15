@@ -2,6 +2,27 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ru: TranslationResources = {
+  androidExit: { title: "Выйти из Paseo?", leave: "Выйти" },
+  androidShare: {
+    recentChats: "Поделиться в недавнем чате",
+    projects: "Выберите проект",
+    newAgent: "+ Новый агент",
+    searchChats: "Поиск чатов",
+    searchProjects: "Поиск проектов",
+    files_one: "{{count}} вложение",
+    files_other: "Вложения: {{count}}",
+    adding: "Добавление в черновик…",
+    noChats: "Подходящие чаты не найдены.",
+    noProjects: "Подходящие проекты не найдены.",
+    untitled: "Чат без названия",
+    unreadable: "Не удалось прочитать полученные данные.",
+    disconnected: "Подключитесь к этому хосту и повторите попытку.",
+    fileFailed: "Не удалось прикрепить {{name}}. {{error}}",
+    favoriteProject: "Добавить проект в избранное",
+    unfavoriteProject: "Убрать проект из избранного",
+    moveFavoriteUp: "Поднять избранный проект",
+    moveFavoriteDown: "Опустить избранный проект",
+  },
   pluginCombobox: {
     searching: "Поиск…",
     empty: "Нет результатов",
@@ -156,6 +177,8 @@ export const ru: TranslationResources = {
       accessibilityLabel: "Написать агенту...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "Полный экран",
+      imageQuality: { low: "Сжать", standard: "Обычное", original: "Оригинал" },
+      clearText: "Очистить текст сообщения",
       exitFullscreen: "Выйти из полноэкранного режима",
       focusHint: "{{shortcut}}, для фокуса",
       addAttachment: "Добавить вложение",
@@ -293,6 +316,9 @@ export const ru: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
+    quickDirections: en.agentStream.quickDirections,
+    quickActions: "Быстрые действия",
     empty: "Начните общаться с этим агентом...",
     scrollToBottom: "Прокрутить вниз",
     historyLoadFailed: "Не удалось загрузить историю агента",
@@ -385,6 +411,8 @@ export const ru: TranslationResources = {
     attachments: {
       dismissImage: "Закрыть изображение",
       closeImage: "Закрыть изображение",
+      previousImage: "Предыдущее изображение",
+      nextImage: "Следующее изображение",
       imageLoadFailed: "Не удалось загрузить изображение",
       imageUnavailable: "Изображение недоступно",
       imagePreviewUnavailable: "Предварительный просмотр изображения недоступен.",
@@ -1074,6 +1102,11 @@ export const ru: TranslationResources = {
           failedMergeFromBase: "Не удалось выполнить слияние с базовой веткой",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "При архивировании открытые чаты и терминалы этой рабочей области закроются.",
+          archivedChatCount: "Чатов в архиве: {{count}}",
+          archivedChatCountLoading: "Подсчёт архивных чатов…",
+          archivedChatCountUnavailable: "Число архивных чатов недоступно",
           title: "Архивировать «{{workspaceName}}»?",
           bulkTitle: "Архивировать рабочие пространства ({{count}})?",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",
@@ -1506,6 +1539,10 @@ export const ru: TranslationResources = {
         rename: "Переименовать рабочее пространство",
         pin: "Закрепить вверху",
         unpin: "Открепить",
+        moveToTop: "Переместить в начало",
+        moveToBottom: "Переместить в конец",
+        pinInProject: "Закрепить в проекте",
+        unpinInProject: "Открепить в проекте",
         select: "Выбрать",
         archive: "Архивировать",
         archiveWorkspace: "Архивировать рабочее пространство",
@@ -1871,6 +1908,7 @@ export const ru: TranslationResources = {
     chooseModelForCommands: "Выберите модель, чтобы увидеть команды",
   },
   loadOlderHistory: {
+    load: "Предыдущие сообщения",
     failed: "Не удалось загрузить старую историю.",
   },
   imageAttachmentPicker: {

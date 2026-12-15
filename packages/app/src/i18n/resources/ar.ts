@@ -2,6 +2,27 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ar: TranslationResources = {
+  androidExit: { title: "هل تريد مغادرة Paseo؟", leave: "مغادرة" },
+  androidShare: {
+    recentChats: "المشاركة في المحادثات الأخيرة",
+    projects: "اختر مشروعًا",
+    newAgent: "+ وكيل جديد",
+    searchChats: "البحث في المحادثات",
+    searchProjects: "البحث في المشاريع",
+    files_one: "{{count}} مرفق",
+    files_other: "{{count}} مرفقات",
+    adding: "جارٍ الإضافة إلى المسودة…",
+    noChats: "لا توجد محادثات مطابقة.",
+    noProjects: "لا توجد مشاريع مطابقة.",
+    untitled: "محادثة بلا عنوان",
+    unreadable: "تعذرت قراءة المحتوى المُشارَك.",
+    disconnected: "اتصل بهذا المضيف وحاول مجددًا.",
+    fileFailed: "تعذر إرفاق {{name}}. {{error}}",
+    favoriteProject: "إضافة المشروع إلى المفضلة",
+    unfavoriteProject: "إزالة المشروع من المفضلة",
+    moveFavoriteUp: "نقل المشروع المفضل للأعلى",
+    moveFavoriteDown: "نقل المشروع المفضل للأسفل",
+  },
   pluginCombobox: {
     searching: "جارٍ البحث…",
     empty: "لا توجد نتائج",
@@ -155,6 +176,8 @@ export const ar: TranslationResources = {
       accessibilityLabel: "وكيل الرسائل...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "ملء الشاشة",
+      imageQuality: { low: "صغيرة", standard: "عادية", original: "أصلية" },
+      clearText: "مسح نص الرسالة",
       exitFullscreen: "الخروج من ملء الشاشة",
       focusHint: "{{shortcut}}للتركيز",
       addAttachment: "إضافة مرفق",
@@ -291,6 +314,9 @@ export const ar: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
+    quickDirections: en.agentStream.quickDirections,
+    quickActions: "إجراءات سريعة",
     empty: "ابدأ الدردشة مع هذا الوكيل...",
     scrollToBottom: "قم بالتمرير إلى الأسفل",
     historyLoadFailed: "تعذر تحميل سجل الوكيل",
@@ -381,6 +407,8 @@ export const ar: TranslationResources = {
     attachments: {
       dismissImage: "تجاهل الصورة",
       closeImage: "إغلاق الصورة",
+      previousImage: "الصورة السابقة",
+      nextImage: "الصورة التالية",
       imageLoadFailed: "تعذر تحميل الصورة",
       imageUnavailable: "الصورة غير متاحة",
       imagePreviewUnavailable: "معاينة الصورة غير متاحة.",
@@ -1057,6 +1085,11 @@ export const ar: TranslationResources = {
           failedMergeFromBase: "فشل الدمج من القاعدة",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "تؤدي أرشفة مساحة العمل إلى إغلاق محادثاتها المفتوحة ووحدات طرفيتها.",
+          archivedChatCount: "المحادثات المؤرشفة: {{count}}",
+          archivedChatCountLoading: "جارٍ حساب المحادثات المؤرشفة…",
+          archivedChatCountUnavailable: "العدد غير متاح",
           title: 'الأرشيف "{{workspaceName}}"؟',
           bulkTitle: "أرشفة {{count}} مساحات عمل؟",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",
@@ -1491,6 +1524,10 @@ export const ar: TranslationResources = {
         rename: "إعادة تسمية مساحة العمل",
         pin: "تثبيت في الأعلى",
         unpin: "إلغاء التثبيت",
+        moveToTop: "نقل إلى الأعلى",
+        moveToBottom: "نقل إلى الأسفل",
+        pinInProject: "تثبيت في أعلى المشروع",
+        unpinInProject: "إلغاء التثبيت في المشروع",
         select: "تحديد",
         archive: "أرشيف",
         archiveWorkspace: "أرشفة مساحة العمل",
@@ -1843,6 +1880,7 @@ export const ar: TranslationResources = {
     chooseModelForCommands: "اختر نموذجًا لعرض الأوامر",
   },
   loadOlderHistory: {
+    load: "الرسائل السابقة",
     failed: "تعذر تحميل السجل الأقدم",
   },
   imageAttachmentPicker: {

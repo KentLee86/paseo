@@ -647,6 +647,11 @@ tab can commit directory deltas only while the persisted checkpoint revision mat
 read or wrote. If a different tab evicts or rewrites that baseline, the next full directory refresh
 can replace it. Timeline writes do not depend on the directory checkpoint.
 
+A timeline cache stores at most 50 recent items, even when the final turn is longer. Legacy
+whole-turn rows are trimmed on read before entering the renderer. A trimmed cache clears its
+coverage claim and waits for an authoritative bounded tail; it must not present a discarded
+prefix as loaded history. Server history stays reachable through backward paging.
+
 The cache is capped at 32 MiB and evicts whole hosts in least-recently-written order. After an
 eviction, only a baseline replacement stores that host's directory again. Mutations queued around
 the eviction are dropped when they are written, so a checkpoint never outlives its rows. Budget

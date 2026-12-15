@@ -160,7 +160,7 @@ import {
   useSettingsSidebarScroll,
 } from "@/navigation/settings-presentation";
 import { returnFromSettings, type SettingsView } from "@/navigation/settings-navigation";
-import { isNative, isWeb } from "@/constants/platform";
+import { isAndroid, isNative, isWeb } from "@/constants/platform";
 import { useOpenOnboarding } from "@/onboarding";
 import { builtinSidebarNavIcon } from "@/sidebar-nav";
 
@@ -1400,6 +1400,11 @@ function SettingsDetailPane({
           />
         ) : (
           <PageLayout
+            keyboardShouldPersistTaps={
+              isAndroid && view.kind === "section" && view.section === "chat"
+                ? "handled"
+                : undefined
+            }
             // A project or provider page draws its own title on desktop, naming the list it came from.
             title={pageTitle}
             onBack={isCompactLayout ? onBack : undefined}

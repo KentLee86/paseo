@@ -2,6 +2,27 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ja: TranslationResources = {
+  androidExit: { title: "Paseo を終了しますか？", leave: "終了" },
+  androidShare: {
+    recentChats: "最近のチャットに共有",
+    projects: "プロジェクトを選択",
+    newAgent: "＋ 新しいエージェント",
+    searchChats: "チャットを検索",
+    searchProjects: "プロジェクトを検索",
+    files_one: "添付 {{count}} 件",
+    files_other: "添付 {{count}} 件",
+    adding: "下書きに追加中…",
+    noChats: "一致するチャットがありません。",
+    noProjects: "一致するプロジェクトがありません。",
+    untitled: "無題のチャット",
+    unreadable: "共有された内容を読み込めませんでした。",
+    disconnected: "このホストに接続してから再試行してください。",
+    fileFailed: "{{name}} を添付できませんでした。{{error}}",
+    favoriteProject: "プロジェクトをお気に入りに追加",
+    unfavoriteProject: "プロジェクトをお気に入りから削除",
+    moveFavoriteUp: "お気に入りの順序を上へ",
+    moveFavoriteDown: "お気に入りの順序を下へ",
+  },
   pluginCombobox: {
     searching: "検索中…",
     empty: "結果がありません",
@@ -156,6 +177,8 @@ export const ja: TranslationResources = {
       accessibilityLabel: "エージェントにメッセージ...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "全画面表示",
+      imageQuality: { low: "軽量", standard: "標準", original: "オリジナル" },
+      clearText: "入力内容を消去",
       exitFullscreen: "全画面表示を終了",
       focusHint: "{{shortcut}}でフォーカス",
       addAttachment: "添付ファイルを追加",
@@ -293,6 +316,9 @@ export const ja: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
+    quickDirections: en.agentStream.quickDirections,
+    quickActions: "クイックアクション",
     empty: "このエージェントとチャットを始めましょう...",
     scrollToBottom: "下にスクロール",
     historyLoadFailed: "エージェントの履歴を読み込めませんでした",
@@ -386,6 +412,8 @@ export const ja: TranslationResources = {
     attachments: {
       dismissImage: "画像を閉じる",
       closeImage: "画像を閉じる",
+      previousImage: "前の画像",
+      nextImage: "次の画像",
       imageLoadFailed: "画像を読み込めませんでした",
       imageUnavailable: "画像が利用できません",
       imagePreviewUnavailable: "画像プレビューは利用できません。",
@@ -1070,6 +1098,11 @@ export const ja: TranslationResources = {
           failedMergeFromBase: "ベースからのマージに失敗しました",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "ワークスペースをアーカイブすると、開いているチャットとターミナルが閉じます。",
+          archivedChatCount: "アーカイブ済みチャット {{count}}件",
+          archivedChatCountLoading: "アーカイブ済みチャットを集計中…",
+          archivedChatCountUnavailable: "件数を取得できません",
           title: '"{{workspaceName}}"をアーカイブしますか？',
           bulkTitle: "{{count}}件のワークスペースをアーカイブしますか？",
           bulkWorkspaceReason: "{{workspaceName}}：{{reason}}",
@@ -1500,6 +1533,10 @@ export const ja: TranslationResources = {
         rename: "ワークスペースの名前を変更",
         pin: "上部に固定",
         unpin: "固定解除",
+        moveToTop: "一番上に移動",
+        moveToBottom: "一番下に移動",
+        pinInProject: "プロジェクト内で固定",
+        unpinInProject: "プロジェクト内の固定を解除",
         select: "選択",
         archive: "アーカイブ",
         archiveWorkspace: "ワークスペースをアーカイブ",
@@ -1857,6 +1894,7 @@ export const ja: TranslationResources = {
     chooseModelForCommands: "コマンドを表示するにはモデルを選択してください",
   },
   loadOlderHistory: {
+    load: "以前のメッセージ",
     failed: "古い履歴を読み込めませんでした",
   },
   imageAttachmentPicker: {

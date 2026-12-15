@@ -315,3 +315,9 @@ npx eas build:view <build-id>
 The Play Console (Internal testing → Production tracks) is the final confirmation that the binary reached the store.
 
 See [docs/release.md](release.md) for the full mobile-build babysitting flow.
+
+## Image gallery viewport
+
+The attachment lightbox fits images into a clipped stage above the navigation row and thumbnail strip. The footer occupies its own layout space, so tall images remain fully visible at the fitted scale and enlarged images cannot draw behind the thumbnails. Safe area insets apply to the whole column.
+
+The lightbox allows zooming from 25% to 800% of the fitted size. Reset returns to the centered fitted size (100%); this percentage is relative to the available stage, rather than the original file pixels. The lightbox uses free panning at every scale, including 25% and 100%. Dragging can move the image completely outside the stage without switching images. Previous/next buttons and thumbnail selection change the selected image. Reset stays available even at 100% to bring an offscreen image back to the centered fitted position. Panning and zooming preserve the focal position without snapping translations to the image edges. Other ZoomableImage consumers retain bounded panning and their own minimum scale.
