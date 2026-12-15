@@ -93,7 +93,7 @@ export function buildSpeechSitePatch(
 // ones the page offers. A saved id outside the list is still shown as an option.
 const OPENAI_MODELS: Record<SpeechModelKind, { ids: readonly string[]; defaultId: string }> = {
   stt: {
-    ids: ["whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"],
+    ids: ["gpt-transcribe", "whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"],
     defaultId: "whisper-1",
   },
   tts: { ids: ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"], defaultId: "tts-1" },

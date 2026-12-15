@@ -43,15 +43,25 @@ const styles = StyleSheet.create((theme) => ({
   },
 }));
 
-export function FileHtmlPreview({ html, testID }: { html: string; testID?: string }) {
+export function FileHtmlPreview({
+  html,
+  inlineDocument = false,
+  testID,
+}: {
+  html: string;
+  inlineDocument?: boolean;
+  testID?: string;
+}) {
   const { t } = useTranslation();
-  // A document URL lets the browser resolve fragment links within the preview.
-  // srcDoc would inherit the app URL and navigate the frame back into Paseo.
-  const source = useMemo(
-    () => `data:text/html;charset=utf-8,${encodeURIComponent(withPreviewCsp(html))}`,
-    [html],
+  const document = useMemo(() => withPreviewCsp(html), [html]);
+  // Generated viewers need no fragment navigation and can exceed the URL limit on their own.
+  // File HTML still needs a document URL to resolve fragments without navigating into Paseo.
+  const url = useMemo(
+    () =>
+      inlineDocument ? undefined : `data:text/html;charset=utf-8,${encodeURIComponent(document)}`,
+    [document, inlineDocument],
   );
-  if (source.length > MAX_DESKTOP_PREVIEW_URL_LENGTH && isElectronRuntime()) {
+  if (url && url.length > MAX_DESKTOP_PREVIEW_URL_LENGTH && isElectronRuntime()) {
     return (
       <View role="status" style={styles.status}>
         <Text style={styles.statusText}>{t("panels.file.tooLargeToDisplay")}</Text>
@@ -63,10 +73,11 @@ export function FileHtmlPreview({ html, testID }: { html: string; testID?: strin
     // and it gets a changed document in the same render that shows it again. Chromium can leave a
     // reused frame blank when it navigates at that moment.
     <iframe
-      key={source}
+      key={url ?? document}
       data-testid={testID}
       title={t("panels.file.filePanels.builtin.html")}
-      src={source}
+      src={url}
+      srcDoc={inlineDocument ? document : undefined}
       sandbox={SANDBOX}
       referrerPolicy="no-referrer"
       style={iframeStyle}

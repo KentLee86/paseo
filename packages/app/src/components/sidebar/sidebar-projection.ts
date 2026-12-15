@@ -19,6 +19,8 @@ import {
   type SidebarShortcutModel,
   type SidebarShortcutSection,
 } from "@/utils/sidebar-shortcuts";
+import { applySharedWorkspaceOrder } from "./workspace-manual-order";
+import { compareProjectPinOrder } from "./project-workspace-pin";
 import { statusWorkspaceGroups, type SidebarWorkspaceGroup } from "./sidebar-labels";
 
 export interface SidebarProjection {
@@ -43,6 +45,7 @@ export interface SidebarProjectionInput {
   workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
   projectNamesByViewKey: Map<string, string>;
   groupMode: SidebarGroupMode;
+  manualWorkspaceOrder?: boolean;
   pinnedCollapsed: boolean;
   collapsedProjectKeys: ReadonlySet<string>;
   collapsedWorkspaceGroupKeys: ReadonlySet<string>;
@@ -55,6 +58,38 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
     keys: input.pinnedKeys,
     pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
   });
+  if (input.groupMode === "project") {
+    pinnedGroups.unpinnedProjects = pinnedGroups.unpinnedProjects.map((project) => {
+      const pinned: SidebarProjectEntry["workspaces"] = [];
+      const rest: SidebarProjectEntry["workspaces"] = [];
+      for (const workspace of project.workspaces) {
+        const target = input.workspaceEntriesByKey.get(workspace.workspaceKey)?.projectPinned
+          ? pinned
+          : rest;
+        target.push(workspace);
+      }
+      pinned.sort((left, right) =>
+        compareProjectPinOrder(
+          {
+            workspaceKey: left.workspaceKey,
+            rank: input.workspaceEntriesByKey.get(left.workspaceKey)?.projectPinRank,
+          },
+          {
+            workspaceKey: right.workspaceKey,
+            rank: input.workspaceEntriesByKey.get(right.workspaceKey)?.projectPinRank,
+          },
+        ),
+      );
+      const ordered = input.manualWorkspaceOrder
+        ? applySharedWorkspaceOrder(
+            rest,
+            (key) => input.workspaceEntriesByKey.get(key)?.workspaceOrderRank,
+          )
+        : rest;
+      if (pinned.length === 0 && ordered === rest) return project;
+      return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(ordered) };
+    });
+  }
   const pinnedWorkspaceKeys = new Set(input.pinnedKeys.pinnedWorkspaceKeys);
   const unpinnedWorkspaces = Array.from(input.workspaceEntriesByKey.values()).filter(
     (workspace) => !pinnedWorkspaceKeys.has(workspace.workspaceKey),

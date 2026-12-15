@@ -1,3 +1,4 @@
+import { chatTailClearance } from "@/quick-actions/recent-model";
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
@@ -86,6 +87,8 @@ import { renderStreamRow, type RenderStreamItem } from "./stream-row";
 import { type NearBottom, useIsNearBottom, useNearBottom } from "./near-bottom";
 import { ChatOutlineRail } from "@/agent-stream/chat-outline/rail";
 import { useChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
+import { ChatImageRowContext, type OpenChatImage } from "./image-gallery/context";
+import { ChatImageGallery } from "./image-gallery/view";
 import { CHAT_COLUMN_RAIL_DATASET, useChatOutlineRail } from "@/chat-rail";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
@@ -116,7 +119,9 @@ import {
 import { navigateToWorkspace } from "@/stores/navigation-active-workspace-store";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { useForkAgent } from "@/hooks/use-fork-agent";
-import { isWeb } from "@/constants/platform";
+import { getIsElectronMac, isWeb } from "@/constants/platform";
+import { DesktopQuickActions } from "@/quick-actions/desktop";
+import { useEnclosingPaneFocus } from "@/panels/pane-context";
 import type { Theme } from "@/styles/theme";
 import { recordRenderProfileReasons } from "@/utils/render-profiler";
 import { useRetainedPanelActive } from "@/components/retained-panel";
@@ -311,6 +316,64 @@ const shouldDisableEntryExitAnimations = Platform.OS === "android";
 const scrollIndicatorFadeIn = shouldDisableEntryExitAnimations ? undefined : FadeIn.duration(200);
 const scrollIndicatorFadeOut = shouldDisableEntryExitAnimations ? undefined : FadeOut.duration(200);
 
+function ChatImageRow({
+  children,
+  epoch,
+  seq,
+  open,
+}: {
+  children: ReactNode;
+  epoch: string;
+  seq: number;
+  open: (image: OpenChatImage) => void;
+}) {
+  const value = useMemo(() => ({ cursor: { epoch, seq }, open }), [epoch, seq, open]);
+  return <ChatImageRowContext.Provider value={value}>{children}</ChatImageRowContext.Provider>;
+}
+
+function useStreamControls(
+  active: boolean,
+  historical: boolean,
+  hasEpoch: boolean,
+  indexed: boolean,
+  railEnabled: boolean,
+  clearance: number,
+  bottom: number,
+) {
+  const focus = useEnclosingPaneFocus();
+  const live = active && !historical;
+  const desktop = getIsElectronMac() && live && focus?.isInteractive;
+  const showNativeOutline = !isWeb && live && hasEpoch && indexed;
+  const indexDesktop = Boolean(desktop && hasEpoch && indexed);
+  return {
+    showNativeOutline,
+    indexEnabled: railEnabled || showNativeOutline || indexDesktop,
+    desktop,
+    indexDesktop,
+    tailClearance: desktop ? chatTailClearance(clearance, bottom) : clearance,
+  };
+}
+
+function StreamOutline({
+  native,
+  inset,
+  outline,
+}: {
+  native: boolean;
+  inset: number;
+  outline: ReturnType<typeof useChatOutline>;
+}) {
+  if (!(native && outline.prompts.length > 0) && !(inset > 0 && outline.prompts.length >= 2))
+    return null;
+  return (
+    <ChatOutlineRail
+      prompts={outline.prompts}
+      activePrompt={outline.activePrompt}
+      onJumpToPrompt={outline.jumpToPrompt}
+    />
+  );
+}
+
 function ScrollToBottomButton({
   nearBottom,
   isTimelineDetached,
@@ -403,6 +466,12 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const transformTimelineItem = useInstalledTimelineTransform(resolvedServerId);
 
     const client = useSessionStore((state) => state.sessions[resolvedServerId]?.client ?? null);
+    const supportsPromptIndex = useSessionStore(
+      (state) =>
+        state.sessions[resolvedServerId]?.serverInfo?.features?.agentTimelinePromptIndex === true,
+    );
+    const [openedImage, setOpenedImage] = useState<OpenChatImage | null>(null);
+    const closeImageGallery = useCallback(() => setOpenedImage(null), []);
     const sessionStreamHead = useSessionStore((state) =>
       state.sessions[resolvedServerId]?.agentStreamHead?.get(agentId),
     );
@@ -627,18 +696,17 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     }, [baseRenderModel.segments.liveHead, mountedHistoryMessageIds]);
     const outlineRail = useChatOutlineRail();
     const outlineInset = outlineRail.inset;
-    const chatOutline = useChatOutline({
-      agentId,
-      serverId: resolvedServerId,
-      timelineEpoch,
-      tail: effectiveStreamItems,
-      head: effectiveStreamHead,
-      enabled: outlineRail.enabled,
-      viewportRef,
-      onJumpError: handleTimelineHistoryLoadError,
-      mountedHistoryMessageIds,
-      revealLoadedMessage: revealLoadedHistory,
-    });
+    const scrollToBottomOffset = resolveBottomOverlayControlOffset(bottomOverlayControlClearance);
+    const { showNativeOutline, desktop, indexDesktop, indexEnabled, tailClearance } =
+      useStreamControls(
+        isActive,
+        Boolean(historyPagination),
+        timelineEpoch !== null,
+        supportsPromptIndex,
+        outlineRail.enabled,
+        bottomOverlayTailClearance,
+        scrollToBottomOffset,
+      );
 
     useImperativeHandle(
       ref,
@@ -708,6 +776,23 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       }
       return revealLoadedHistory(messageId);
     });
+    const chatOutline = useChatOutline({
+      agentId,
+      serverId: resolvedServerId,
+      timelineEpoch,
+      tail: effectiveStreamItems,
+      head: effectiveStreamHead,
+      enabled: indexEnabled,
+      rewindSeq: timelineRewindSeq,
+      assistantOutlineEnabled: indexDesktop,
+      viewportRef,
+      onJumpError: handleTimelineHistoryLoadError,
+      mountedHistoryMessageIds,
+      revealLoadedMessage: isWeb ? revealLoadedHistory : revealLoadedMessage,
+    });
+    useEffect(() => {
+      setOpenedImage(null);
+    }, [agentId, isActive, resolvedServerId, timelineEpoch, timelineRewindSeq]);
     // Read through a stable event so a collapse rerun does not change the renderer identity;
     // nested rows are revised through `historyRowRevision`.
     const getTurnIndent = useStableEvent((layoutItem: StreamLayoutItem): TurnIndent => {
@@ -1010,8 +1095,18 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const renderStreamItem = useCallback<RenderStreamItem>(
       (item, layoutItem) => {
         const content = renderStreamItemContent(item, layoutItem);
+        const position =
+          !historyPagination && (item.kind === "user_message" || item.kind === "assistant_message")
+            ? item.timelineCursor
+            : undefined;
         return renderStreamItemWithTurnFooter({
-          content,
+          content: position ? (
+            <ChatImageRow epoch={position.epoch} seq={position.anchorSeq} open={setOpenedImage}>
+              {content}
+            </ChatImageRow>
+          ) : (
+            content
+          ),
           layoutItem,
           turnIndent: getTurnIndent(layoutItem),
           strategy: streamRenderStrategy,
@@ -1022,6 +1117,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       [
         getTurnIndent,
         handleForkAssistantTurn,
+        historyPagination,
         readOnly,
         renderStreamItemContent,
         streamRenderStrategy,
@@ -1078,7 +1174,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     }, [baseRenderModel, pendingPermissionsNode, turnFooterNode]);
 
     const emptyStateStyle = useMemo(() => [stylesheet.emptyState, stylesheet.contentWrapper], []);
-    const scrollToBottomOffset = resolveBottomOverlayControlOffset(bottomOverlayControlClearance);
     const listEmptyComponent = useMemo(
       () =>
         renderListEmptyComponent({
@@ -1150,7 +1245,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       const existingTailSpacing =
         auxiliary.turnFooter && !auxiliary.pendingPermissions ? TURN_FOOTER_BOTTOM_SPACING : 0;
       const bottomOverlayInset = resolveBottomOverlayTailInset({
-        requiredTailClearance: bottomOverlayTailClearance,
+        requiredTailClearance: tailClearance,
         existingTailSpacing,
       });
       return renderLiveAuxiliaryNode({
@@ -1158,7 +1253,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         turnFooter: auxiliary.turnFooter,
         bottomOverlayInset,
       });
-    }, [auxiliary.pendingPermissions, auxiliary.turnFooter, bottomOverlayTailClearance]);
+    }, [auxiliary.pendingPermissions, auxiliary.turnFooter, tailClearance]);
 
     const renderers = useMemo<StreamSegmentRenderers>(
       () => ({
@@ -1253,11 +1348,23 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 </UserMessageExpansionContext.Provider>
               </ToolCallExpansionContext.Provider>
             </MessageOuterSpacingProvider>
-            {outlineInset > 0 && chatOutline.prompts.length >= 2 ? (
-              <ChatOutlineRail
-                prompts={chatOutline.prompts}
-                activePrompt={chatOutline.activePrompt}
-                onJumpToPrompt={chatOutline.jumpToPrompt}
+            <StreamOutline native={showNativeOutline} inset={outlineInset} outline={chatOutline} />
+            {openedImage && isActive && openedImage.cursor.epoch === timelineEpoch ? (
+              <ChatImageGallery
+                client={client}
+                agentId={agentId}
+                serverId={resolvedServerId}
+                workspaceRoot={workspaceRoot}
+                opened={openedImage}
+                onClose={closeImageGallery}
+                onJump={chatOutline.jumpToTimelineRow}
+              />
+            ) : null}
+            {desktop ? (
+              <DesktopQuickActions
+                key={agentId}
+                bottom={scrollToBottomOffset}
+                outline={chatOutline}
               />
             ) : null}
             <ScrollToBottomButton

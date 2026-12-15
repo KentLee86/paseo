@@ -1,7 +1,17 @@
-import { useMemo, type ComponentProps, type PropsWithChildren, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  type ComponentProps,
+  type PropsWithChildren,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { GestureResponderEvent, PressableStateCallbackType } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import ArrowDownToLine from "lucide-react-native/icons/arrow-down-to-line";
+import ArrowUpToLine from "lucide-react-native/icons/arrow-up-to-line";
 import Archive from "lucide-react-native/icons/archive";
 import CheckSquare from "lucide-react-native/icons/square-check-big";
 import Circle from "lucide-react-native/icons/circle";
@@ -19,7 +29,15 @@ import type { SidebarWorkspaceEntry } from "@/hooks/use-sidebar-workspaces-list"
 import { useAppSettings } from "@/hooks/use-settings";
 import { densityIconProps } from "@/styles/density";
 import type { Theme } from "@/styles/theme";
+import type { WorkspaceOrderEdge } from "@/utils/sidebar-reorder";
 import type { ShortcutKey } from "@/utils/format-shortcut";
+import { useMutation } from "@tanstack/react-query";
+import { useToast } from "@/contexts/toast-context";
+import { useHostFeature } from "@/runtime/host-features";
+import { getHostRuntimeStore } from "@/runtime/host-runtime";
+import { useWorkspaceFields } from "@/stores/session-store-hooks";
+import { useSidebarViewStore } from "@/stores/sidebar-view-store";
+import { PROJECT_WORKSPACE_PIN_KEY, PROJECT_WORKSPACE_PIN_RANK_KEY } from "./project-workspace-pin";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,6 +69,17 @@ const foregroundColorMapping = (theme: Theme) => ({ color: theme.colors.foregrou
 const foregroundMutedColorMapping = (theme: Theme) => ({
   color: theme.colors.foregroundMuted,
 });
+
+type ProjectWorkspaceMove = (workspaceKey: string, edge: WorkspaceOrderEdge) => void;
+
+export const ProjectWorkspaceMoveContext = createContext<ProjectWorkspaceMove | null>(null);
+
+const ThemedArrowUpToLine = withUnistyles(ArrowUpToLine);
+const ThemedArrowDownToLine = withUnistyles(ArrowDownToLine);
+const moveTopLeadingIcon = <ThemedArrowUpToLine size={14} uniProps={foregroundMutedColorMapping} />;
+const moveBottomLeadingIcon = (
+  <ThemedArrowDownToLine size={14} uniProps={foregroundMutedColorMapping} />
+);
 
 const ThemedMoreVertical = withUnistyles(MoreVertical);
 const ThemedCopy = withUnistyles(Copy);
@@ -166,6 +195,7 @@ function WorkspaceMenuItem({
 
 function SidebarWorkspaceMenuItems({
   surface,
+  moveWorkspace,
   workspaceKey,
   serverId,
   workspaceId,
@@ -183,8 +213,19 @@ function SidebarWorkspaceMenuItems({
   isPinned,
   onTogglePin,
   openInFileManagerPath,
-}: SidebarWorkspaceMenuItemsProps & { surface: MenuSurface }): ReactNode {
+}: SidebarWorkspaceMenuItemsProps & {
+  surface: MenuSurface;
+  moveWorkspace: ProjectWorkspaceMove | null;
+}): ReactNode {
   const { t } = useTranslation();
+  const moveToTop = useCallback(
+    () => moveWorkspace?.(workspaceKey, "top"),
+    [moveWorkspace, workspaceKey],
+  );
+  const moveToBottom = useCallback(
+    () => moveWorkspace?.(workspaceKey, "bottom"),
+    [moveWorkspace, workspaceKey],
+  );
   const archiveTrailing = useMemo(
     () => (archiveShortcutKeys ? <Shortcut chord={archiveShortcutKeys} /> : null),
     [archiveShortcutKeys],
@@ -246,6 +287,26 @@ function SidebarWorkspaceMenuItems({
           {t("sidebar.workspace.actions.markAsUnread")}
         </WorkspaceMenuItem>
       ) : null}
+      {moveWorkspace ? (
+        <>
+          <WorkspaceMenuItem
+            surface={surface}
+            testID={`sidebar-workspace-menu-move-top-${workspaceKey}`}
+            leading={moveTopLeadingIcon}
+            onSelect={moveToTop}
+          >
+            {t("sidebar.workspace.actions.moveToTop")}
+          </WorkspaceMenuItem>
+          <WorkspaceMenuItem
+            surface={surface}
+            testID={`sidebar-workspace-menu-move-bottom-${workspaceKey}`}
+            leading={moveBottomLeadingIcon}
+            onSelect={moveToBottom}
+          >
+            {t("sidebar.workspace.actions.moveToBottom")}
+          </WorkspaceMenuItem>
+        </>
+      ) : null}
       {onTogglePin ? (
         <WorkspaceMenuItem
           surface={surface}
@@ -255,6 +316,15 @@ function SidebarWorkspaceMenuItems({
         >
           {isPinned ? t("sidebar.workspace.actions.unpin") : t("sidebar.workspace.actions.pin")}
         </WorkspaceMenuItem>
+      ) : null}
+      {serverId && workspaceId ? (
+        <ProjectPinMenuItem
+          surface={surface}
+          serverId={serverId}
+          workspaceId={workspaceId}
+          workspaceKey={workspaceKey}
+          globallyPinned={isPinned === true}
+        />
       ) : null}
       {serverId && workspaceId ? (
         <DropdownMenuSubTrigger
@@ -298,6 +368,64 @@ function SidebarWorkspaceMenuItems({
   );
 }
 
+function ProjectPinMenuItem({
+  surface,
+  serverId,
+  workspaceId,
+  workspaceKey,
+  globallyPinned,
+}: {
+  surface: MenuSurface;
+  serverId: string;
+  workspaceId: string;
+  workspaceKey: string;
+  globallyPinned: boolean;
+}) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const supported = useHostFeature(serverId, "entityMetadata");
+  const projectView = useSidebarViewStore((state) => state.groupMode === "project");
+  const projectPinned = useWorkspaceFields(
+    serverId,
+    workspaceId,
+    (workspace) => workspace.metadata?.[PROJECT_WORKSPACE_PIN_KEY] === true,
+  );
+  const { mutate, isPending } = useMutation({
+    mutationFn: async (pin: boolean) => {
+      const client = getHostRuntimeStore().getClient(serverId);
+      if (!client) throw new Error(t("sidebar.workspace.toasts.hostDisconnected"));
+      await client.setWorkspaceMetadata(workspaceId, {
+        [PROJECT_WORKSPACE_PIN_KEY]: pin ? true : null,
+        [PROJECT_WORKSPACE_PIN_RANK_KEY]: null,
+      });
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof Error ? error.message : t("sidebar.workspace.toasts.hostDisconnected"),
+      );
+    },
+  });
+  const togglePin = useCallback(() => mutate(!projectPinned), [mutate, projectPinned]);
+  if (!supported || !projectView || projectPinned === null || (globallyPinned && !projectPinned)) {
+    return null;
+  }
+  return (
+    <WorkspaceMenuItem
+      surface={surface}
+      testID={`sidebar-workspace-menu-project-pin-${workspaceKey}`}
+      leading={projectPinned ? unpinLeadingIcon : pinLeadingIcon}
+      disabled={isPending}
+      onSelect={togglePin}
+    >
+      {t(
+        projectPinned
+          ? "sidebar.workspace.actions.unpinInProject"
+          : "sidebar.workspace.actions.pinInProject",
+      )}
+    </WorkspaceMenuItem>
+  );
+}
+
 export function SidebarWorkspaceMenu({
   workspaceKey,
   serverId,
@@ -321,6 +449,8 @@ export function SidebarWorkspaceMenu({
   onOpenChange,
 }: SidebarWorkspaceMenuProps) {
   const { t } = useTranslation();
+  // Read project context before the menu body is teleported into a bottom sheet.
+  const moveWorkspace = useContext(ProjectWorkspaceMoveContext);
   const workspaceTarget = useMemo<WorkspaceLabelTarget | null>(
     () =>
       serverId && workspaceId ? { serverId, workspaceId, labels: workspaceLabels ?? [] } : null,
@@ -346,6 +476,7 @@ export function SidebarWorkspaceMenu({
       >
         <SidebarWorkspaceMenuItems
           surface="dropdown"
+          moveWorkspace={moveWorkspace}
           workspaceKey={workspaceKey}
           serverId={serverId}
           workspaceId={workspaceId}
@@ -417,6 +548,7 @@ export function SidebarWorkspaceContextMenu({
     settings: { workspaceTitleSource },
   } = useAppSettings();
   const { t } = useTranslation();
+  const moveWorkspace = useContext(ProjectWorkspaceMoveContext);
   const pullRequestLabel = workspace.prHint
     ? t("workspace.git.pr.accessibility.pullRequest", {
         number: workspace.prHint.number,
@@ -488,6 +620,7 @@ export function SidebarWorkspaceContextMenu({
       >
         <SidebarWorkspaceMenuItems
           surface="context"
+          moveWorkspace={moveWorkspace}
           workspaceKey={workspaceKey}
           serverId={workspaceTarget.serverId}
           workspaceId={workspaceTarget.workspaceId}

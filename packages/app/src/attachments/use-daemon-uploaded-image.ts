@@ -28,21 +28,25 @@ function buildLocalAttachmentId(serverId: string | undefined, uploadId: string):
  * timeline reloads and cross-device views render thumbnails and lightbox previews cleanly.
  */
 export function useDaemonUploadedImage(input: {
-  image: DaemonUploadedImageAttachment;
+  image: DaemonUploadedImageAttachment | null;
   client?: Pick<DaemonClient, "readFile"> | null;
   serverId?: string;
 }): AttachmentMetadata | null {
   const { image, client, serverId } = input;
-  const cacheKey = buildCacheKey(serverId, image);
+  const cacheKey = image ? buildCacheKey(serverId, image) : null;
+  const id = image?.id;
+  const path = image?.path;
+  const fileName = image?.fileName;
+  const mimeType = image?.mimeType;
   const [resolved, setResolved] = useState<{ key: string; metadata: AttachmentMetadata } | null>(
     null,
   );
 
   useEffect(() => {
-    if (!client) {
+    if (!client || cacheKey === null || id === undefined || path === undefined) {
       return;
     }
-    const target = resolveFilePreviewReadTarget({ path: image.path });
+    const target = resolveFilePreviewReadTarget({ path });
     if (!target) {
       return;
     }
@@ -51,10 +55,10 @@ export function useDaemonUploadedImage(input: {
     const retained = uploadedImageCache.acquireRetained(cacheKey, async () => {
       const file = await client.readFile(target.cwd, target.path);
       return await persistAttachmentFromBytes({
-        id: buildLocalAttachmentId(serverId, image.id),
+        id: buildLocalAttachmentId(serverId, id),
         bytes: file.bytes,
-        mimeType: image.mimeType || file.mime,
-        fileName: image.fileName,
+        mimeType: mimeType || file.mime,
+        fileName,
       });
     });
 
@@ -67,8 +71,8 @@ export function useDaemonUploadedImage(input: {
       })
       .catch((error) => {
         console.warn("[attachments] Failed to load uploaded user message image", {
-          id: image.id,
-          path: image.path,
+          id,
+          path,
           error,
         });
       });
@@ -77,7 +81,7 @@ export function useDaemonUploadedImage(input: {
       cancelled = true;
       retained.release();
     };
-  }, [cacheKey, client, image.fileName, image.id, image.mimeType, image.path, serverId]);
+  }, [cacheKey, client, fileName, id, mimeType, path, serverId]);
 
   return resolved?.key === cacheKey ? resolved.metadata : null;
 }

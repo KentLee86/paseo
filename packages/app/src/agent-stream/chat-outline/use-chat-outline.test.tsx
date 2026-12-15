@@ -2,6 +2,7 @@
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createRef } from "react";
+import type { StreamItem } from "@/types/stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StreamViewportHandle } from "../strategy";
 import { useChatOutline } from "./use-chat-outline";
@@ -14,7 +15,6 @@ const runtime = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/constants/platform", () => ({ isWeb: true }));
 vi.mock("@/runtime/host-runtime", () => ({
   getHostRuntimeStore: () => ({
     getClient: () => runtime,
@@ -403,5 +403,102 @@ describe("useChatOutline", () => {
     await waitFor(() => expect(result.current.prompts).toHaveLength(1));
     await act(async () => result.current.jumpToPrompt(2));
     expect(scrollToMessage).toHaveBeenCalledWith("live-prompt");
+  });
+
+  it("jumps to the merged assistant row using its original cursor, even with the outline disabled", () => {
+    const scrollToMessage = vi.fn();
+    const { result } = renderHook(() =>
+      useChatOutline({
+        agentId: "agent-1",
+        serverId: "server-1",
+        timelineEpoch: "epoch-1",
+        tail: [
+          {
+            kind: "assistant_message",
+            id: "stale-row",
+            text: "Previous conversation",
+            timestamp: new Date(0),
+            timelineCursor: { epoch: "previous-epoch", seq: 2, anchorSeq: 2 },
+          },
+          {
+            kind: "assistant_message",
+            id: "merged-image-owner-row",
+            messageId: "provider-message",
+            text: "Answer with an image",
+            timestamp: new Date(1),
+            timelineCursor: { epoch: "epoch-1", seq: 9, anchorSeq: 2 },
+          },
+        ],
+        head: [],
+        enabled: false,
+        viewportRef: {
+          current: {
+            scrollToBottom: vi.fn(),
+            prepareForViewportChange: vi.fn(),
+            holdRow: vi.fn(),
+            scrollToMessage,
+          },
+        },
+        onJumpError: vi.fn(),
+      }),
+    );
+
+    act(() => result.current.jumpToTimelineRow({ epoch: "previous-epoch", seq: 2 }));
+    expect(scrollToMessage).not.toHaveBeenCalled();
+    act(() => result.current.jumpToTimelineRow({ epoch: "epoch-1", seq: 2 }));
+    expect(scrollToMessage).toHaveBeenCalledExactlyOnceWith("merged-image-owner-row");
+    expect(runtime.fetchAgentTimeline).not.toHaveBeenCalled();
+  });
+
+  it("lands on the newer image owner outside the mounted window, ignoring a superseded failed jump", async () => {
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    runtime.fetchAgentTimeline.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const scrollToMessage = vi.fn();
+    const revealLoadedMessage = vi.fn(() => true);
+    const onJumpError = vi.fn();
+    const viewportRef = {
+      current: {
+        scrollToBottom: vi.fn(),
+        prepareForViewportChange: vi.fn(),
+        holdRow: vi.fn(),
+        scrollToMessage,
+      },
+    };
+    const target: StreamItem = {
+      kind: "assistant_message",
+      id: "newer-image-owner",
+      text: "Answer with another image",
+      timestamp: new Date(10),
+      timelineCursor: { epoch: "epoch-1", seq: 10, anchorSeq: 10 },
+    };
+    const { result, rerender } = renderHook(
+      ({ tail, mountedHistoryMessageIds }) =>
+        useChatOutline({
+          agentId: "agent-1",
+          serverId: "server-1",
+          timelineEpoch: "epoch-1",
+          tail,
+          head: [],
+          enabled: false,
+          viewportRef,
+          onJumpError,
+          mountedHistoryMessageIds,
+          revealLoadedMessage,
+        }),
+      { initialProps: { tail: [] as StreamItem[], mountedHistoryMessageIds: new Set<string>() } },
+    );
+
+    act(() => result.current.jumpToTimelineRow({ epoch: "epoch-1", seq: 1 }));
+    act(() => result.current.jumpToTimelineRow({ epoch: "epoch-1", seq: 10 }));
+    await act(async () => first.reject(new Error("superseded request failed")));
+    expect(onJumpError).not.toHaveBeenCalled();
+
+    rerender({ tail: [target], mountedHistoryMessageIds: new Set<string>() });
+    expect(revealLoadedMessage).toHaveBeenCalledWith(target.id);
+    expect(scrollToMessage).not.toHaveBeenCalled();
+    await act(async () => second.resolve());
+    rerender({ tail: [target], mountedHistoryMessageIds: new Set([target.id]) });
+    expect(scrollToMessage).toHaveBeenCalledExactlyOnceWith(target.id);
   });
 });
