@@ -5,10 +5,7 @@ export const recentLimit = 30;
 export function visitKey(visit: ChatVisit) {
   return JSON.stringify([visit.serverId, visit.agentId]);
 }
-export function combineVisits(
-  first: readonly ChatVisit[],
-  older: readonly ChatVisit[]
-) {
+export function combineVisits(first: readonly ChatVisit[], older: readonly ChatVisit[]) {
   const seen = new Set<string>();
   const result: ChatVisit[] = [];
   for (const visit of [...first, ...older]) {
@@ -29,14 +26,10 @@ export function restoreVisits(json: string | null): ChatVisit[] {
       [],
       data.flatMap((value) => {
         const { serverId, workspaceId, agentId } = value ?? {};
-        if (
-          ![serverId, workspaceId, agentId].every(
-            (id) => typeof id === "string" && id.trim()
-          )
-        )
+        if (![serverId, workspaceId, agentId].every((id) => typeof id === "string" && id.trim()))
           return [];
         return [{ serverId, workspaceId, agentId }];
-      })
+      }),
     );
   } catch {
     return [];
@@ -55,9 +48,8 @@ export function line(text: string, time: number): PreviewLine {
   // Keep link labels rather than file paths or embedded data in the small preview.
   const trimmed = text
     .slice(0, 1024)
-    .replace(
-      /(!?)\[([^\]\n]*)\]\((?:\\.|[^)\\])*(?:\)|$)/g,
-      (_, image, label) => (image ? "▧ " + label : label)
+    .replace(/(!?)\[([^\]\n]*)\]\((?:\\.|[^)\\])*(?:\)|$)/g, (_, image, label) =>
+      image ? "▧ " + label : label,
     )
     .replace(/^\s*#{1,6}\s+/, "")
     .replace(/\*\*|__|`/g, "")
@@ -69,9 +61,7 @@ export function line(text: string, time: number): PreviewLine {
     time,
   };
 }
-export function localSnippets(
-  items: readonly StreamItem[] | undefined
-): Snippets {
+export function localSnippets(items: readonly StreamItem[] | undefined): Snippets {
   const result: Snippets = {};
   if (!items) return result;
   for (let i = items.length - 1; i >= 0; i--) {
@@ -87,19 +77,13 @@ export function localSnippets(
 }
 function newer(a?: PreviewLine, b?: PreviewLine) {
   if (!a) return b;
-  if (!b || b.time < a.time || (a.time === b.time && a.text === b.text))
-    return a;
+  if (!b || b.time < a.time || (a.time === b.time && a.text === b.text)) return a;
   return b;
 }
-export function mergeSnippets(
-  previous: Snippets,
-  incoming: Snippets
-): Snippets {
+export function mergeSnippets(previous: Snippets, incoming: Snippets): Snippets {
   const sent = newer(previous.sent, incoming.sent);
   const reply = newer(previous.reply, incoming.reply);
-  return sent === previous.sent && reply === previous.reply
-    ? previous
-    : { sent, reply };
+  return sent === previous.sent && reply === previous.reply ? previous : { sent, reply };
 }
 export const recentInset = 54;
 
@@ -115,15 +99,11 @@ export function recentIndex(translationY: number, count: number) {
 }
 
 /** Message time, not visit time. Avoid showing a fabricated time for empty chats. */
-export function recentMessageTime(
-  snippets: Snippets | undefined,
-  now = new Date()
-) {
+export function recentMessageTime(snippets: Snippets | undefined, now = new Date()) {
   const latest = Math.max(
     ...[snippets?.sent?.time, snippets?.reply?.time].filter(
-      (time): time is number =>
-        typeof time === "number" && Number.isFinite(time)
-    )
+      (time): time is number => typeof time === "number" && Number.isFinite(time),
+    ),
   );
   const date = new Date(latest);
   if (!Number.isFinite(date.getTime())) return null;

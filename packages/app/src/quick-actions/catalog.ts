@@ -6,8 +6,7 @@ import { chatActions, copyId, newAgent, type Choice } from "./model";
 const keys: Record<string, string> = {
   [newAgent]: "workspace.tabs.actions.newAgent",
   [copyId]: "workspace.tabs.menu.copyAgentId",
-  "paseo/workspace.tab.copy-resume-command":
-    "workspace.tabs.menu.copyResumeCommand",
+  "paseo/workspace.tab.copy-resume-command": "workspace.tabs.menu.copyResumeCommand",
   "paseo/workspace.tab.reload-current": "workspace.tabs.menu.reloadAgent",
   "paseo/workspace.tab.rename-current": "workspace.tabs.menu.renameAgent",
   "paseo/workspace.tab.close-left": "workspace.tabs.menu.closeLeft",
@@ -23,10 +22,8 @@ const korean: Record<string, string> = {
   "paseo/workspace.tab.open.changes": "변경사항 열기",
   "paseo/workspace.tab.open.files": "파일 열기",
   "paseo/workspace.tab.open.pull-request": "풀 리퀘스트 열기",
-  "paseo/workspace.tab.open.pull-request.side-pane":
-    "옆 패널에서 풀 리퀘스트 열기",
-  "paseo/workspace.tab.open.pull-request.focused-pane":
-    "현재 패널에서 풀 리퀘스트 열기",
+  "paseo/workspace.tab.open.pull-request.side-pane": "옆 패널에서 풀 리퀘스트 열기",
+  "paseo/workspace.tab.open.pull-request.focused-pane": "현재 패널에서 풀 리퀘스트 열기",
   "paseo/message-input.dictation-confirm": "받아쓰기 확인",
 };
 // Index shortcuts need a number, the switcher needs a modifier release, and file commands need a file tab.

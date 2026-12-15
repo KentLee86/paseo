@@ -23,24 +23,13 @@ import { useStableEvent } from "@/hooks/use-stable-event";
 import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
 import { resolveAgentLabel } from "@/panels/tab-labels";
 import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
-import {
-  selectAgentTurnPresentation,
-  useSessionStore,
-} from "@/stores/session-store";
+import { selectAgentTurnPresentation, useSessionStore } from "@/stores/session-store";
 import { baseColors, type Theme } from "@/styles/theme";
-import {
-  deriveSidebarStateBucket,
-  type SidebarStateBucket,
-} from "@/utils/sidebar-agent-state";
+import { deriveSidebarStateBucket, type SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { useOptionalToast } from "@/contexts/toast-context";
 import type { ChatVisit } from "./history";
-import {
-  useVisits,
-  useSnippets,
-  agentFor,
-  ensurePreview,
-} from "./recent-store";
+import { useVisits, useSnippets, agentFor, ensurePreview } from "./recent-store";
 import {
   type Snippets,
   recentMessageTime,
@@ -58,9 +47,7 @@ const workspaceColor = (theme: Theme) => ({
 function PreviewText({ snippets }: { snippets: Snippets | undefined }) {
   const { t } = useTranslation();
   if (!snippets?.sent && !snippets?.reply)
-    return (
-      <Text style={styles.empty}>{t("agentStream.recentChats.empty")}</Text>
-    );
+    return <Text style={styles.empty}>{t("agentStream.recentChats.empty")}</Text>;
   return (
     <View style={styles.messages}>
       {snippets.sent ? (
@@ -99,9 +86,7 @@ function WorkspaceLine({
   return (
     <View style={styles.line}>
       {current ? (
-        <Text style={styles.current}>
-          {t("agentStream.recentChats.current")}
-        </Text>
+        <Text style={styles.current}>{t("agentStream.recentChats.current")}</Text>
       ) : (
         <WorkspaceIcon size={13} uniProps={workspaceColor} />
       )}
@@ -115,9 +100,7 @@ function WorkspaceLine({
 
 function RecentStatus({ status }: { status: SidebarStateBucket | null }) {
   const { t } = useTranslation();
-  const label = status
-    ? getStatusBucketLabel(status, t)
-    : t("common.connectionStatus.offline");
+  const label = status ? getStatusBucketLabel(status, t) : t("common.connectionStatus.offline");
   if (status === "done" || status === "attention") {
     const review = status === "attention";
     return (
@@ -173,11 +156,7 @@ function RecentItem({
       const active = selectAgentTurnPresentation(session, agentId).isActive;
       return {
         name: resolveAgentLabel(agent?.title),
-        workspace:
-          ws?.title ||
-          ws?.name ||
-          agent?.cwd.split(/[\\/]/).pop() ||
-          workspaceId,
+        workspace: ws?.title || ws?.name || agent?.cwd.split(/[\\/]/).pop() || workspaceId,
         status: agent
           ? deriveSidebarStateBucket({
               status: active ? "running" : agent.status,
@@ -188,7 +167,7 @@ function RecentItem({
             })
           : null,
       };
-    })
+    }),
   );
   const choose = useStableEvent(() => onSelect?.(visit));
   const content = (
@@ -199,20 +178,12 @@ function RecentItem({
         </Text>
         <RecentStatus status={online ? status : null} />
       </View>
-      <WorkspaceLine
-        workspace={workspace}
-        current={current}
-        snippets={snippets}
-      />
+      <WorkspaceLine workspace={workspace} current={current} snippets={snippets} />
       <PreviewText snippets={snippets} />
     </View>
   );
   return onSelect ? (
-    <PressHighlight
-      accessibilityRole="button"
-      testID={`recent-chat-${agentId}`}
-      onPress={choose}
-    >
+    <PressHighlight accessibilityRole="button" testID={`recent-chat-${agentId}`} onPress={choose}>
       {content}
     </PressHighlight>
   ) : (
@@ -247,8 +218,8 @@ export function RecentChats({
       visits.filter((v) => {
         const session = state.sessions[v.serverId];
         return session && !agentFor(session, v.agentId)?.archivedAt;
-      })
-    )
+      }),
+    ),
   );
   const close = useStableEvent(() => setOpen(false));
   const activate = useStableEvent((event: AccessibilityActionEvent) => {
@@ -320,16 +291,9 @@ export function RecentChats({
       });
     return Gesture.Exclusive(pan, tap);
   }, [begin, move, finish]);
-  const render = useStableEvent(
-    ({ item, index }: ListRenderItemInfo<ChatVisit>) => (
-      <RecentItem
-        visit={item}
-        current={index === 0}
-        selected={index === 0}
-        onSelect={choose}
-      />
-    )
-  );
+  const render = useStableEvent(({ item, index }: ListRenderItemInfo<ChatVisit>) => (
+    <RecentItem visit={item} current={index === 0} selected={index === 0} onSelect={choose} />
+  ));
   const space = height - bottom - 62;
   const { fontScale } = useWindowDimensions();
   const radius = recentPreviewRadius(space, fontScale);

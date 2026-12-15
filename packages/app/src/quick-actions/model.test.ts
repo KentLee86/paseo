@@ -46,12 +46,10 @@ describe("chat visits", () => {
     expect(h.move(-1)).toEqual(visit("b"));
   });
   it("navigates chat tabs separately from files and drafts", () => {
-    const tabs = ["agent", "file", "draft", "agent", "terminal"].map(
-      (kind, i) => ({
-        tabId: String(i),
-        target: { kind },
-      })
-    );
+    const tabs = ["agent", "file", "draft", "agent", "terminal"].map((kind, i) => ({
+      tabId: String(i),
+      target: { kind },
+    }));
     expect(adjacentChatTab(tabs, "0", 1)).toBe("3");
     expect(adjacentChatTab(tabs, "0", -1)).toBe("3");
     expect(adjacentChatTab(tabs.slice(0, 3), "0", 1)).toBeNull();
@@ -97,9 +95,7 @@ describe("direction assignment", () => {
 describe("custom quick phrases", () => {
   it("round-trips multiline text without changing existing action IDs", () => {
     const phrase = "  먼저 검토\n그다음 실행  ";
-    const saved = decodeBindings(
-      JSON.stringify(assign(defaults, "up-left", { phrase }))
-    );
+    const saved = decodeBindings(JSON.stringify(assign(defaults, "up-left", { phrase })));
     expect(saved).toEqual({ ...defaults, "up-left": { phrase } });
     expect(phraseAt(saved, directions.indexOf("up-left"))).toBe(phrase);
     expect(phraseAt(saved, undefined)).toBeNull();
@@ -107,7 +103,7 @@ describe("custom quick phrases", () => {
     expect(
       bindingLabel({ phrase }, () => {
         throw Error("not an action");
-      })
+      }),
     ).toBe("“먼저 검토 그다음 실행”");
   });
   it("allows independent edits even with identical text on two directions", () => {
@@ -124,11 +120,9 @@ describe("custom quick phrases", () => {
   });
   it("rejects invalid and blank phrases", () => {
     expect(assign(defaults, "up", { phrase: " \n " })).toBe(defaults);
-    expect(
-      decodeBindings(
-        JSON.stringify({ up: { phrase: 1 }, right: { phrase: " " } })
-      )
-    ).toBe(defaults);
+    expect(decodeBindings(JSON.stringify({ up: { phrase: 1 }, right: { phrase: " " } }))).toBe(
+      defaults,
+    );
   });
 });
 
@@ -140,7 +134,10 @@ it("keeps short drags inert and maps Mac gestures to the four Android defaults",
     [0, -32],
     [0, 32],
   ];
-  expect(
-    gestures.map(([x, y]) => defaults[resolveQuickDirection(x, y)!])
-  ).toEqual([chatActions[0], chatActions[1], newAgent, copyId]);
+  expect(gestures.map(([x, y]) => defaults[resolveQuickDirection(x, y)!])).toEqual([
+    chatActions[0],
+    chatActions[1],
+    newAgent,
+    copyId,
+  ]);
 });

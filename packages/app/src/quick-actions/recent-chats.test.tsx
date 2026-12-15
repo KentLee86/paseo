@@ -80,12 +80,9 @@ vi.mock("@/stores/session-store", () => {
   const state = { sessions: { host: { workspaces: new Map() } } };
   return {
     selectAgentTurnPresentation: () => ({ isActive: false }),
-    useSessionStore: Object.assign(
-      (selector: (s: typeof state) => unknown) => selector(state),
-      {
-        getState: () => state,
-      }
-    ),
+    useSessionStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), {
+      getState: () => state,
+    }),
   };
 });
 afterEach(() => {
@@ -125,9 +122,8 @@ it.each([
     expect(screen.queryByTestId("recent-preview")).toBeNull();
     expect(screen.queryByTestId("opened")).toBeNull();
     expect(navigate).toHaveBeenCalledTimes(go ? 1 : 0);
-    if (go)
-      expect(navigate).toHaveBeenCalledWith({ ...visits[1], asTab: true });
-  }
+    if (go) expect(navigate).toHaveBeenCalledWith({ ...visits[1], asTab: true });
+  },
 );
 
 it("makes done and awaiting review distinct even in the drag preview", () => {
@@ -141,15 +137,13 @@ it("makes done and awaiting review distinct even in the drag preview", () => {
   expect(preview.textContent).toContain("message sample");
   expect(preview.textContent).toContain("reply sample");
   expect(preview.textContent?.indexOf("message sample")).toBeLessThan(
-    preview.textContent?.indexOf("reply sample") ?? 0
+    preview.textContent?.indexOf("reply sample") ?? 0,
   );
   const done = screen.getByTestId("recent-status-done");
   const review = screen.getByTestId("recent-status-attention");
   expect(done.textContent).toContain("sidebar.statusBucket.done");
   expect(review.textContent).toContain("sidebar.statusBucket.readyToReview");
-  const colors = [done, review].map(
-    (item) => getComputedStyle(item).backgroundColor
-  );
+  const colors = [done, review].map((item) => getComputedStyle(item).backgroundColor);
   expect(colors[0]).not.toEqual(colors[1]);
   expect(colors).not.toContain("rgba(0, 0, 0, 0)");
 });

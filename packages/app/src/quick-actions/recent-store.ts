@@ -63,8 +63,7 @@ async function refresh(visit: ChatVisit, id: string) {
     return;
   const snippets: Snippets = {};
   for (const { timestamp, item } of page.entries) {
-    if (item.type === "user_message")
-      snippets.sent = line(item.text, Date.parse(timestamp));
+    if (item.type === "user_message") snippets.sent = line(item.text, Date.parse(timestamp));
     if (item.type === "assistant_message" && item.text.trim())
       snippets.reply = line(item.text, Date.parse(timestamp));
   }
@@ -134,10 +133,7 @@ function collect() {
     // background completion or cold restore, never a page per streaming chunk.
     if (
       (!previous && !tail?.length && visits.indexOf(visit) < 5) ||
-      (previous &&
-        visit !== visits[0] &&
-        agent.turn.phase === "idle" &&
-        agent.status !== "running")
+      (previous && visit !== visits[0] && agent.turn.phase === "idle" && agent.status !== "running")
     ) {
       requests.set(id, visit);
     }
@@ -157,10 +153,8 @@ function update(visits: ChatVisit[]) {
   const snippets = useSnippets.getState();
   if (Object.keys(snippets).some((id) => !keep.has(id)))
     useSnippets.setState(
-      Object.fromEntries(
-        Object.entries(snippets).filter(([id]) => keep.has(id))
-      ),
-      true
+      Object.fromEntries(Object.entries(snippets).filter(([id]) => keep.has(id))),
+      true,
     );
   useVisits.setState(visits, true);
   schedule();
@@ -186,11 +180,7 @@ async function restore() {
 export function rememberVisit(visit: ChatVisit) {
   ready ??= restore();
   const prev = useVisits.getState();
-  if (
-    prev[0] &&
-    visitKey(prev[0]) === visitKey(visit) &&
-    prev[0].workspaceId === visit.workspaceId
-  )
+  if (prev[0] && visitKey(prev[0]) === visitKey(visit) && prev[0].workspaceId === visit.workspaceId)
     return;
   update(combineVisits([visit], prev));
   writes = writes

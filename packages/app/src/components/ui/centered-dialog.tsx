@@ -23,11 +23,7 @@ export function CenteredDialog({
       onRequestClose={onClose}
     >
       <View style={styles.viewport}>
-        <Pressable
-          accessible={false}
-          style={styles.backdrop}
-          onPress={onClose}
-        />
+        <Pressable accessible={false} style={styles.backdrop} onPress={onClose} />
         <View pointerEvents="box-none" style={styles.frame}>
           <View
             accessibilityViewIsModal

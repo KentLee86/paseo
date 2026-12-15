@@ -20,12 +20,12 @@ const visit = (agentId: string, serverId = "host") => ({
 });
 describe("recent chat picker", () => {
   it("shows readable link and image labels without the attached file path", () => {
-    expect(
-      line("**결과** [요약](file:///tmp/a) ![도면](/tmp/b.png)", 1).text
-    ).toBe("결과 요약 ▧ 도면");
-    expect(
-      line("![image](data:image/png;base64," + "x".repeat(2000) + ")", 1).text
-    ).toBe("▧ image");
+    expect(line("**결과** [요약](file:///tmp/a) ![도면](/tmp/b.png)", 1).text).toBe(
+      "결과 요약 ▧ 도면",
+    );
+    expect(line("![image](data:image/png;base64," + "x".repeat(2000) + ")", 1).text).toBe(
+      "▧ image",
+    );
   });
   it("puts a revisit first, retaining other hosts and removing duplicates", () => {
     const a = visit("a"),
@@ -35,21 +35,16 @@ describe("recent chat picker", () => {
     expect(
       combineVisits(
         [],
-        Array.from({ length: 40 }, (_, n) => visit(String(n)))
-      )
+        Array.from({ length: 40 }, (_, n) => visit(String(n))),
+      ),
     ).toHaveLength(30);
   });
   it("restores only valid IDs, not cached message text", () => {
     expect(restoreVisits("{")).toEqual([]);
     expect(
       restoreVisits(
-        JSON.stringify([
-          null,
-          { ...visit("x"), text: "secret" },
-          visit("x"),
-          visit(""),
-        ])
-      )
+        JSON.stringify([null, { ...visit("x"), text: "secret" }, visit("x"), visit("")]),
+      ),
     ).toEqual([visit("x")]);
   });
   it("keeps the latest prompt and reply independent, with image-only prompts", () => {
@@ -66,15 +61,13 @@ describe("recent chat picker", () => {
     const prev = localSnippets(items);
     expect(prev).toEqual({ sent: line("", 3), reply: line("first reply", 2) });
     expect(mergeSnippets(prev, { reply: line("old", 1) })).toBe(prev);
-    expect(
-      mergeSnippets(prev, { reply: line("streamed", 2) }).reply?.text
-    ).toBe("streamed");
+    expect(mergeSnippets(prev, { reply: line("streamed", 2) }).reply?.text).toBe("streamed");
     expect(Array.from(line("😀".repeat(130), 2).text)).toHaveLength(120);
   });
   it("steps through a frozen list and returns to the starting chat to cancel", () => {
-    expect(
-      [0, -35, -36, -72, -200, 0, 90].map((y) => recentIndex(y, 3))
-    ).toEqual([0, 0, 1, 2, 2, 0, 0]);
+    expect([0, -35, -36, -72, -200, 0, 90].map((y) => recentIndex(y, 3))).toEqual([
+      0, 0, 1, 2, 2, 0, 0,
+    ]);
   });
   it.each([200, 216, 280, 320, 360, 375, 376, 382, 640])(
     "leaves room for quick actions and the scroll arrow at %i dp",
@@ -83,10 +76,8 @@ describe("recent chat picker", () => {
       const { right, lift } = scrollArrowPosition(width);
       const arrowCenter = (width - right) / 2;
       expect(arrowCenter).toBeGreaterThanOrEqual(24);
-      expect(
-        lift >= 56 || arrowCenter + 24 + 8 <= width - 12 - recentInset - 42
-      ).toBe(true);
-    }
+      expect(lift >= 56 || arrowCenter + 24 + 8 <= width - 12 - recentInset - 42).toBe(true);
+    },
   );
 });
 
@@ -97,23 +88,14 @@ describe("recent chat metadata", () => {
     const reply = line("response", new Date(2026, 11, 13, 9, 12).getTime());
     expect(recentMessageTime({ sent, reply }, now)).toBe("09:12");
     expect(
-      recentMessageTime(
-        { sent, reply: line("old", new Date(2026, 11, 12).getTime()) },
-        now
-      )
+      recentMessageTime({ sent, reply: line("old", new Date(2026, 11, 12).getTime()) }, now),
     ).toBe("09:05");
-    expect(
-      recentMessageTime(
-        { sent: line("", new Date(2026, 10, 8, 7, 30).getTime()) },
-        now
-      )
-    ).toBe("11.08 07:30");
-    expect(
-      recentMessageTime(
-        { reply: line("", new Date(2025, 10, 8).getTime()) },
-        now
-      )
-    ).toBe("2025.11.08");
+    expect(recentMessageTime({ sent: line("", new Date(2026, 10, 8, 7, 30).getTime()) }, now)).toBe(
+      "11.08 07:30",
+    );
+    expect(recentMessageTime({ reply: line("", new Date(2025, 10, 8).getTime()) }, now)).toBe(
+      "2025.11.08",
+    );
     expect(recentMessageTime(undefined, now)).toBeNull();
     expect(recentMessageTime({ sent: line("", NaN) }, now)).toBeNull();
   });

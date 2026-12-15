@@ -21,10 +21,7 @@ export function createChatHistory(limit = 100) {
     if (visits.length > limit) visits.shift();
     index = visits.length - 1;
   }
-  function move(
-    delta: -1 | 1,
-    available: (item: ChatVisit) => boolean = () => true
-  ) {
+  function move(delta: -1 | 1, available: (item: ChatVisit) => boolean = () => true) {
     for (let i = index + delta; i >= 0 && i < visits.length; i += delta) {
       const candidate = visits[i];
       if (!same(visits[index], candidate) && available(candidate)) {
@@ -40,7 +37,7 @@ export function createChatHistory(limit = 100) {
 export function adjacentChatTab(
   tabs: readonly { tabId: string; target: { kind: string } }[],
   active: string,
-  delta: -1 | 1
+  delta: -1 | 1,
 ) {
   const chats = tabs.filter((tab) => tab.target.kind === "agent");
   const index = chats.findIndex((tab) => tab.tabId === active);

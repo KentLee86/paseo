@@ -1,7 +1,4 @@
-import {
-  scoreSearchFields,
-  compareCommandCenterScores,
-} from "@/command-center/results";
+import { scoreSearchFields, compareCommandCenterScores } from "@/command-center/results";
 import type { QuickDirection } from "@/quick-actions/direction";
 
 export const directions = [
@@ -44,9 +41,7 @@ export function phraseAt(bindings: Bindings, index: number | undefined) {
 export function bindingLabel(value: Binding, describe: (id: string) => Choice) {
   if (typeof value === "string") return describe(value).label;
   const preview = Array.from(value.phrase.trim().replace(/\s+/g, " "));
-  return (
-    "“" + preview.slice(0, 36).join("") + (preview.length > 36 ? "…" : "") + "”"
-  );
+  return "“" + preview.slice(0, 36).join("") + (preview.length > 36 ? "…" : "") + "”";
 }
 export const defaults: Bindings = {
   up: newAgent,
@@ -57,16 +52,14 @@ export const defaults: Bindings = {
 export function assign(
   current: Bindings,
   direction: QuickDirection,
-  action: Binding | undefined
+  action: Binding | undefined,
 ): Bindings {
   if (typeof action === "object") {
     if (!action.phrase.trim()) return current;
     return { ...current, [direction]: { phrase: action.phrase } };
   }
   const next = { ...current };
-  const other = directions.find(
-    (key) => key !== direction && action && current[key] === action
-  );
+  const other = directions.find((key) => key !== direction && action && current[key] === action);
   if (other) {
     if (current[direction]) next[other] = current[direction];
     else delete next[other];
@@ -82,10 +75,7 @@ export function decodeBindings(json: string | null): Bindings {
     const result: Bindings = {};
     for (const key of directions) {
       const id = input?.[key];
-      if (
-        typeof id === "string" &&
-        /^[a-z][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/i.test(id)
-      )
+      if (typeof id === "string" && /^[a-z][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/i.test(id))
         result[key] = id;
       else if (typeof id?.phrase === "string" && id.phrase.trim())
         result[key] = { phrase: id.phrase };

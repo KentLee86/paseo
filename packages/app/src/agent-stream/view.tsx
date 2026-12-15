@@ -331,6 +331,45 @@ function ChatImageRow({
   return <ChatImageRowContext.Provider value={value}>{children}</ChatImageRowContext.Provider>;
 }
 
+function useStreamControls(
+  active: boolean,
+  historical: boolean,
+  hasEpoch: boolean,
+  indexed: boolean,
+  clearance: number,
+  bottom: number,
+  agentId: string,
+) {
+  const focus = useEnclosingPaneFocus();
+  const live = active && !historical;
+  const desktop = getIsElectronMac() && live && focus?.isInteractive;
+  return {
+    showNativeOutline: !isWeb && live && hasEpoch && indexed,
+    actions: desktop ? <DesktopQuickActions key={agentId} bottom={bottom} /> : null,
+    tailClearance: desktop ? chatTailClearance(clearance, bottom) : clearance,
+  };
+}
+
+function StreamOutline({
+  native,
+  inset,
+  outline,
+}: {
+  native: boolean;
+  inset: number;
+  outline: ReturnType<typeof useChatOutline>;
+}) {
+  if (!(native && outline.prompts.length > 0) && !(inset > 0 && outline.prompts.length >= 2))
+    return null;
+  return (
+    <ChatOutlineRail
+      prompts={outline.prompts}
+      activePrompt={outline.activePrompt}
+      onJumpToPrompt={outline.jumpToPrompt}
+    />
+  );
+}
+
 function ScrollToBottomButton({
   nearBottom,
   isTimelineDetached,
@@ -424,7 +463,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
 
     const client = useSessionStore((state) => state.sessions[resolvedServerId]?.client ?? null);
     const supportsPromptIndex = useSessionStore(
-      (state) => state.sessions[resolvedServerId]?.serverInfo?.features?.agentTimelinePromptIndex === true,
+      (state) =>
+        state.sessions[resolvedServerId]?.serverInfo?.features?.agentTimelinePromptIndex === true,
     );
     const [openedImage, setOpenedImage] = useState<OpenChatImage | null>(null);
     const closeImageGallery = useCallback(() => setOpenedImage(null), []);
@@ -474,8 +514,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       : agentHistoryPagination;
 
     const isActive = useRetainedPanelActive();
-    const paneFocus = useEnclosingPaneFocus();
-    const quickActions = getIsElectronMac() && isActive && paneFocus?.isInteractive && !historyPagination;
     const openInlineFile = useStableEvent(
       (location: WorkspaceFileLocation, disposition: OpenFileDisposition) => {
         if (onOpenWorkspaceFile) {
@@ -654,7 +692,20 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     }, [baseRenderModel.segments.liveHead, mountedHistoryMessageIds]);
     const outlineRail = useChatOutlineRail();
     const outlineInset = outlineRail.inset;
-    const showNativeOutline = !isWeb && isActive && timelineEpoch !== null && supportsPromptIndex && !historyPagination;
+    const scrollToBottomOffset = resolveBottomOverlayControlOffset(bottomOverlayControlClearance);
+    const {
+      showNativeOutline,
+      actions: quickActions,
+      tailClearance,
+    } = useStreamControls(
+      isActive,
+      Boolean(historyPagination),
+      timelineEpoch !== null,
+      supportsPromptIndex,
+      bottomOverlayTailClearance,
+      scrollToBottomOffset,
+      agentId,
+    );
 
     useImperativeHandle(
       ref,
@@ -1120,7 +1171,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     }, [baseRenderModel, pendingPermissionsNode, turnFooterNode]);
 
     const emptyStateStyle = useMemo(() => [stylesheet.emptyState, stylesheet.contentWrapper], []);
-    const scrollToBottomOffset = resolveBottomOverlayControlOffset(bottomOverlayControlClearance);
     const listEmptyComponent = useMemo(
       () =>
         renderListEmptyComponent({
@@ -1192,7 +1242,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       const existingTailSpacing =
         auxiliary.turnFooter && !auxiliary.pendingPermissions ? TURN_FOOTER_BOTTOM_SPACING : 0;
       const bottomOverlayInset = resolveBottomOverlayTailInset({
-        requiredTailClearance: quickActions ? chatTailClearance(bottomOverlayTailClearance ?? 0, scrollToBottomOffset) : bottomOverlayTailClearance,
+        requiredTailClearance: tailClearance,
         existingTailSpacing,
       });
       return renderLiveAuxiliaryNode({
@@ -1200,7 +1250,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         turnFooter: auxiliary.turnFooter,
         bottomOverlayInset,
       });
-    }, [auxiliary.pendingPermissions, auxiliary.turnFooter, bottomOverlayTailClearance, quickActions, scrollToBottomOffset]);
+    }, [auxiliary.pendingPermissions, auxiliary.turnFooter, tailClearance]);
 
     const renderers = useMemo<StreamSegmentRenderers>(
       () => ({
@@ -1295,14 +1345,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 </UserMessageExpansionContext.Provider>
               </ToolCallExpansionContext.Provider>
             </MessageOuterSpacingProvider>
-            {(showNativeOutline && chatOutline.prompts.length > 0) ||
-            (outlineInset > 0 && chatOutline.prompts.length >= 2) ? (
-              <ChatOutlineRail
-                prompts={chatOutline.prompts}
-                activePrompt={chatOutline.activePrompt}
-                onJumpToPrompt={chatOutline.jumpToPrompt}
-              />
-            ) : null}
+            <StreamOutline native={showNativeOutline} inset={outlineInset} outline={chatOutline} />
             {openedImage && isActive && openedImage.cursor.epoch === timelineEpoch ? (
               <ChatImageGallery
                 client={client}
@@ -1314,7 +1357,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 onJump={chatOutline.jumpToTimelineRow}
               />
             ) : null}
-            {quickActions ? <DesktopQuickActions key={agentId} bottom={scrollToBottomOffset} /> : null}
+            {quickActions}
             <ScrollToBottomButton
               nearBottom={nearBottom}
               isTimelineDetached={isTimelineDetached}

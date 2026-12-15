@@ -140,14 +140,10 @@ export function DesktopQuickActions({ bottom }: { bottom: number }) {
         .maxPointers(1)
         .minDistance(10)
         .runOnJS(true)
-        .onStart(({ translationX, translationY }) =>
-          start(translationX, translationY)
-        )
-        .onUpdate(({ translationX, translationY }) =>
-          update(translationX, translationY)
-        )
+        .onStart(({ translationX, translationY }) => start(translationX, translationY))
+        .onUpdate(({ translationX, translationY }) => update(translationX, translationY))
         .onFinalize((_, success) => finish(success)),
-    [start, update, finish]
+    [start, update, finish],
   );
   const title = t("agentStream.quickActions");
   const entries: Entry[] = open
@@ -192,9 +188,7 @@ export function DesktopQuickActions({ bottom }: { bottom: number }) {
           </View>
         </>
       ) : null}
-      <View
-        style={[styles.trigger, { bottom: offset, opacity: open ? 1 : 0.72 }]}
-      >
+      <View style={[styles.trigger, { bottom: offset, opacity: open ? 1 : 0.72 }]}>
         <GestureDetector gesture={pan}>
           <View collapsable={false}>
             <Button

@@ -43,10 +43,7 @@ it("updates inactive chat previews on completion, without persisting text, polli
       ]),
       agentTimelineLatestRewind: new Map(),
       agentStreamTail: new Map([
-        [
-          "a",
-          [{ kind: "user_message", text: "private", timestamp: new Date(2) }],
-        ],
+        ["a", [{ kind: "user_message", text: "private", timestamp: new Date(2) }]],
         [
           "b",
           [
@@ -77,7 +74,7 @@ it("updates inactive chat previews on completion, without persisting text, polli
     expect(useVisits.getState()).toEqual([b, a]);
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
       "a",
-      expect.objectContaining({ limit: 24, wholeTurns: false })
+      expect.objectContaining({ limit: 24, wholeTurns: false }),
     );
     expect(mocks.save.mock.calls.at(-1)?.[1]).toEqual(JSON.stringify([b, a]));
     const changed = { ...done, agentStreamTail: new Map(done.agentStreamTail) };

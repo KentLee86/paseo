@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 import { render, cleanup } from "@testing-library/react";
 import { it, expect, vi, afterEach } from "vitest";
-import {
-  createActionRegistry,
-  createActionScopeStore,
-  ActionRegistryProvider,
-} from "@/actions";
+import { createActionRegistry, createActionScopeStore, ActionRegistryProvider } from "@/actions";
 import { useChatNavigation } from "./use-chat-navigation";
 import { chatActions } from "./model";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
