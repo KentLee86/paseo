@@ -1,3 +1,4 @@
+import { chatTailClearance } from "@/quick-actions/recent-model";
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
@@ -118,7 +119,9 @@ import {
 import { navigateToWorkspace } from "@/stores/navigation-active-workspace-store";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { useForkAgent } from "@/hooks/use-fork-agent";
-import { isWeb } from "@/constants/platform";
+import { getIsElectronMac, isWeb } from "@/constants/platform";
+import { DesktopQuickActions } from "@/quick-actions/desktop";
+import { useEnclosingPaneFocus } from "@/panels/pane-context";
 import type { Theme } from "@/styles/theme";
 import { recordRenderProfileReasons } from "@/utils/render-profiler";
 import { useRetainedPanelActive } from "@/components/retained-panel";
@@ -471,6 +474,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       : agentHistoryPagination;
 
     const isActive = useRetainedPanelActive();
+    const paneFocus = useEnclosingPaneFocus();
+    const quickActions = getIsElectronMac() && isActive && paneFocus?.isInteractive && !historyPagination;
     const openInlineFile = useStableEvent(
       (location: WorkspaceFileLocation, disposition: OpenFileDisposition) => {
         if (onOpenWorkspaceFile) {
@@ -1187,7 +1192,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       const existingTailSpacing =
         auxiliary.turnFooter && !auxiliary.pendingPermissions ? TURN_FOOTER_BOTTOM_SPACING : 0;
       const bottomOverlayInset = resolveBottomOverlayTailInset({
-        requiredTailClearance: bottomOverlayTailClearance,
+        requiredTailClearance: quickActions ? chatTailClearance(bottomOverlayTailClearance ?? 0, scrollToBottomOffset) : bottomOverlayTailClearance,
         existingTailSpacing,
       });
       return renderLiveAuxiliaryNode({
@@ -1195,7 +1200,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         turnFooter: auxiliary.turnFooter,
         bottomOverlayInset,
       });
-    }, [auxiliary.pendingPermissions, auxiliary.turnFooter, bottomOverlayTailClearance]);
+    }, [auxiliary.pendingPermissions, auxiliary.turnFooter, bottomOverlayTailClearance, quickActions, scrollToBottomOffset]);
 
     const renderers = useMemo<StreamSegmentRenderers>(
       () => ({
@@ -1309,6 +1314,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 onJump={chatOutline.jumpToTimelineRow}
               />
             ) : null}
+            {quickActions ? <DesktopQuickActions key={agentId} bottom={scrollToBottomOffset} /> : null}
             <ScrollToBottomButton
               nearBottom={nearBottom}
               isTimelineDetached={isTimelineDetached}
