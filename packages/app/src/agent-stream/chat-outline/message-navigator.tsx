@@ -208,6 +208,7 @@ export function MessageNavigator({
     before: number | null;
   } | null>(null);
   const [initialScroll, setInitialScroll] = useState({ index: 0, offset: 0 });
+  const restored = useRef(false);
   const anchorRef = useRef<OutlineListAnchor | null>(null);
   const { fontScale } = useWindowDimensions();
   const filter = query.trim();
@@ -230,6 +231,7 @@ export function MessageNavigator({
   const updateQuery = useCallback(
     (text: string) => {
       if (!filter && text.trim()) {
+        restored.current = false;
         setInitialScroll(restoreOutlineAnchor(filteredRows, layouts, anchorRef.current));
       }
       setQuery(text);
@@ -237,15 +239,31 @@ export function MessageNavigator({
     [filter, filteredRows, layouts],
   );
   const openList = useCallback(() => {
+    restored.current = false;
     setSelectedSeq((previous) => previous ?? currentSeq);
     setInitialScroll(restoreOutlineAnchor(filteredRows, layouts, anchorRef.current));
     setOpen(true);
   }, [currentSeq, filteredRows, layouts]);
   const expandedState = useMemo(() => ({ expanded: open }), [open]);
-  const contentOffset = useMemo(
-    () => (initialScroll.offset > 0 ? { x: 0, y: initialScroll.offset } : undefined),
-    [initialScroll.offset],
-  );
+  // RN Web skips its initial scroll when given a native contentOffset.
+  // Apply the pixel offset once the virtual list has measured its content.
+
+  const restorePosition = useStableEvent(() => {
+    if (restored.current || filter || initialScroll.offset <= 0) return;
+    restored.current = true;
+    listRef.current?.scrollToOffset({ offset: initialScroll.offset, animated: false });
+  });
+  useEffect(() => {
+    if (!open) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    };
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  }, [open, close]);
   const getItemLayout = useCallback(
     (_: ArrayLike<OutlineRow> | null | undefined, index: number) => layouts[index],
     [layouts],
@@ -391,7 +409,7 @@ export function MessageNavigator({
         keyExtractor={outlineRowKey}
         getItemLayout={getItemLayout}
         initialScrollIndex={filter ? undefined : initialScroll.index || undefined}
-        contentOffset={filter ? undefined : contentOffset}
+        onContentSizeChange={restorePosition}
         onScroll={onScroll}
         scrollEventThrottle={32}
         keyboardShouldPersistTaps="handled"
