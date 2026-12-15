@@ -289,6 +289,9 @@ export const fr: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
+    quickDirections: en.agentStream.quickDirections,
+    quickActions: "Actions rapides",
     empty: "Commencez à discuter avec cet agent…",
     scrollToBottom: "Faire défiler vers le bas",
     historyLoadFailed: "Impossible de charger l’historique de l’agent",
