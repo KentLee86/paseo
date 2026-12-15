@@ -152,7 +152,7 @@ export interface VoiceSessionOptions {
   dictation?: {
     finalTimeoutMs?: number;
     stt?: Resolvable<SpeechToTextProvider | null>;
-    sttLanguage?: string;
+    sttLanguage?: Resolvable<string>;
     getSpeechReadiness?: () => SpeechReadinessSnapshot;
   };
 }
