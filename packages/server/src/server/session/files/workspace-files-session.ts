@@ -389,6 +389,10 @@ export class WorkspaceFilesSession {
         }
       }
     } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      let message = getErrorMessage(error);
+      if (code === "ENOENT") message = "File or folder no longer exists";
+      if (code === "ENOTDIR") message = "A parent path is not a directory";
       this.logger.error(
         { err: error, cwd, path: requestedPath },
         `Failed to fulfill file explorer request for workspace ${cwd}`,
@@ -402,7 +406,7 @@ export class WorkspaceFilesSession {
             mode,
             directory: null,
             file: null,
-            error: getErrorMessage(error),
+            error: message,
             requestId,
           },
         },

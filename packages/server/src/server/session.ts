@@ -689,7 +689,7 @@ export interface SessionOptions {
   dictation?: {
     finalTimeoutMs?: number;
     stt?: Resolvable<SpeechToTextProvider | null>;
-    sttLanguage?: string;
+    sttLanguage?: Resolvable<string>;
     getSpeechReadiness?: () => SpeechReadinessSnapshot;
   };
   serverId?: string;

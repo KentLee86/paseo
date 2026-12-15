@@ -58,6 +58,7 @@ import { retainWorkspaceTabMeasuredWidth } from "@/screens/workspace/workspace-t
 import { useWorkspaceTabsScroll } from "@/screens/workspace/workspace-tabs-scroll";
 import {
   WorkspaceTabPresentationResolver,
+  WorkspaceTabBackgroundWork,
   WorkspaceTabIcon,
   type WorkspaceTabPresentation,
 } from "@/screens/workspace/workspace-tab-presentation";
@@ -721,6 +722,7 @@ function TabHandleContent({
           {presentation.label}
         </Text>
       ) : null}
+      <WorkspaceTabBackgroundWork backgroundWork={presentation.backgroundWork} />
       {/* The dot is a laid-out sibling of the label, not an overlay, so a truncated label ends
           before it instead of running underneath it. */}
       {presentation.modified ? (
