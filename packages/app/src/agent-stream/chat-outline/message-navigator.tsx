@@ -6,6 +6,7 @@ import {
   FlatList,
   View,
   useWindowDimensions,
+  type AccessibilityActionEvent,
   type ListRenderItem,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -33,6 +34,7 @@ import {
 import type { ChatOutlinePrompt } from "./model";
 
 import type { ChatOutline } from "./use-chat-outline";
+const activation = [{ name: "activate" }] as const;
 const outlineRowKey = (row: OutlineRow) => row.key;
 const OUTLINE_HEIGHT_FRACTION = 0.7;
 const SCRUB_PREVIEW_ROW_HEIGHT = 42;
@@ -320,22 +322,32 @@ export function MessageNavigator({
   // Web pan translation restarts at activation. Count from the original press instead.
   const pressY = useRef(0);
   const showScrubPeek = useCallback(() => setScrubPeeking(true), []);
-  const scrubGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .maxPointers(1)
-        .activeOffsetY([-10, 10])
-        .failOffsetX([-18, 18])
-        .runOnJS(true)
-        .onBegin(({ absoluteY }) => {
-          pressY.current = absoluteY;
-          showScrubPeek();
-        })
-        .onStart(({ absoluteY }) => startScrub(absoluteY - pressY.current))
-        .onUpdate(({ absoluteY }) => moveScrub(absoluteY - pressY.current))
-        .onFinalize((_, success) => finishScrub(success)),
-    [finishScrub, moveScrub, showScrubPeek, startScrub],
-  );
+  const tapList = useStableEvent(openList);
+  const scrubGesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .maxPointers(1)
+      .activeOffsetY([-10, 10])
+      .failOffsetX([-18, 18])
+      .runOnJS(true)
+      .onBegin(({ absoluteY }) => {
+        pressY.current = absoluteY;
+        showScrubPeek();
+      })
+      .onStart(({ absoluteY }) => startScrub(absoluteY - pressY.current))
+      .onUpdate(({ absoluteY }) => moveScrub(absoluteY - pressY.current))
+      .onFinalize((_, success) => finishScrub(success));
+    const tap = Gesture.Tap()
+      .maxDuration(300)
+      .maxDistance(10)
+      .runOnJS(true)
+      .onEnd((_, success) => {
+        if (success) tapList();
+      });
+    return Gesture.Exclusive(pan, tap);
+  }, [finishScrub, moveScrub, showScrubPeek, startScrub, tapList]);
+  const activate = useStableEvent((event: AccessibilityActionEvent) => {
+    if (event.nativeEvent.actionName === "activate") tapList();
+  });
 
   const listStyle = useMemo(() => {
     const lastRow = layouts.at(-1);
@@ -394,17 +406,20 @@ export function MessageNavigator({
     <>
       <View pointerEvents="box-none" style={[styles.bottomControls, { bottom }]}>
         <GestureDetector gesture={scrubGesture}>
-          <View collapsable={false} style={open || scrubPeeking ? undefined : styles.idleControl}>
-            <Button
-              accessibilityLabel={title}
-              accessibilityState={expandedState}
-              leftIcon={List}
-              onPress={openList}
-              onLongPress={showScrubPeek}
-              style={styles.floatingButton}
-              testID="desktop-chat-outline-scrub"
-              variant="secondary"
-            />
+          <View
+            collapsable={false}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={title}
+            accessibilityState={expandedState}
+            accessibilityActions={activation}
+            onAccessibilityAction={activate}
+            style={open || scrubPeeking ? undefined : styles.idleControl}
+            testID="desktop-chat-outline-scrub"
+          >
+            <View pointerEvents="none" style={styles.floatingButton}>
+              <List size={21} color={styles.heading.color} />
+            </View>
           </View>
         </GestureDetector>
         {!scrubPeeking || open || prompts.length < 2 || previewRadius < 0 ? null : (
@@ -430,6 +445,9 @@ const styles = StyleSheet.create((theme) => ({
   },
   idleControl: { opacity: 0.72 },
   floatingButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: theme.colors.surface2,
     width: 46,
     height: 46,
     borderRadius: 23,
