@@ -16,7 +16,7 @@ export interface SidebarGroupVisibilityInput<T> {
 
 export interface SidebarGroupVisibility<T> {
   /**
-   * The open workspace when the collapsed limit would hide it. Rendered before `visibleItems`,
+   * The open workspace when the collapsed limit would hide it in the Pinned section. Rendered before `visibleItems`,
    * out of group order, outside any drag list. Never also present in `visibleItems`.
    */
   leadingItem: T | null;
@@ -61,11 +61,13 @@ export function selectSidebarGroupVisibility<T extends SidebarGroupItem>(
   let canToggle = false;
 
   items.forEach((item, index) => {
+    const isOpen = isOpenWorkspace(item, selection);
     const inBaseline =
-      index < limit || (policy.kind === "workspaces" && policy.getStatusBucket(item) !== "done");
+      index < limit ||
+      (policy.kind === "workspaces" && (isOpen || policy.getStatusBucket(item) !== "done"));
     if (inBaseline) {
       baseline.push(item);
-    } else if (leadingItem === null && isOpenWorkspace(item, selection)) {
+    } else if (leadingItem === null && isOpen) {
       leadingItem = item;
     } else {
       canToggle = true;

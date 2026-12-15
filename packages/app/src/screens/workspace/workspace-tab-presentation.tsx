@@ -6,7 +6,11 @@ import Check from "lucide-react-native/icons/check";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import invariant from "tiny-invariant";
-import { getPanelRegistration, type PanelIconProps } from "@/panels/panel-registry";
+import {
+  getPanelRegistration,
+  type PanelDescriptor,
+  type PanelIconProps,
+} from "@/panels/panel-registry";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
 import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import type { SurfaceBackdrop } from "@/styles/surface-backdrop";
@@ -25,6 +29,7 @@ export interface WorkspaceTabPresentation {
   titleState: "ready" | "loading";
   icon: React.ComponentType<PanelIconProps>;
   statusBucket: SidebarStateBucket | null;
+  backgroundWork?: PanelDescriptor["backgroundWork"];
 }
 
 interface WorkspaceTabPresentationResolverProps {
@@ -97,12 +102,14 @@ function WorkspaceTabPresentationResolverInner({
       titleState: descriptor.titleState,
       icon: descriptor.icon,
       statusBucket: descriptor.statusBucket,
+      backgroundWork: descriptor.backgroundWork,
     }),
     [
       descriptor.icon,
       label,
       tooltip,
       descriptor.statusBucket,
+      descriptor.backgroundWork,
       descriptor.subtitle,
       descriptor.titleState,
       tab.key,
@@ -151,6 +158,22 @@ export function WorkspaceTabIcon({
     >
       <Icon size={size} color={iconColor} strokeWidth={strokeWidth} />
     </StatusIcon>
+  );
+}
+
+export function WorkspaceTabBackgroundWork({
+  backgroundWork,
+}: Pick<WorkspaceTabPresentation, "backgroundWork">): ReactElement | null {
+  if (!backgroundWork) return null;
+
+  return (
+    <Text
+      accessibilityLabel={backgroundWork.label}
+      style={styles.backgroundWorkCount}
+      testID="tab-background-work-count"
+    >
+      {backgroundWork.count}
+    </Text>
   );
 }
 
@@ -207,6 +230,7 @@ export function WorkspaceTabOptionRow({
                     : presentation.label}
                 </Text>
               </View>
+              <WorkspaceTabBackgroundWork backgroundWork={presentation.backgroundWork} />
             </>
           );
         }}
@@ -227,6 +251,17 @@ export function WorkspaceTabOptionRow({
 }
 
 const styles = StyleSheet.create((theme) => ({
+  backgroundWorkCount: {
+    borderRadius: theme.borderRadius.full,
+    backgroundColor: theme.colors.surface2,
+    color: theme.colors.foregroundMuted,
+    fontSize: 10,
+    lineHeight: 14,
+    minWidth: 14,
+    paddingHorizontal: 3,
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
+  },
   iconActive: {
     color: theme.colors.foreground,
   },

@@ -4,7 +4,7 @@ import { isWeb } from "@/constants/platform";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { planTimelinePromptJump } from "@/timeline/timeline-sync-plan";
-import type { StreamItem } from "@/types/stream";
+import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
 import type { StreamViewportHandle } from "../strategy";
 import {
   createActivePromptPublisher,
@@ -13,8 +13,8 @@ import {
   type ActivePromptSource,
   type ChatOutlinePrompt,
 } from "./model";
+import { useAssistantOutline } from "./use-assistant-outline";
 
-const NO_PROMPTS: ChatOutlinePrompt[] = [];
 const NO_STREAM_ITEMS: StreamItem[] = [];
 
 interface PendingPromptJump {
@@ -28,6 +28,8 @@ export interface UseChatOutlineInput {
   agentId: string;
   serverId: string;
   timelineEpoch: string | null;
+  rewindSeq?: number | null;
+  assistantOutlineEnabled?: boolean;
   tail: StreamItem[];
   head: StreamItem[] | undefined;
   enabled: boolean;
@@ -58,9 +60,13 @@ function latestPromptSeqIn(items: StreamItem[], timelineEpoch: string | null): n
 function findLoadedItem(
   tail: StreamItem[],
   head: StreamItem[],
-  predicate: (item: StreamItem) => boolean,
+  epoch: string | null,
+  seq: number,
 ): StreamItem | undefined {
-  return tail.find(predicate) ?? head.find(predicate);
+  const matches = (item: StreamItem) =>
+    item.timelineCursor?.epoch === epoch &&
+    (item.timelineCursor.seq === seq || item.timelineCursor.anchorSeq === seq);
+  return tail.find(matches) ?? head.find(matches);
 }
 
 export function useChatOutline({
@@ -70,12 +76,19 @@ export function useChatOutline({
   tail,
   head,
   enabled,
+  rewindSeq = null,
+  assistantOutlineEnabled = enabled,
   viewportRef,
   onJumpError,
   mountedHistoryMessageIds,
   revealLoadedMessage,
 }: UseChatOutlineInput): ChatOutline {
-  const [index, setIndex] = useState<AgentTimelinePromptIndexPayload | null>(null);
+  const scope = JSON.stringify([serverId, agentId, timelineEpoch, rewindSeq]);
+  const [indexResult, setIndex] = useState<{
+    scope: string;
+    payload: AgentTimelinePromptIndexPayload;
+  } | null>(null);
+  const index = enabled && indexResult?.scope === scope ? indexResult.payload : null;
   const [pendingJump, setPendingJump] = useState<PendingPromptJump | null>(null);
   const [activePrompt] = useState(createActivePromptPublisher);
   const readingSeqRef = useRef<number | null>(null);
@@ -84,7 +97,6 @@ export function useChatOutline({
   // A disabled outline (every native viewport) must not pay for the timeline per delta.
   const loadedTail = enabled ? tail : NO_STREAM_ITEMS;
   const loadedHead = enabled ? (head ?? NO_STREAM_ITEMS) : NO_STREAM_ITEMS;
-  const prompts = enabled ? (index?.prompts ?? NO_PROMPTS) : NO_PROMPTS;
 
   // The viewed timeline already owns live delivery and reconnect catch-up. Its complete
   // loaded items (including rows outside the mounted window) invalidate the prompt index.
@@ -95,7 +107,18 @@ export function useChatOutline({
   );
   const latestPromptSeq = Math.max(tailPromptSeq, latestPromptSeqIn(loadedHead, timelineEpoch));
 
-  useEffect(() => setIndex(null), [agentId, enabled, serverId, timelineEpoch]);
+  const assistantEntries = useAssistantOutline({
+    agentId,
+    serverId,
+    epoch:
+      assistantOutlineEnabled && index?.prompts.length === 0 && latestPromptSeq < 0
+        ? timelineEpoch
+        : null,
+    scope,
+    tail,
+    head,
+  });
+  const prompts = index?.prompts.length ? index.prompts : assistantEntries;
 
   // Only a timeline the daemon has served can be indexed. A draft's optimistic stream has no
   // epoch, and its id names no agent the daemon knows.
@@ -117,7 +140,7 @@ export function useChatOutline({
             requestId === nextIndexRequestIdRef.current &&
             shouldAcceptPromptIndexEpoch(timelineEpoch, payload.epoch)
           ) {
-            setIndex(payload);
+            setIndex({ scope, payload });
           }
           return undefined;
         })
@@ -127,7 +150,7 @@ export function useChatOutline({
     return () => {
       active = false;
     };
-  }, [agentId, enabled, serverId, timelineEpoch, latestPromptSeq]);
+  }, [agentId, enabled, serverId, timelineEpoch, latestPromptSeq, scope]);
 
   // The transcript resolves display rows (including Markdown blocks and plugin cards) to
   // timeline positions. The outline uses the complete index, including unloaded prompts.
@@ -145,7 +168,7 @@ export function useChatOutline({
     setPendingJump(null);
     readingSeqRef.current = null;
     activePrompt.publish(null);
-  }, [activePrompt, agentId, timelineEpoch]);
+  }, [activePrompt, scope]);
 
   // The transcript reports its reading position long before the index arrives, and a reader
   // who never scrolls would otherwise sit on an unmarked rail.
@@ -155,22 +178,19 @@ export function useChatOutline({
 
   useEffect(() => {
     if (pendingJump === null) return;
-    const target = findLoadedItem(
-      loadedTail,
-      loadedHead,
-      (item) => item.timelineCursor?.seq === pendingJump.seq,
-    );
+    const target = findLoadedItem(loadedTail, loadedHead, timelineEpoch, pendingJump.seq);
     if (target) {
       if (pendingJump.hasScrolled) return;
+      const messageId = getStreamItemMessageId(target);
       const isMounted =
         mountedHistoryMessageIds === undefined ||
-        mountedHistoryMessageIds.has(target.id) ||
+        mountedHistoryMessageIds.has(messageId) ||
         loadedHead.includes(target);
       if (!isMounted) {
-        revealLoadedMessage?.(target.id);
+        revealLoadedMessage?.(messageId);
         return;
       }
-      viewportRef.current?.scrollToMessage?.(target.id);
+      viewportRef.current?.scrollToMessage?.(messageId);
       setPendingJump((current) => {
         if (current?.requestId !== pendingJump.requestId) return current;
         return { ...current, hasScrolled: true };
@@ -184,24 +204,26 @@ export function useChatOutline({
     mountedHistoryMessageIds,
     pendingJump,
     revealLoadedMessage,
+    timelineEpoch,
     viewportRef,
   ]);
 
   const jumpToPrompt = useStableEvent((seq: number) => {
     nextJumpRequestIdRef.current += 1;
     setPendingJump(null);
-    const loaded = findLoadedItem(
-      loadedTail,
-      loadedHead,
-      (item) => item.timelineCursor?.seq === seq,
-    );
+    const loaded = findLoadedItem(loadedTail, loadedHead, timelineEpoch, seq);
     if (loaded) {
-      if (revealLoadedMessage?.(loaded.id)) {
+      const messageId = getStreamItemMessageId(loaded);
+      const isMounted =
+        mountedHistoryMessageIds === undefined ||
+        mountedHistoryMessageIds.has(messageId) ||
+        loadedHead.includes(loaded);
+      if (revealLoadedMessage?.(messageId) || !isMounted) {
         const requestId = nextJumpRequestIdRef.current;
         setPendingJump({ requestId, seq, fetchSettled: true, hasScrolled: false });
         return;
       }
-      viewportRef.current?.scrollToMessage?.(loaded.id);
+      viewportRef.current?.scrollToMessage?.(messageId);
       return;
     }
     if (!index) return;
