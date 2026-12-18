@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   appendAndroidShare,
+  buildShareProjectKey,
   filterShareDestinations,
   getShareChatDate,
   isAndroidShareLink,
   isSmallJobsProject,
+  moveShareFavoriteKey,
   parseAndroidShare,
+  sortShareProjectRows,
+  toggleShareFavoriteKey,
 } from "./android-share-model";
 
 describe("Android share intake", () => {
@@ -66,5 +70,49 @@ describe("Android share intake", () => {
     expect(isAndroidShareLink("paseo://expo-sharing")).toBe(true);
     expect(isAndroidShareLink("/expo-sharing/")).toBe(true);
     expect(isAndroidShareLink("paseo://h/host/agent/123")).toBe(false);
+  });
+
+  it("toggles, reorders, and ranks favorited share projects", () => {
+    const kAlpha = buildShareProjectKey("srv-1", "alpha");
+    const kBeta = buildShareProjectKey("srv-1", "beta");
+    const kSmall = buildShareProjectKey("srv-1", "small-jobs");
+    const kOfflineFav = buildShareProjectKey("srv-2", "gamma");
+
+    let favs = toggleShareFavoriteKey([], kBeta);
+    favs = toggleShareFavoriteKey(favs, kAlpha);
+    favs = toggleShareFavoriteKey(favs, kOfflineFav);
+    expect(favs).toEqual([kBeta, kAlpha, kOfflineFav]);
+
+    // Move kAlpha up past kBeta
+    favs = moveShareFavoriteKey(favs, kAlpha, "up");
+    expect(favs).toEqual([kAlpha, kBeta, kOfflineFav]);
+
+    // Visible-aware move: when kBeta is hidden, moving kOfflineFav up skips straight above kAlpha
+    expect(moveShareFavoriteKey(favs, kOfflineFav, "up", [kAlpha, kOfflineFav])).toEqual([
+      kOfflineFav,
+      kAlpha,
+      kBeta,
+    ]);
+
+    const sorted = sortShareProjectRows(
+      [
+        { key: kOfflineFav, isOnline: false, preferred: false, title: "Gamma" },
+        { key: kSmall, isOnline: true, preferred: true, title: "small-jobs" },
+        { key: kBeta, isOnline: true, preferred: false, title: "Beta" },
+        { key: kAlpha, isOnline: true, preferred: false, title: "Alpha" },
+        { key: "srv-1:zebra", isOnline: true, preferred: false, title: "Zebra" },
+      ],
+      favs,
+    );
+    expect(sorted.map((row) => row.key)).toEqual([
+      kAlpha,
+      kBeta,
+      kSmall,
+      "srv-1:zebra",
+      kOfflineFav,
+    ]);
+
+    // Unfavoriting removes the key
+    expect(toggleShareFavoriteKey(favs, kAlpha)).toEqual([kBeta, kOfflineFav]);
   });
 });

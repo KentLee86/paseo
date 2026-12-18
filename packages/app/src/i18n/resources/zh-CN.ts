@@ -17,6 +17,10 @@ export const zhCN: TranslationResources = {
     unreadable: "无法读取分享的内容。",
     disconnected: "请连接此主机后重试。",
     fileFailed: "无法附加 {{name}}。{{error}}",
+    favoriteProject: "收藏项目",
+    unfavoriteProject: "取消收藏项目",
+    moveFavoriteUp: "上移收藏项目",
+    moveFavoriteDown: "下移收藏项目",
   },
   pluginCombobox: {
     searching: "搜索中…",

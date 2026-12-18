@@ -17,6 +17,10 @@ export const ko: TranslationResources = {
     unreadable: "공유한 내용을 읽을 수 없습니다.",
     disconnected: "이 호스트에 연결한 뒤 다시 시도하세요.",
     fileFailed: "{{name}}을 첨부하지 못했습니다. {{error}}",
+    favoriteProject: "프로젝트 즐겨찾기",
+    unfavoriteProject: "프로젝트 즐겨찾기 해제",
+    moveFavoriteUp: "즐겨찾기 순서 위로",
+    moveFavoriteDown: "즐겨찾기 순서 아래로",
   },
   pluginCombobox: {
     searching: "검색 중…",

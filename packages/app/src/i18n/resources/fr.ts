@@ -17,6 +17,10 @@ export const fr: TranslationResources = {
     unreadable: "Impossible de lire le contenu partagé.",
     disconnected: "Connectez-vous à cet hôte et réessayez.",
     fileFailed: "Impossible de joindre {{name}}. {{error}}",
+    favoriteProject: "Ajouter le projet aux favoris",
+    unfavoriteProject: "Retirer le projet des favoris",
+    moveFavoriteUp: "Monter le projet favori",
+    moveFavoriteDown: "Descendre le projet favori",
   },
   pluginCombobox: {
     searching: "Recherche…",
