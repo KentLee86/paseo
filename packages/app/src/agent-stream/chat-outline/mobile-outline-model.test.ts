@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildOutlineRows,
   captureOutlineAnchor,
+  filterOutlinePrompts,
   formatOutlineTimestamp,
   layoutOutlineRows,
   restoreOutlineAnchor,
@@ -31,6 +32,25 @@ describe("mobile outline rows", () => {
       "day:2026-12-04",
       "1",
     ]);
+  });
+
+  it("finds fuzzy matches and leaves date grouping in timeline order", () => {
+    const prompts = [
+      { ...prompt(1, 4), preview: "Zephyr dialog opening" },
+      { ...prompt(2, 5), preview: "Unrelated update" },
+      { ...prompt(3, 5), preview: "Zephyr dialog closing" },
+    ];
+
+    expect(filterOutlinePrompts(prompts, "zph dlg").map((entry) => entry.seq)).toEqual([1, 3]);
+    expect(filterOutlinePrompts(prompts, "zephry").map((entry) => entry.seq)).toEqual([1, 3]);
+    expect(buildOutlineRows(filterOutlinePrompts(prompts, "zph")).map((row) => row.key)).toEqual([
+      "day:2026-12-05",
+      "3",
+      "day:2026-12-04",
+      "1",
+    ]);
+    expect(filterOutlinePrompts(prompts, "")).toBe(prompts);
+    expect(filterOutlinePrompts(prompts, "qxyz")).toEqual([]);
   });
 
   it("restores the same prompt and offset after newer prompts arrive", () => {
