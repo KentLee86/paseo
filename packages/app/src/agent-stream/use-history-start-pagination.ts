@@ -8,6 +8,7 @@ import {
 
 export function useHistoryStartPagination(input: {
   initiallyVisible: boolean;
+  fillOnMount?: boolean;
   read: () => HistoryStartPaginationInput | null;
   load: () => Promise<boolean>;
   scheduleSettle: () => void;
@@ -23,6 +24,7 @@ export function useHistoryStartPagination(input: {
   if (!controller.current) {
     controller.current = createHistoryStartPagination({
       initiallyVisible: input.initiallyVisible,
+      fillOnMount: input.fillOnMount,
       read,
       load,
       scheduleSettle,

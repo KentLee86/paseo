@@ -1892,6 +1892,7 @@ export const ar: TranslationResources = {
     chooseModelForCommands: "اختر نموذجًا لعرض الأوامر",
   },
   loadOlderHistory: {
+    load: "الرسائل السابقة",
     failed: "تعذر تحميل السجل الأقدم",
   },
   imageAttachmentPicker: {

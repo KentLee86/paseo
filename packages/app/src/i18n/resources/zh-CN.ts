@@ -1857,6 +1857,7 @@ export const zhCN: TranslationResources = {
     chooseModelForCommands: "选择模型以查看命令",
   },
   loadOlderHistory: {
+    load: "更早的消息",
     failed: "无法加载更早历史",
   },
   imageAttachmentPicker: {

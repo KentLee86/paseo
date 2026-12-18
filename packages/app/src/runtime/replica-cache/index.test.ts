@@ -233,6 +233,50 @@ function timeline(text = "Cached") {
   };
 }
 
+it("persists at most 50 rows of a 600-item turn and never claims the discarded prefix", async () => {
+  const storage = new MemoryStorage();
+  const writer = createCache(storage);
+  const items: StreamItem[] = Array.from({ length: 600 }, (_, index) => ({
+    ...timelineItem(`row-${index}`),
+    id: `row-${index}`,
+    timelineCursor: { epoch: "epoch-1", seq: index + 1, anchorSeq: index + 1 },
+  }));
+  writer.commitTimeline(SERVER_ID, "agent-1", {
+    ...timeline(),
+    items,
+    range: { epoch: "epoch-1", startSeq: 1, endSeq: 600 },
+  });
+  await writer.flush();
+  const persisted: { items: unknown[] } = JSON.parse(requireTimelineRow(storage).payload);
+  expect(persisted.items).toHaveLength(50);
+  const restored = await createCache(storage).readTimeline(SERVER_ID, "agent-1");
+  expect(restored?.items).toHaveLength(50);
+  expect(restored?.items[0]?.id).toBe("row-550");
+  expect(restored?.items.at(-1)?.id).toBe("row-599");
+  expect(restored?.range).toBeNull();
+});
+
+it("bounds a legacy whole-turn cache on first read after upgrading", async () => {
+  const storage = new MemoryStorage();
+  const writer = createCache(storage);
+  writer.commitTimeline(SERVER_ID, "agent-1", timeline());
+  await writer.flush();
+  const row = requireTimelineRow(storage);
+  const payload = JSON.parse(row.payload);
+  payload.items = Array.from({ length: 600 }, (_, index) => ({
+    ...payload.items[0],
+    id: `legacy-${index}`,
+  }));
+  storage.rows.set(`${row.serverId}:${row.kind}:${row.id}`, {
+    ...row,
+    payload: JSON.stringify(payload),
+  });
+  const restored = await createCache(storage).readTimeline(SERVER_ID, "agent-1");
+  expect(restored?.items).toHaveLength(50);
+  expect(restored?.items[0]?.id).toBe("legacy-550");
+  expect(restored?.range).toBeNull();
+});
+
 async function cacheMultiByteTimelineAfterOtherHost(
   storage: MemoryStorage,
   maxBytes?: number,
@@ -348,7 +392,7 @@ async function expectLegacyWorkspaceRefresh({
 }
 
 describe("ReplicaCache", () => {
-  it("persists the complete newest turn beyond the cache item target", async () => {
+  it("bounds the newest turn at the cache item target", async () => {
     const storage = new MemoryStorage();
     const writer = createCache(storage);
     const items = Array.from({ length: 60 }, (_, index) => ({
@@ -359,7 +403,7 @@ describe("ReplicaCache", () => {
     writer.commitTimeline(SERVER_ID, "agent-1", { ...timeline(), items });
     await writer.flush();
     const restored = await createCache(storage).readTimeline(SERVER_ID, "agent-1");
-    expect(restored?.items.map((item) => item.id)).toEqual(items.map((item) => item.id));
+    expect(restored?.items.map((item) => item.id)).toEqual(items.slice(-50).map((item) => item.id));
     expect(restored?.range).toBeNull();
   });
 

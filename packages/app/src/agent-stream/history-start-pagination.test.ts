@@ -14,12 +14,13 @@ const initial: HistoryStartPaginationInput = {
   progressKey: "20",
 };
 
-function harness(initiallyVisible = false) {
+function harness(initiallyVisible = false, fillOnMount = true) {
   let geometry = { ...initial };
   const requests: Array<(value: boolean) => void> = [];
   let settles = 0;
   const pagination = createHistoryStartPagination({
     initiallyVisible,
+    fillOnMount,
     read: () => geometry,
     load: () => new Promise<boolean>((resolve) => requests.push(resolve)),
     changed: () => {},
@@ -41,6 +42,16 @@ function harness(initiallyVisible = false) {
 }
 
 describe("history start pagination", () => {
+  it("reveals a short first page without loading more until the reader asks", async () => {
+    const h = harness(false, false);
+    h.pagination.update();
+    h.set({ progressKey: "30" });
+    expect(h.requests).toHaveLength(0);
+    expect(h.pagination.state).toEqual({ status: "dormant", visible: true });
+    h.pagination.rearm();
+    expect(h.requests).toHaveLength(1);
+    h.pagination.dispose();
+  });
   it("waits for a delayed request and its committed page before settling", async () => {
     const h = harness();
     h.pagination.update();
