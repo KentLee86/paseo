@@ -182,6 +182,7 @@ export const ptBR: TranslationResources = {
       accessibilityLabel: "Enviar mensagem ao agente...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "Tela cheia",
+      imageQuality: { low: "Reduzida", standard: "Normal", original: "Original" },
       clearText: "Limpar texto da mensagem",
       exitFullscreen: "Sair da tela cheia",
       focusHint: "{{shortcut}} para focar",
