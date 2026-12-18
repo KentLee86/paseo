@@ -1503,6 +1503,8 @@ export const zhCN: TranslationResources = {
         rename: "重命名 workspace",
         pin: "置顶",
         unpin: "取消置顶",
+        moveToTop: "移到顶部",
+        moveToBottom: "移到底部",
         pinInProject: "在项目内置顶",
         unpinInProject: "取消项目内置顶",
         select: "选择",

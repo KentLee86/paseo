@@ -21,6 +21,7 @@ import {
   type SidebarShortcutSection,
 } from "@/utils/sidebar-shortcuts";
 import { applySharedWorkspaceOrder } from "./workspace-manual-order";
+import { compareProjectPinOrder } from "./project-workspace-pin";
 import { statusWorkspaceGroups, type SidebarWorkspaceGroup } from "./sidebar-labels";
 import { resolveUngroupedSortForHosts, type SidebarSort } from "./sidebar-sort";
 
@@ -88,15 +89,18 @@ export function buildSidebarStructuralProjection(input: {
         const target = entriesByKey.get(workspace.workspaceKey)?.projectPinned ? pinned : rest;
         target.push(workspace);
       }
-      pinned.sort((a, b) => {
-        const left = entriesByKey.get(a.workspaceKey)?.projectPinRank;
-        const right = entriesByKey.get(b.workspaceKey)?.projectPinRank;
-        if (left === undefined) return right === undefined ? 0 : 1;
-        if (right === undefined) return -1;
-        return (
-          left - right || (a.workspaceKey < b.workspaceKey ? -1 : a.workspaceKey > b.workspaceKey ? 1 : 0)
-        );
-      });
+      pinned.sort((left, right) =>
+        compareProjectPinOrder(
+          {
+            workspaceKey: left.workspaceKey,
+            rank: entriesByKey.get(left.workspaceKey)?.projectPinRank,
+          },
+          {
+            workspaceKey: right.workspaceKey,
+            rank: entriesByKey.get(right.workspaceKey)?.projectPinRank,
+          },
+        ),
+      );
       const ordered = input.manualWorkspaceOrder
         ? applySharedWorkspaceOrder(
             rest,

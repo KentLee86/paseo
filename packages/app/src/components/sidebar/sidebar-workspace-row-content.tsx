@@ -156,7 +156,8 @@ export type SidebarWorkspaceRowSubject = Pick<
   | "waitingOn"
   | "heartbeatCount"
   | "prHint"
->;
+> &
+  Partial<Pick<SidebarWorkspaceEntry, "projectPinned" | "pinnedAt">>;
 
 export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowContent({
   workspace,

@@ -1543,6 +1543,8 @@ export const fr: TranslationResources = {
         rename: "Renommer l’espace de travail",
         pin: "Épingler en haut",
         unpin: "Désépingler",
+        moveToTop: "Déplacer tout en haut",
+        moveToBottom: "Déplacer tout en bas",
         pinInProject: "Épingler dans le projet",
         unpinInProject: "Désépingler du projet",
         select: "Sélectionner",

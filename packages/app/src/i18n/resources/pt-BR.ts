@@ -1540,6 +1540,8 @@ export const ptBR: TranslationResources = {
         rename: "Renomear workspace",
         pin: "Fixar no topo",
         unpin: "Desafixar",
+        moveToTop: "Mover para o topo",
+        moveToBottom: "Mover para o final",
         pinInProject: "Fixar no projeto",
         unpinInProject: "Desafixar do projeto",
         select: "Selecionar",
