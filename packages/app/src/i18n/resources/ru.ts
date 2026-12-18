@@ -182,6 +182,7 @@ export const ru: TranslationResources = {
       accessibilityLabel: "Написать агенту...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "Полный экран",
+      clearText: "Очистить текст сообщения",
       exitFullscreen: "Выйти из полноэкранного режима",
       focusHint: "{{shortcut}}, для фокуса",
       addAttachment: "Добавить вложение",

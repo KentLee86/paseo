@@ -182,6 +182,7 @@ export const ja: TranslationResources = {
       accessibilityLabel: "エージェントにメッセージ...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "全画面表示",
+      clearText: "入力内容を消去",
       exitFullscreen: "全画面表示を終了",
       focusHint: "{{shortcut}}でフォーカス",
       addAttachment: "添付ファイルを追加",
