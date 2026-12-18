@@ -68,13 +68,44 @@ export function buildSidebarStructuralProjection(input: {
   projects: SidebarProjectEntry[];
   pinnedKeys: PinnedSidebarKeys;
   pinnedWorkspaceOrder: string[];
+  groupMode?: SidebarGroupMode;
+  workspaceEntriesByKey?: ReadonlyMap<string, SidebarWorkspaceEntry>;
 }): SidebarStructuralProjection {
+  const pinnedGroups = splitPinnedSidebarGroups({
+    projects: input.projects,
+    keys: input.pinnedKeys,
+    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
+  });
+  if (input.groupMode === "project" && input.workspaceEntriesByKey) {
+    const entriesByKey = input.workspaceEntriesByKey;
+    pinnedGroups.unpinnedProjects = pinnedGroups.unpinnedProjects.map((project) => {
+      if (
+        !project.workspaces.some(
+          (workspace) => entriesByKey.get(workspace.workspaceKey)?.projectPinned,
+        )
+      ) {
+        return project;
+      }
+      const pinned: SidebarProjectEntry["workspaces"] = [];
+      const rest: SidebarProjectEntry["workspaces"] = [];
+      for (const workspace of project.workspaces) {
+        const target = entriesByKey.get(workspace.workspaceKey)?.projectPinned ? pinned : rest;
+        target.push(workspace);
+      }
+      pinned.sort((a, b) => {
+        const left = entriesByKey.get(a.workspaceKey)?.projectPinRank;
+        const right = entriesByKey.get(b.workspaceKey)?.projectPinRank;
+        if (left === undefined) return right === undefined ? 0 : 1;
+        if (right === undefined) return -1;
+        return (
+          left - right || (a.workspaceKey < b.workspaceKey ? -1 : a.workspaceKey > b.workspaceKey ? 1 : 0)
+        );
+      });
+      return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(rest) };
+    });
+  }
   return {
-    pinnedGroups: splitPinnedSidebarGroups({
-      projects: input.projects,
-      keys: input.pinnedKeys,
-      pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
-    }),
+    pinnedGroups,
     projectIconTargets: resolveSidebarProjectIconTargets(input.projects),
   };
 }
@@ -126,6 +157,8 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
     projects: input.projects,
     pinnedKeys: input.pinnedKeys,
     pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
+    groupMode: input.groupMode,
+    workspaceEntriesByKey: input.workspaceEntriesByKey,
   });
   const workspaceGroups = buildSidebarWorkspaceGroups(input);
   const shortcutModel = buildSidebarShortcutModel({

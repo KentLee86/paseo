@@ -275,8 +275,10 @@ export function SidebarModelProvider({
         projects: filteredProjects,
         pinnedKeys,
         pinnedWorkspaceOrder,
+        groupMode,
+        workspaceEntriesByKey: filteredWorkspaceEntriesByKey,
       }),
-    [filteredProjects, pinnedKeys, pinnedWorkspaceOrder],
+    [filteredProjects, pinnedKeys, pinnedWorkspaceOrder, groupMode, filteredWorkspaceEntriesByKey],
   );
   // Project mode renders rows from structural placements and reads entries per block/row, so
   // status updates must not rebuild workspaceGroups or shortcutModel in project mode.
