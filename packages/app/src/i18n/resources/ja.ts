@@ -2,6 +2,22 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ja: TranslationResources = {
+  androidShare: {
+    recentChats: "最近のチャットに共有",
+    projects: "プロジェクトを選択",
+    newAgent: "＋ 新しいエージェント",
+    searchChats: "チャットを検索",
+    searchProjects: "プロジェクトを検索",
+    files_one: "添付 {{count}} 件",
+    files_other: "添付 {{count}} 件",
+    adding: "下書きに追加中…",
+    noChats: "一致するチャットがありません。",
+    noProjects: "一致するプロジェクトがありません。",
+    untitled: "無題のチャット",
+    unreadable: "共有された内容を読み込めませんでした。",
+    disconnected: "このホストに接続してから再試行してください。",
+    fileFailed: "{{name}} を添付できませんでした。{{error}}",
+  },
   pluginCombobox: {
     searching: "検索中…",
     empty: "結果がありません",
