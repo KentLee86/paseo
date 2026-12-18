@@ -321,6 +321,7 @@ export const es: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
     quickDirections: en.agentStream.quickDirections,
     quickActions: "Acciones rápidas",
     empty: "Comience a chatear con este agente...",

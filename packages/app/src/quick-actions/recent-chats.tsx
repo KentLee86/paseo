@@ -1,0 +1,335 @@
+import { useState, useRef, useMemo, useEffect } from "react";
+import { View, FlatList, type ListRenderItemInfo } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import History from "lucide-react-native/icons/rotate-ccw-clock";
+import X from "lucide-react-native/icons/x";
+import * as Haptics from "expo-haptics";
+import { StyleSheet } from "react-native-unistyles";
+import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/shallow";
+import { AppearanceText as Text } from "@/appearance/text";
+import { Button } from "@/components/ui/button";
+import { CenteredDialog } from "@/components/ui/centered-dialog";
+import { PressHighlight } from "@/components/ui/press-highlight";
+import { supportsTouchHaptics } from "@/constants/touch-timing";
+import { useStableEvent } from "@/hooks/use-stable-event";
+import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
+import { resolveAgentLabel } from "@/panels/tab-labels";
+import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+import { selectAgentTurnPresentation, useSessionStore } from "@/stores/session-store";
+import { deriveSidebarStateBucket } from "@/utils/sidebar-agent-state";
+import { navigateToAgent } from "@/utils/navigate-to-agent";
+import { useOptionalToast } from "@/contexts/toast-context";
+import type { ChatVisit } from "./history";
+import { useVisits, useSnippets, agentFor, ensurePreview } from "./recent-store";
+import { visitKey, recentIndex, recentPosition } from "./recent-model";
+
+function PreviewText({ snippets }: { snippets: import("./recent-model").Snippets | undefined }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {" "}
+      {snippets?.sent ? (
+        <Text style={styles.snippet} numberOfLines={1}>
+          {t("agentStream.recentChats.sent")} ·{" "}
+          {snippets.sent.text || t("agentStream.recentChats.attachment")}
+        </Text>
+      ) : null}
+      {snippets?.reply ? (
+        <Text style={styles.reply} numberOfLines={1}>
+          {t("agentStream.recentChats.reply")} · {snippets.reply.text}
+        </Text>
+      ) : null}
+      {!snippets?.reply && !snippets?.sent ? (
+        <Text style={styles.snippet}>{t("agentStream.recentChats.empty")}</Text>
+      ) : null}
+    </>
+  );
+}
+
+function RecentItem({
+  visit,
+  current,
+  selected,
+  onSelect,
+}: {
+  visit: ChatVisit;
+  current: boolean;
+  selected: boolean;
+  onSelect?: (visit: ChatVisit) => void;
+}) {
+  const { t } = useTranslation();
+  const { serverId, agentId, workspaceId } = visit;
+  const online = useHostRuntimeIsConnected(serverId);
+  useEffect(() => {
+    ensurePreview(visit);
+  }, [visit, online]);
+  const snippets = useSnippets((state) => state[visitKey(visit)]);
+  const { name, workspace, status } = useSessionStore(
+    useShallow((state) => {
+      const session = state.sessions[serverId];
+      const agent = agentFor(session, agentId);
+      const ws = session?.workspaces.get(agent?.workspaceId ?? workspaceId);
+      const active = selectAgentTurnPresentation(session, agentId).isActive;
+      return {
+        name: resolveAgentLabel(agent?.title),
+        workspace: ws?.title || ws?.name || agent?.cwd.split(/[\\/]/).pop() || workspaceId,
+        status: agent
+          ? deriveSidebarStateBucket({
+              status: active ? "running" : agent.status,
+              pendingPermissionCount: agent.pendingPermissions.length,
+              backgroundWork: agent.backgroundWork,
+              waitingOn: agent.waitingOn,
+              requiresAttention: agent.requiresAttention,
+              attentionReason: agent.attentionReason,
+            })
+          : null,
+      };
+    }),
+  );
+  const choose = useStableEvent(() => onSelect?.(visit));
+  const label =
+    online && status ? getStatusBucketLabel(status, t) : t("common.connectionStatus.offline");
+  const content = (
+    <View style={[styles.item, selected && styles.selected]}>
+      <View style={styles.line}>
+        <Text numberOfLines={1} style={styles.workspace}>
+          {current ? t("agentStream.recentChats.current") + " · " : ""}
+          {workspace}
+        </Text>
+        <Text
+          style={[
+            styles.status,
+            online && status === "running" && styles.running,
+            online && (status === "failed" || status === "needs_input") && styles.urgent,
+          ]}
+        >
+          {label}
+        </Text>
+      </View>
+      <Text style={styles.title} numberOfLines={1}>
+        {name || snippets?.sent?.text || agentId.slice(0, 12)}
+      </Text>
+      <PreviewText snippets={snippets} />
+    </View>
+  );
+  return onSelect ? (
+    <PressHighlight accessibilityRole="button" testID={`recent-chat-${agentId}`} onPress={choose}>
+      {content}
+    </PressHighlight>
+  ) : (
+    content
+  );
+}
+
+interface Peek {
+  visits: ChatVisit[];
+  index: number;
+}
+export function RecentChats({
+  bottom,
+  width,
+  height,
+}: {
+  bottom: number;
+  width: number;
+  height: number;
+}) {
+  const { t } = useTranslation();
+  const toast = useOptionalToast();
+  const [open, setOpen] = useState(false);
+  const [peek, setPeek] = useState<Peek | null>(null);
+  const gestureState = useRef<Peek | null>(null);
+  const visits = useVisits();
+  const visible = useSessionStore(
+    useShallow((state) =>
+      visits.filter((v) => {
+        const session = state.sessions[v.serverId];
+        return session && !agentFor(session, v.agentId)?.archivedAt;
+      }),
+    ),
+  );
+  const close = useStableEvent(() => setOpen(false));
+  const show = useStableEvent(() => setOpen(true));
+  const choose = useStableEvent((visit: ChatVisit) => {
+    close();
+    if (visible[0] && visitKey(visit) === visitKey(visible[0])) return;
+    const session = useSessionStore.getState().sessions[visit.serverId];
+    if (!session || agentFor(session, visit.agentId)?.archivedAt) {
+      toast?.show(t("agentStream.recentChats.unavailable"));
+      return;
+    }
+    navigateToAgent({ ...visit, asTab: true });
+  });
+  const begin = useStableEvent(() => {
+    if (!visible.length) return;
+    gestureState.current = { visits: visible, index: 0 };
+    setPeek(gestureState.current);
+  });
+  const move = useStableEvent((distance: number) => {
+    const state = gestureState.current;
+    if (!state) return;
+    const index = recentIndex(distance, state.visits.length);
+    if (index === state.index) return;
+    gestureState.current = { ...state, index };
+    setPeek(gestureState.current);
+    if (supportsTouchHaptics) void Haptics.selectionAsync().catch(() => {});
+  });
+  const finish = useStableEvent((success: boolean) => {
+    const state = gestureState.current;
+    gestureState.current = null;
+    setPeek(null);
+    if (success && state && state.index > 0) choose(state.visits[state.index]);
+  });
+  const gesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .maxPointers(1)
+        .activeOffsetY([-10, 10])
+        .failOffsetX([-22, 22])
+        .runOnJS(true)
+        .onBegin(begin)
+        .onStart(({ translationY }) => move(translationY))
+        .onUpdate(({ translationY }) => move(translationY))
+        .onFinalize((_, success) => finish(success)),
+    [begin, move, finish],
+  );
+  const render = useStableEvent(({ item, index }: ListRenderItemInfo<ChatVisit>) => (
+    <RecentItem visit={item} current={index === 0} selected={index === 0} onSelect={choose} />
+  ));
+  const { inset, lift } = recentPosition(width);
+  const anchor = bottom + lift;
+  const space = height - anchor - 62;
+  const radius = space > 385 ? 1 : 0;
+  const title = t("agentStream.recentChats.title");
+  return (
+    <>
+      <View
+        style={[
+          styles.trigger,
+          { bottom: anchor + 2, marginRight: inset, opacity: peek || open ? 1 : 0.72 },
+        ]}
+      >
+        <GestureDetector gesture={gesture}>
+          <View collapsable={false}>
+            <Button
+              style={styles.button}
+              leftIcon={History}
+              accessibilityLabel={title}
+              onPress={show}
+              testID="recent-chats"
+            />
+          </View>
+        </GestureDetector>
+      </View>
+      {peek && !open && space > 95 ? (
+        <View
+          pointerEvents="none"
+          testID="recent-preview"
+          style={[
+            styles.preview,
+            {
+              bottom: anchor + 54,
+              width: Math.min(340, Math.max(1, width - 24)),
+              maxHeight: space,
+            },
+          ]}
+        >
+          <View style={styles.header}>
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.status}>
+              {peek.index + 1} / {peek.visits.length}
+            </Text>
+          </View>
+          {peek.visits
+            .slice(Math.max(0, peek.index - radius), peek.index + radius + 1)
+            .map((_, i, rows) => rows[rows.length - i - 1])
+            .map((v) => (
+              <RecentItem
+                key={visitKey(v)}
+                visit={v}
+                current={v === peek.visits[0]}
+                selected={v === peek.visits[peek.index]}
+              />
+            ))}
+        </View>
+      ) : null}
+      {open ? (
+        <CenteredDialog testID="recent-dialog" onClose={close} maxHeight="78%" avoidKeyboard>
+          <View style={styles.header}>
+            <Text accessibilityRole="header" style={styles.title}>
+              {title}
+            </Text>
+            <Button
+              leftIcon={X}
+              accessibilityLabel={t("common.actions.close")}
+              variant="ghost"
+              onPress={close}
+            />
+          </View>
+          <View style={styles.guide}>
+            <Text style={styles.hint}>{t("agentStream.recentChats.drag")}</Text>
+          </View>
+          <FlatList
+            data={visible}
+            keyExtractor={visitKey}
+            renderItem={render}
+            initialNumToRender={6}
+            windowSize={5}
+            keyboardShouldPersistTaps="handled"
+            style={styles.list}
+          />
+        </CenteredDialog>
+      ) : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create((theme) => ({
+  trigger: { position: "absolute", right: theme.spacing[3] },
+  button: { width: 42, height: 42, borderRadius: 21, ...theme.shadow.sm },
+  preview: {
+    position: "absolute",
+    right: theme.spacing[3],
+    borderRadius: theme.borderRadius.xl,
+    backgroundColor: theme.colors.surface1,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    overflow: "hidden",
+    ...theme.shadow.sm,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: theme.spacing[4],
+    paddingVertical: theme.spacing[2],
+  },
+  list: { flexShrink: 1 },
+  item: {
+    gap: theme.spacing[1],
+    paddingVertical: theme.spacing[2],
+    paddingHorizontal: theme.spacing[4],
+    borderTopWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  selected: {
+    backgroundColor: theme.colors.surface3,
+    borderLeftWidth: 3,
+    borderLeftColor: theme.colors.accent,
+  },
+  line: { flexDirection: "row", alignItems: "center", gap: theme.spacing[2] },
+  title: { fontWeight: "600", fontSize: theme.fontSize.content, color: theme.colors.foreground },
+  workspace: { flex: 1, color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
+  status: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm, fontWeight: "600" },
+  running: { color: theme.colors.accent },
+  urgent: { color: theme.colors.destructive },
+  guide: { paddingHorizontal: theme.spacing[4] },
+  hint: {
+    paddingBottom: theme.spacing[3],
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.foregroundMuted,
+  },
+  snippet: { fontSize: theme.fontSize.sm, color: theme.colors.foregroundMuted },
+  reply: { fontSize: theme.fontSize.sm, color: theme.colors.foreground },
+}));

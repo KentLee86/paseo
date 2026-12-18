@@ -1,3 +1,4 @@
+import { rememberVisit } from "./recent-store";
 import { useEffect } from "react";
 import { useActionHandler } from "@/actions";
 import { isAndroid } from "@/constants/platform";
@@ -33,7 +34,11 @@ export function useChatNavigation({
   const agentId = active?.target.kind === "agent" ? active.target.agentId : null;
   const focused = isAndroid && enabled && !!agentId;
   useEffect(() => {
-    if (focused && agentId) history.record({ serverId, workspaceId, agentId });
+    if (focused && agentId) {
+      const visit = { serverId, workspaceId, agentId };
+      history.record(visit);
+      rememberVisit(visit);
+    }
   }, [focused, agentId, serverId, workspaceId]);
 
   useActionHandler(
