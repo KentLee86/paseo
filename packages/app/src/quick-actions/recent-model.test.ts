@@ -112,3 +112,8 @@ describe("chatTailClearance", () => {
     expect(chatTailClearance(180, 48)).toBe(180);
   });
 });
+
+it("avoids the center scroll arrow when the outline is present", () => {
+  expect(scrollArrowPosition(375, 54).lift).toBe(56);
+  expect(scrollArrowPosition(388, 54).lift).toBe(0);
+});
