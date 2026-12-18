@@ -3,6 +3,7 @@ import {
   combineVisits,
   restoreVisits,
   recentPosition,
+  chatTailClearance,
   recentIndex,
   recentMessageTime,
   recentPreviewRadius,
@@ -91,5 +92,13 @@ describe("recent chat metadata", () => {
     expect(recentPreviewRadius(410, 1)).toBe(0);
     expect(recentPreviewRadius(500, 1)).toBe(1);
     expect(recentPreviewRadius(500, 1.4)).toBe(0);
+  });
+});
+
+describe("chatTailClearance", () => {
+  it("keeps the last row above both control layouts without shrinking larger gaps", () => {
+    expect(chatTailClearance(56, 48, 376)).toBe(102);
+    expect(chatTailClearance(56, 48, 375)).toBe(158);
+    expect(chatTailClearance(180, 48, 280)).toBe(180);
   });
 });
