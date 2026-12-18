@@ -1,3 +1,4 @@
+import { useChatNavigation } from "@/quick-actions/use-chat-navigation";
 import {
   AdaptiveWorkspaceChrome,
   type WorkspaceCompactHeaderTabs,
@@ -2560,6 +2561,14 @@ function WorkspaceScreenContent({
     workspaceId: normalizedWorkspaceId,
   });
 
+  useChatNavigation({
+    serverId: normalizedServerId,
+    workspaceId: normalizedWorkspaceId,
+    active: activeTab?.descriptor,
+    tabs,
+    enabled: workspaceActionsEnabled,
+    navigateToTabId,
+  });
   const workspaceHandlerOptions = { enabled: workspaceActionsEnabled };
   useActionHandler(
     [

@@ -277,3 +277,12 @@ export function buildShortcutSections(input: {
     return rows.length > 0 ? [{ id: section.id, title: section.title, rows }] : [];
   });
 }
+
+const shortcutLabels = new Map(
+  SHORTCUT_SECTIONS.flatMap((section) =>
+    section.rows.map((row) => [row.actionId, row.labelKey] as const),
+  ),
+);
+export function shortcutLabelKey(actionId: string) {
+  return shortcutLabels.get(actionId);
+}
