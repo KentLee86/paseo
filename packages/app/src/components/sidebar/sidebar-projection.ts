@@ -21,6 +21,7 @@ import {
 } from "@/utils/sidebar-shortcuts";
 import { applySharedWorkspaceOrder } from "./workspace-manual-order";
 import { compareProjectPinOrder } from "./project-workspace-pin";
+import type { PendingProjectPinRank, PendingWorkspaceOrderRank } from "./workspace-order-sync";
 import { statusWorkspaceGroups, type SidebarWorkspaceGroup } from "./sidebar-labels";
 
 export interface SidebarProjection {
@@ -46,6 +47,8 @@ export interface SidebarProjectionInput {
   projectNamesByViewKey: Map<string, string>;
   groupMode: SidebarGroupMode;
   manualWorkspaceOrder?: boolean;
+  pendingWorkspaceOrderRanks?: ReadonlyMap<string, PendingWorkspaceOrderRank>;
+  pendingProjectPinRanks?: ReadonlyMap<string, PendingProjectPinRank>;
   pinnedCollapsed: boolean;
   collapsedProjectKeys: ReadonlySet<string>;
   collapsedWorkspaceGroupKeys: ReadonlySet<string>;
@@ -59,6 +62,9 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
     pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
   });
   if (input.groupMode === "project") {
+    const pendingOrder = input.pendingWorkspaceOrderRanks;
+    const pendingPins = input.pendingProjectPinRanks;
+    const hasPendingOrder = Boolean(pendingOrder && pendingOrder.size > 0);
     pinnedGroups.unpinnedProjects = pinnedGroups.unpinnedProjects.map((project) => {
       const pinned: SidebarProjectEntry["workspaces"] = [];
       const rest: SidebarProjectEntry["workspaces"] = [];
@@ -72,19 +78,39 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
         compareProjectPinOrder(
           {
             workspaceKey: left.workspaceKey,
-            rank: input.workspaceEntriesByKey.get(left.workspaceKey)?.projectPinRank,
+            rank:
+              pendingPins?.get(left.workspaceKey)?.rank ??
+              input.workspaceEntriesByKey.get(left.workspaceKey)?.projectPinRank,
           },
           {
             workspaceKey: right.workspaceKey,
-            rank: input.workspaceEntriesByKey.get(right.workspaceKey)?.projectPinRank,
+            rank:
+              pendingPins?.get(right.workspaceKey)?.rank ??
+              input.workspaceEntriesByKey.get(right.workspaceKey)?.projectPinRank,
           },
         ),
       );
+      const hostProjectIds = hasPendingOrder
+        ? new Map(project.hosts.map((host) => [host.serverId, host.projectId]))
+        : null;
+      const serverByWorkspaceKey = hasPendingOrder
+        ? new Map(rest.map((workspace) => [workspace.workspaceKey, workspace.serverId]))
+        : null;
       const ordered = input.manualWorkspaceOrder
-        ? applySharedWorkspaceOrder(
-            rest,
-            (key) => input.workspaceEntriesByKey.get(key)?.workspaceOrderRank,
-          )
+        ? applySharedWorkspaceOrder(rest, (key) => {
+            if (hasPendingOrder && hostProjectIds && serverByWorkspaceKey) {
+              const pending = pendingOrder!.get(key);
+              const serverId = pending ? serverByWorkspaceKey.get(key) : undefined;
+              if (
+                pending &&
+                serverId !== undefined &&
+                hostProjectIds.get(serverId) === pending.projectId
+              ) {
+                return pending.rank;
+              }
+            }
+            return input.workspaceEntriesByKey.get(key)?.workspaceOrderRank;
+          })
         : rest;
       if (pinned.length === 0 && ordered === rest) return project;
       return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(ordered) };
