@@ -1,37 +1,35 @@
 import { useMemo, useRef, useState } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import { ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowUp, Copy, MessageSquarePlus, Plus, X } from "lucide-react-native";
-import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import Plus from "lucide-react-native/icons/plus";
+import X from "lucide-react-native/icons/x";
+import { useOptionalToast } from "@/contexts/toast-context";
+import { arrows, directions, copyId, newAgent, chatActions } from "@/quick-actions/model";
+import { useQuickBindings } from "@/quick-actions/preferences";
+import { useQuickCatalog } from "@/quick-actions/catalog";
+import { StyleSheet } from "react-native-unistyles";
 import { AppearanceText as Text } from "@/appearance/text";
 import { Button } from "@/components/ui/button";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useStableEvent } from "@/hooks/use-stable-event";
-import type { Theme } from "@/styles/theme";
+
 import {
   quickActionPosition,
   resolveQuickDirection,
   type QuickDirection,
 } from "./mobile-outline-model";
 
-const glyphColor = (theme: Theme) => ({ color: theme.colors.foreground });
-const entries = [
-  {
-    dir: "up",
-    label: "workspace.tabs.actions.newAgent",
-    Icon: withUnistyles(MessageSquarePlus, glyphColor),
-    Arrow: withUnistyles(ArrowUp, glyphColor),
-  },
-  {
-    dir: "left",
-    label: "workspace.tabs.menu.copyAgentId",
-    Icon: withUnistyles(Copy, glyphColor),
-    Arrow: withUnistyles(ArrowLeft, glyphColor),
-  },
-] as const;
-
-type Entry = (typeof entries)[number];
+interface Entry {
+  dir: QuickDirection;
+  label: string;
+}
+function unavailableReason(id: string) {
+  if (id === chatActions[0]) return "noBack";
+  if (id === chatActions[1]) return "noForward";
+  if (id === chatActions[2] || id === chatActions[3]) return "noTab";
+  return "unavailable";
+}
 
 function QuickActionRow({
   entry,
@@ -42,10 +40,9 @@ function QuickActionRow({
   aimed: boolean;
   onRun: (direction: QuickDirection) => void;
 }) {
-  const { t } = useTranslation();
   const onPress = useStableEvent(() => onRun(entry.dir));
   const accessibilityState = useMemo(() => ({ selected: aimed }), [aimed]);
-  const { Icon, Arrow } = entry;
+
   return (
     <PressHighlight
       accessibilityRole="button"
@@ -54,15 +51,12 @@ function QuickActionRow({
       style={[styles.row, aimed && styles.aimed]}
       testID={`mobile-quick-action-${entry.dir}`}
     >
-      <View style={styles.icon}>
-        <Icon size={16} />
+      <View style={styles.arrow}>
+        <Text style={styles.direction}>{arrows[entry.dir]}</Text>
       </View>
       <Text numberOfLines={2} style={styles.label}>
-        {t(entry.label)}
+        {entry.label}
       </Text>
-      <View style={styles.arrow}>
-        <Arrow size={17} />
-      </View>
     </PressHighlight>
   );
 }
@@ -77,10 +71,15 @@ export function MobileQuickActions({
   onCopyAgentId: () => void;
 }) {
   const { t } = useTranslation();
+  const toast = useOptionalToast();
+  const { actions, describe } = useQuickCatalog();
+  const bindings = useQuickBindings();
   const [paneWidth, setPaneWidth] = useState(0);
-  const measurePane = useStableEvent((event: LayoutChangeEvent) =>
-    setPaneWidth(event.nativeEvent.layout.width),
-  );
+  const [paneHeight, setPaneHeight] = useState(0);
+  const measurePane = useStableEvent((event: LayoutChangeEvent) => {
+    setPaneWidth(event.nativeEvent.layout.width);
+    setPaneHeight(event.nativeEvent.layout.height);
+  });
   const { inset, lift } = quickActionPosition(paneWidth);
   const [open, setOpen] = useState(false);
   const [aimed, setAimed] = useState<QuickDirection | null>(null);
@@ -94,11 +93,20 @@ export function MobileQuickActions({
   });
   const run = useStableEvent((selected: QuickDirection) => {
     close();
-    const actions: Partial<Record<QuickDirection, () => void>> = {
-      up: onOpenNewAgent,
-      left: onCopyAgentId,
-    };
-    actions[selected]?.();
+    const id = bindings[selected];
+    if (!id) return;
+    if (id === newAgent) {
+      onOpenNewAgent();
+      return;
+    }
+    if (id === copyId) {
+      onCopyAgentId();
+      return;
+    }
+    if (!actions.dispatch(id)) {
+      const message = unavailableReason(id);
+      toast?.show(t(`agentStream.quickDirections.${message}` as const));
+    }
   });
   const update = useStableEvent((x: number, y: number) => {
     direction.current = resolveQuickDirection(x, y);
@@ -129,6 +137,13 @@ export function MobileQuickActions({
     [start, update, finish],
   );
   const title = t("agentStream.quickActions");
+  const entries: Entry[] = open
+    ? directions.flatMap((dir) => {
+        const id = bindings[dir];
+        return id ? [{ dir, label: describe(id).label }] : [];
+      })
+    : [];
+  const cardBottom = bottom + lift + 55;
   return (
     <View pointerEvents="box-none" style={styles.root} onLayout={measurePane}>
       {open ? (
@@ -140,18 +155,23 @@ export function MobileQuickActions({
             style={styles.backdrop}
           />
           <View
-            style={[styles.card, { bottom: bottom + lift + 55 }]}
+            style={[
+              styles.card,
+              { bottom: cardBottom, maxHeight: Math.max(82, paneHeight - cardBottom - 8) },
+            ]}
             testID="mobile-chat-quick-actions-menu"
           >
             <Text style={styles.title}>{title}</Text>
-            {entries.map((entry) => (
-              <QuickActionRow
-                key={entry.dir}
-                entry={entry}
-                aimed={aimed === entry.dir}
-                onRun={run}
-              />
-            ))}
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {entries.map((entry) => (
+                <QuickActionRow
+                  key={entry.dir}
+                  entry={entry}
+                  aimed={aimed === entry.dir}
+                  onRun={run}
+                />
+              ))}
+            </ScrollView>
           </View>
         </>
       ) : null}
@@ -218,14 +238,7 @@ const styles = StyleSheet.create((theme) => ({
     borderColor: "transparent",
   },
   aimed: { backgroundColor: theme.colors.surface3, borderColor: theme.colors.accent },
-  icon: {
-    width: 30,
-    height: 30,
-    borderRadius: theme.borderRadius.sm,
-    backgroundColor: theme.colors.surface3,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  direction: { color: theme.colors.foreground, fontSize: theme.fontSize.lg },
   arrow: {
     width: 30,
     height: 30,

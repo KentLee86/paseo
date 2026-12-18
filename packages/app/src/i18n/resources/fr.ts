@@ -322,6 +322,7 @@ export const fr: TranslationResources = {
     },
   },
   agentStream: {
+    quickDirections: en.agentStream.quickDirections,
     quickActions: "Actions rapides",
     empty: "Commencez à discuter avec cet agent…",
     scrollToBottom: "Faire défiler vers le bas",

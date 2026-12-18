@@ -21,6 +21,7 @@ const PageScrollView =
     : withContentDrag(ScrollView);
 
 interface PageLayoutProps {
+  keyboardShouldPersistTaps?: "handled" | "always" | "never";
   title?: string;
   /** Short page description shown below the title on desktop and above the body on compact. */
   description?: string;
@@ -42,6 +43,7 @@ interface PageLayoutProps {
  * region and window controls; on compact the title moves into a back header.
  */
 export function PageLayout({
+  keyboardShouldPersistTaps,
   title,
   description,
   onBack,
@@ -83,6 +85,7 @@ export function PageLayout({
         <MenuHeader borderless />
       )}
       <PageScrollView
+        keyboardShouldPersistTaps={keyboardShouldPersistTaps}
         // Leave room for field borders and padding around the focused native input.
         {...(Platform.OS === "android" ? { bottomOffset: SPACING[4] } : {})}
         style={styles.scroll}

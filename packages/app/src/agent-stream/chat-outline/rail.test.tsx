@@ -53,7 +53,13 @@ vi.mock("react-native", async (importOriginal) => {
     },
   };
 });
-vi.mock("@/panels/pane-context", () => ({ useOptionalPaneContext: () => null }));
+const dispatch = vi.hoisted(() => vi.fn(() => true));
+vi.mock("@/quick-actions/catalog", () => ({
+  useQuickCatalog: () => ({ actions: { dispatch }, describe: (id: string) => ({ label: id }) }),
+}));
+vi.mock("@/contexts/toast-context", () => ({ useOptionalToast: () => null }));
+const pane = vi.hoisted(() => vi.fn<() => unknown>(() => null));
+vi.mock("@/panels/pane-context", () => ({ useOptionalPaneContext: pane }));
 vi.mock("@/window-layout", () => ({ WindowSafeArea: Fragment }));
 
 vi.mock("react-native-gesture-handler", () => {
@@ -82,8 +88,8 @@ vi.mock("react-native-gesture-handler", () => {
   };
   return {
     Gesture: { Pan: () => pan },
-    GestureDetector: Fragment,
-    GestureHandlerRootView: ({ children }: PropsWithChildren) => <>{children}</>,
+    GestureDetector: ({ children }: PropsWithChildren) => children,
+    GestureHandlerRootView: ({ children }: PropsWithChildren) => children,
   };
 });
 
@@ -105,7 +111,32 @@ describe("native chat outline entry point", () => {
     expect(copy).not.toHaveBeenCalled();
     fireEvent.click(trigger);
     fireEvent.click(screen.getByTestId("mobile-quick-action-left"));
+    expect(dispatch).toHaveBeenCalledWith("paseo/chat.back");
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByTestId("mobile-quick-action-right"));
+    expect(dispatch).toHaveBeenCalledWith("paseo/chat.forward");
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByTestId("mobile-quick-action-up"));
+    expect(create).toHaveBeenCalledTimes(1);
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByTestId("mobile-quick-action-down"));
     expect(copy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps quick navigation available in empty chats without an outline button", () => {
+    platform.OS = "android";
+    pane.mockReturnValueOnce({ host: "main", openNewAgent: vi.fn(), copyAgentId: vi.fn() });
+    render(
+      <ChatOutlineRail
+        activePrompt={createActivePromptPublisher()}
+        prompts={[]}
+        agentId="empty"
+        onJumpToPrompt={vi.fn()}
+        bottomOffset={80}
+      />,
+    );
+    expect(screen.getByTestId("mobile-chat-quick-actions")).toBeTruthy();
+    expect(screen.queryByTestId("mobile-chat-outline-scrub")).toBeNull();
   });
 
   it("opens a delegated chat's response from the single Android floating button", async () => {
