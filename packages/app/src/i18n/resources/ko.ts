@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ko: TranslationResources = {
+  androidExit: { title: "Paseo에서 나갈까요?", leave: "나가기" },
   androidShare: {
     recentChats: "최근 채팅에 공유",
     projects: "프로젝트 선택",

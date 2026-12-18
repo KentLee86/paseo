@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ja: TranslationResources = {
+  androidExit: { title: "Paseo を終了しますか？", leave: "終了" },
   androidShare: {
     recentChats: "最近のチャットに共有",
     projects: "プロジェクトを選択",

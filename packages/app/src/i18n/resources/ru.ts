@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const ru: TranslationResources = {
+  androidExit: { title: "Выйти из Paseo?", leave: "Выйти" },
   androidShare: {
     recentChats: "Поделиться в недавнем чате",
     projects: "Выберите проект",

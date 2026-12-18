@@ -1,3 +1,4 @@
+import { useFileTabBack } from "@/navigation/android-back";
 import { useChatNavigation } from "@/quick-actions/use-chat-navigation";
 import {
   AdaptiveWorkspaceChrome,
@@ -2004,6 +2005,18 @@ function WorkspaceScreenContent({
       }
     },
     [clearCloseHover, persistenceKey],
+  );
+
+  useFileTabBack(
+    activeTab?.descriptor,
+    {
+      isRouteFocused,
+      hasWorkspace: Boolean(persistenceKey),
+      paneFocusSuspended,
+      isMobile,
+      isExplorerSidebarShowing,
+    },
+    handleCloseTabById,
   );
 
   const handleCopyAgentId = useCallback(

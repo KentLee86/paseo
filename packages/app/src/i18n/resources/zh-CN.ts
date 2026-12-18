@@ -2,6 +2,7 @@ import { en, type TranslationResources } from "./en";
 import { pluginSettings } from "./plugin-settings";
 
 export const zhCN: TranslationResources = {
+  androidExit: { title: "要退出 Paseo 吗？", leave: "退出" },
   androidShare: {
     recentChats: "分享到最近聊天",
     projects: "选择项目",
