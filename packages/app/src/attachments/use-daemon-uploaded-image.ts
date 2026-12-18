@@ -26,37 +26,39 @@ function buildCacheKey(serverId: string | undefined, image: DaemonUploadedImageA
  * timeline reloads and cross-device views render thumbnails and lightbox previews cleanly.
  */
 export function useDaemonUploadedImage(input: {
-  image: DaemonUploadedImageAttachment;
+  image: DaemonUploadedImageAttachment | null;
   client?: Pick<DaemonClient, "readFile"> | null;
   serverId?: string;
 }): AttachmentMetadata | null {
   const { image, client, serverId } = input;
-  const cacheKey = buildCacheKey(serverId, image);
+  const cacheKey = image ? buildCacheKey(serverId, image) : null;
+  const id = image?.id;
+  const path = image?.path;
+  const fileName = image?.fileName;
+  const mimeType = image?.mimeType;
+  const size = image?.size ?? 0;
   const [resolved, setResolved] = useState<{ key: string; metadata: AttachmentMetadata } | null>(
     null,
   );
 
   useEffect(() => {
-    if (!client) {
+    if (!client || cacheKey === null || id === undefined || path === undefined) {
       return;
     }
-    const target = resolveFilePreviewReadTarget({ path: image.path });
+    const target = resolveFilePreviewReadTarget({ path });
     if (!target) {
       return;
     }
 
     let cancelled = false;
-    const localId = buildDaemonUploadAttachmentId(serverId, image.id);
+    const localId = buildDaemonUploadAttachmentId(serverId, id);
     const retained = uploadedImageCache.acquireRetained(cacheKey, async () => {
       const existing = await findExistingAttachment({
         id: localId,
-        mimeType: image.mimeType,
-        fileName: image.fileName,
+        mimeType: mimeType ?? "",
+        fileName,
       });
-      if (
-        existing &&
-        (image.size <= 0 || existing.byteSize == null || existing.byteSize === image.size)
-      ) {
+      if (existing && (size <= 0 || existing.byteSize == null || existing.byteSize === size)) {
         void retainPinnedUploadAttachmentId(existing.id);
         return existing;
       }
@@ -64,8 +66,8 @@ export function useDaemonUploadedImage(input: {
       const persisted = await persistAttachmentFromBytes({
         id: localId,
         bytes: file.bytes,
-        mimeType: image.mimeType || file.mime,
-        fileName: image.fileName,
+        mimeType: mimeType || file.mime,
+        fileName,
       });
       void retainPinnedUploadAttachmentId(persisted.id);
       return persisted;
@@ -80,8 +82,8 @@ export function useDaemonUploadedImage(input: {
       })
       .catch((error) => {
         console.warn("[attachments] Failed to load uploaded user message image", {
-          id: image.id,
-          path: image.path,
+          id,
+          path,
           error,
         });
       });
@@ -90,16 +92,7 @@ export function useDaemonUploadedImage(input: {
       cancelled = true;
       retained.release();
     };
-  }, [
-    cacheKey,
-    client,
-    image.fileName,
-    image.id,
-    image.mimeType,
-    image.path,
-    image.size,
-    serverId,
-  ]);
+  }, [cacheKey, client, fileName, id, mimeType, path, size, serverId]);
 
   return resolved?.key === cacheKey ? resolved.metadata : null;
 }
