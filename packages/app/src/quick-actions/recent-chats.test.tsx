@@ -50,7 +50,7 @@ vi.mock("react-native-gesture-handler", () => {
 vi.mock("@/constants/touch-timing", () => ({ supportsTouchHaptics: false }));
 vi.mock("expo-haptics", () => ({ selectionAsync: vi.fn() }));
 vi.mock("@/utils/navigate-to-agent", () => ({ navigateToAgent: navigate }));
-vi.mock("@/runtime/host-runtime", () => ({ useHostRuntimeIsConnected: () => false }));
+vi.mock("@/runtime/host-runtime", () => ({ useHostRuntimeIsConnected: () => true }));
 vi.mock("@/contexts/toast-context", () => ({ useOptionalToast: () => null }));
 vi.mock("@/components/ui/centered-dialog", () => ({
   CenteredDialog: () => <div data-testid="opened" />,
@@ -58,7 +58,13 @@ vi.mock("@/components/ui/centered-dialog", () => ({
 vi.mock("./recent-store", () => ({
   useVisits: () => visits,
   useSnippets: () => undefined,
-  agentFor: () => undefined,
+  agentFor: (_session: unknown, agentId: string) => ({
+    status: "idle",
+    title: agentId,
+    cwd: "/test",
+    pendingPermissions: [],
+    requiresAttention: agentId === "b",
+  }),
   ensurePreview: () => {},
 }));
 vi.mock("@/stores/session-store", () => {
@@ -110,3 +116,19 @@ it.each([
     if (go) expect(navigate).toHaveBeenCalledWith({ ...visits[1], asTab: true });
   },
 );
+
+it("makes done and awaiting review distinct even in the drag preview", () => {
+  vi.useFakeTimers();
+  render(<RecentChats bottom={80} width={390} height={780} />);
+  act(() => {
+    callbacks.begin();
+    vi.advanceTimersByTime(500);
+  });
+  const done = screen.getByTestId("recent-status-done");
+  const review = screen.getByTestId("recent-status-attention");
+  expect(done.textContent).toContain("sidebar.statusBucket.done");
+  expect(review.textContent).toContain("sidebar.statusBucket.readyToReview");
+  const colors = [done, review].map((item) => getComputedStyle(item).backgroundColor);
+  expect(colors[0]).not.toEqual(colors[1]);
+  expect(colors).not.toContain("rgba(0, 0, 0, 0)");
+});
