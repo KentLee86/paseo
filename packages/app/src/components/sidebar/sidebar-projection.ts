@@ -22,6 +22,7 @@ import {
 } from "@/utils/sidebar-shortcuts";
 import { applySharedWorkspaceOrder } from "./workspace-manual-order";
 import { compareProjectPinOrder } from "./project-workspace-pin";
+import type { PendingProjectPinRank, PendingWorkspaceOrderRank } from "./workspace-order-sync";
 import { statusWorkspaceGroups, type SidebarWorkspaceGroup } from "./sidebar-labels";
 import { resolveUngroupedSortForHosts, type SidebarSort } from "./sidebar-sort";
 
@@ -56,6 +57,8 @@ export interface SidebarProjectionInput {
   projectNamesByViewKey: Map<string, string>;
   groupMode: SidebarGroupMode;
   manualWorkspaceOrder?: boolean;
+  pendingWorkspaceOrderRanks?: ReadonlyMap<string, PendingWorkspaceOrderRank>;
+  pendingProjectPinRanks?: ReadonlyMap<string, PendingProjectPinRank>;
   workspaceSort: SidebarSort;
   /** False when a host predates the Created and Last prompt times. */
   workspaceSortSupported: boolean;
@@ -74,6 +77,8 @@ export function buildSidebarStructuralProjection(input: {
   groupMode?: SidebarGroupMode;
   manualWorkspaceOrder?: boolean;
   workspaceEntriesByKey?: ReadonlyMap<string, SidebarWorkspaceEntry>;
+  pendingWorkspaceOrderRanks?: ReadonlyMap<string, PendingWorkspaceOrderRank>;
+  pendingProjectPinRanks?: ReadonlyMap<string, PendingProjectPinRank>;
 }): SidebarStructuralProjection {
   const pinnedGroups = splitPinnedSidebarGroups({
     projects: input.projects,
@@ -82,6 +87,9 @@ export function buildSidebarStructuralProjection(input: {
   });
   if (input.groupMode === "project" && input.workspaceEntriesByKey) {
     const entriesByKey = input.workspaceEntriesByKey;
+    const pendingOrder = input.pendingWorkspaceOrderRanks;
+    const pendingPins = input.pendingProjectPinRanks;
+    const hasPendingOrder = Boolean(pendingOrder && pendingOrder.size > 0);
     pinnedGroups.unpinnedProjects = pinnedGroups.unpinnedProjects.map((project) => {
       const pinned: SidebarProjectEntry["workspaces"] = [];
       const rest: SidebarProjectEntry["workspaces"] = [];
@@ -93,19 +101,39 @@ export function buildSidebarStructuralProjection(input: {
         compareProjectPinOrder(
           {
             workspaceKey: left.workspaceKey,
-            rank: entriesByKey.get(left.workspaceKey)?.projectPinRank,
+            rank:
+              pendingPins?.get(left.workspaceKey)?.rank ??
+              entriesByKey.get(left.workspaceKey)?.projectPinRank,
           },
           {
             workspaceKey: right.workspaceKey,
-            rank: entriesByKey.get(right.workspaceKey)?.projectPinRank,
+            rank:
+              pendingPins?.get(right.workspaceKey)?.rank ??
+              entriesByKey.get(right.workspaceKey)?.projectPinRank,
           },
         ),
       );
+      const hostProjectIds = hasPendingOrder
+        ? new Map(project.hosts.map((host) => [host.serverId, host.projectId]))
+        : null;
+      const serverByWorkspaceKey = hasPendingOrder
+        ? new Map(rest.map((workspace) => [workspace.workspaceKey, workspace.serverId]))
+        : null;
       const ordered = input.manualWorkspaceOrder
-        ? applySharedWorkspaceOrder(
-            rest,
-            (key) => entriesByKey.get(key)?.workspaceOrderRank,
-          )
+        ? applySharedWorkspaceOrder(rest, (key) => {
+            if (hasPendingOrder && hostProjectIds && serverByWorkspaceKey) {
+              const pending = pendingOrder!.get(key);
+              const serverId = pending ? serverByWorkspaceKey.get(key) : undefined;
+              if (
+                pending &&
+                serverId !== undefined &&
+                hostProjectIds.get(serverId) === pending.projectId
+              ) {
+                return pending.rank;
+              }
+            }
+            return entriesByKey.get(key)?.workspaceOrderRank;
+          })
         : rest;
       if (pinned.length === 0 && ordered === rest) return project;
       return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(ordered) };
@@ -167,6 +195,8 @@ export function buildSidebarProjection(input: SidebarProjectionInput): SidebarPr
     groupMode: input.groupMode,
     manualWorkspaceOrder: input.manualWorkspaceOrder,
     workspaceEntriesByKey: input.workspaceEntriesByKey,
+    pendingWorkspaceOrderRanks: input.pendingWorkspaceOrderRanks,
+    pendingProjectPinRanks: input.pendingProjectPinRanks,
   });
   const workspaceGroups = buildSidebarWorkspaceGroups(input);
   const shortcutModel = buildSidebarShortcutModel({
