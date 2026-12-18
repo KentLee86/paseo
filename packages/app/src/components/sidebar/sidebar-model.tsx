@@ -20,6 +20,7 @@ import { buildSidebarProjection } from "./sidebar-projection";
 import type { SidebarProjectIconTarget } from "@/utils/sidebar-project-row-model";
 import { filterWorkspacesByLabels, type SidebarWorkspaceGroup } from "./sidebar-labels";
 import { filterWorkspacesByProjects, resolveActiveProjectFilters } from "./sidebar-project-filter";
+import { usePendingWorkspaceOrderStore } from "./workspace-order-sync";
 import {
   hasAuthoritativeWorkspaceLabelCatalog,
   useWorkspaceLabelProjection,
@@ -75,6 +76,10 @@ export function SidebarModelProvider({
   );
   const pinnedCollapsed = useSidebarCollapsedSectionsStore((state) => state.collapsedPinned);
   const pinnedWorkspaceOrder = useSidebarOrderStore((state) => state.pinnedWorkspaceOrder);
+  const pendingWorkspaceOrderRanks = usePendingWorkspaceOrderStore(
+    (state) => state.workspaceOrderRanks,
+  );
+  const pendingProjectPinRanks = usePendingWorkspaceOrderStore((state) => state.projectPinRanks);
   const toggleProjectCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.toggleProjectCollapsed,
   );
@@ -162,6 +167,8 @@ export function SidebarModelProvider({
       projectNamesByViewKey: list.projectNamesByViewKey,
       groupMode,
       manualWorkspaceOrder,
+      pendingWorkspaceOrderRanks,
+      pendingProjectPinRanks,
       pinnedCollapsed,
       collapsedProjectKeys,
       collapsedWorkspaceGroupKeys,
@@ -172,6 +179,8 @@ export function SidebarModelProvider({
       collapsedWorkspaceGroupKeys,
       groupMode,
       manualWorkspaceOrder,
+      pendingWorkspaceOrderRanks,
+      pendingProjectPinRanks,
       list.projectNamesByViewKey,
       filteredProjects,
       pinnedCollapsed,
