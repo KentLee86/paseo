@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { View, ScrollView } from "react-native";
+import { Alert, View, ScrollView } from "react-native";
 import { useTranslation } from "react-i18next";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import type { Theme } from "@/styles/theme";
@@ -7,12 +7,15 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { AppearanceText as Text } from "@/appearance/text";
 import { SettingsSection, SettingsCard } from "@/components/settings";
 import { CenteredDialog } from "@/components/ui/centered-dialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { FormTextInput } from "@/components/ui/form-field";
 import { SearchField } from "@/components/ui/search-field";
 import { Button } from "@/components/ui/button";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import {
   arrows,
+  bindingLabel,
   assign,
   defaults,
   directions,
@@ -87,12 +90,52 @@ export function QuickActionsSection() {
   const { describe, list } = useQuickCatalog();
   const [editing, setEditing] = useState<QuickDirection | null>(null);
   const [query, setQuery] = useState("");
+  const [phrase, setPhrase] = useState("");
+  const [tab, setTab] = useState<"action" | "phrase">("action");
+  const tabs = useMemo(
+    () => [
+      {
+        value: "action" as const,
+        label: t("agentStream.quickDirections.functionTab"),
+        testID: "quick-action-tab",
+      },
+      {
+        value: "phrase" as const,
+        label: t("agentStream.quickDirections.phraseTab"),
+        testID: "quick-phrase-tab",
+      },
+    ],
+    [t],
+  );
   const open = useStableEvent((dir: QuickDirection) => {
+    const binding = bindings[dir];
+    setTab(typeof binding === "object" ? "phrase" : "action");
+    setPhrase(typeof binding === "object" ? binding.phrase : "");
     setQuery("");
     setEditing(dir);
   });
   const close = useStableEvent(() => setEditing(null));
-  const reset = useStableEvent(() => saveBindings(defaults));
+  const reset = useStableEvent(() => {
+    if (!Object.values(bindings).some((value) => typeof value === "object"))
+      return saveBindings(defaults);
+    Alert.alert(
+      t("agentStream.quickDirections.reset"),
+      t("agentStream.quickDirections.resetPhrases"),
+      [
+        { text: t("common.actions.cancel"), style: "cancel" },
+        {
+          text: t("agentStream.quickDirections.reset"),
+          style: "destructive",
+          onPress: () => saveBindings(defaults),
+        },
+      ],
+    );
+  });
+  const savePhrase = useStableEvent(() => {
+    if (!editing || !phrase.trim()) return;
+    saveBindings(assign(bindings, editing, { phrase }));
+    close();
+  });
   const pick = useStableEvent((id: string) => {
     if (editing) saveBindings(assign(bindings, editing, id || undefined));
     close();
@@ -107,7 +150,7 @@ export function QuickActionsSection() {
     [t, reset],
   );
   const clearChoice = useMemo(() => ({ id: "", label: none, title: none }), [none]);
-  const choices = editing ? filterChoices(list(), query) : [];
+  const choices = editing && tab === "action" ? filterChoices(list(), query) : [];
   const clearable = editing && (!bindings[editing] || Object.keys(bindings).length > 1);
   return (
     <SettingsSection
@@ -121,7 +164,7 @@ export function QuickActionsSection() {
             key={direction}
             direction={direction}
             onOpen={open}
-            summary={bindings[direction] ? describe(bindings[direction]).label : none}
+            summary={bindings[direction] ? bindingLabel(bindings[direction], describe) : none}
           />
         ))}
       </SettingsCard>
@@ -136,32 +179,59 @@ export function QuickActionsSection() {
             </Button>
           </View>
           <View style={styles.search}>
-            <SearchField
-              fullWidth
-              value={query}
-              onChangeText={setQuery}
-              placeholder={t("agentStream.quickDirections.search")}
-              clearAccessibilityLabel={t("providerCatalog.clearSearch")}
-              testID="quick-search"
-            />
+            <SegmentedControl options={tabs} value={tab} onValueChange={setTab} fill size="sm" />
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
-            {clearable && !query.trim() ? (
-              <Option choice={clearChoice} active={!bindings[editing]} onPick={pick} />
-            ) : null}
-            {choices.map((choice) => (
-              <Option
-                key={choice.id}
-                choice={choice}
-                active={choice.id === bindings[editing]}
-                assigned={directions.find((dir) => bindings[dir] === choice.id)}
-                onPick={pick}
-              />
-            ))}
-            {!choices.length ? (
-              <Text style={styles.empty}>{t("common.empty.noResults")}</Text>
-            ) : null}
-          </ScrollView>
+          {tab === "phrase" ? (
+            <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
+              <View style={styles.editor}>
+                <FormTextInput
+                  initialValue={phrase}
+                  onChangeText={setPhrase}
+                  multiline
+                  numberOfLines={4}
+                  placeholder={t("agentStream.quickDirections.phrasePlaceholder")}
+                  accessibilityLabel={t("agentStream.quickDirections.phraseTab")}
+                  textAlignVertical="top"
+                  style={styles.field}
+                  testID="quick-phrase-input"
+                />
+                <Text style={styles.hint}>{t("agentStream.quickDirections.phraseHint")}</Text>
+                <Button onPress={savePhrase} disabled={!phrase.trim()} testID="quick-phrase-save">
+                  {t("common.actions.save")}
+                </Button>
+              </View>
+            </ScrollView>
+          ) : (
+            <>
+              <View style={styles.search}>
+                <SearchField
+                  fullWidth
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder={t("agentStream.quickDirections.search")}
+                  clearAccessibilityLabel={t("providerCatalog.clearSearch")}
+                  testID="quick-search"
+                />
+              </View>
+              <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll}>
+                {clearable && !query.trim() ? (
+                  <Option choice={clearChoice} active={!bindings[editing]} onPick={pick} />
+                ) : null}
+                {choices.map((choice) => (
+                  <Option
+                    key={choice.id}
+                    choice={choice}
+                    active={choice.id === bindings[editing]}
+                    assigned={directions.find((dir) => bindings[dir] === choice.id)}
+                    onPick={pick}
+                  />
+                ))}
+                {!choices.length ? (
+                  <Text style={styles.empty}>{t("common.empty.noResults")}</Text>
+                ) : null}
+              </ScrollView>
+            </>
+          )}
         </CenteredDialog>
       ) : null}
     </SettingsSection>
@@ -181,6 +251,9 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.foregroundMuted,
     fontSize: theme.fontSize.base,
   },
+  editor: { padding: theme.spacing[3], gap: theme.spacing[3] },
+  field: { height: 112 },
+  hint: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
   heading: { flexDirection: "row", alignItems: "center", padding: theme.spacing[3] },
   label: { flex: 1, color: theme.colors.foreground, fontSize: theme.fontSize.base },
   mark: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.lg },

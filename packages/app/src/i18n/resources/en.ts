@@ -318,6 +318,11 @@ export const en = {
   },
   agentStream: {
     quickDirections: {
+      functionTab: "Choose action",
+      phraseTab: "Custom text",
+      phrasePlaceholder: "Enter a frequently used phrase",
+      phraseHint: "Inserts at the cursor or replaces the selection without sending.",
+      resetPhrases: "Reset all directions and remove saved phrases?",
       left: "Left",
       right: "Right",
       up: "Up",

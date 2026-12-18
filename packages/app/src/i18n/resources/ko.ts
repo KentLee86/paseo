@@ -320,6 +320,11 @@ export const ko: TranslationResources = {
   },
   agentStream: {
     quickDirections: {
+      functionTab: "기능 선택",
+      phraseTab: "직접 입력",
+      phrasePlaceholder: "자주 쓰는 문구를 입력하세요",
+      phraseHint: "커서 위치에 문구를 넣습니다. 선택한 글은 바뀌며 자동 전송되지 않습니다.",
+      resetPhrases: "저장한 문구를 포함해 모든 방향을 초기화할까요?",
       left: "왼쪽",
       right: "오른쪽",
       up: "위",
