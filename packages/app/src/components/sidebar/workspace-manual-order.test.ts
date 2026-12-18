@@ -3,6 +3,7 @@ import {
   applySharedWorkspaceOrder,
   planSharedWorkspaceReorder,
   readWorkspaceOrderRank,
+  seedSharedWorkspaceOrder,
 } from "./workspace-manual-order";
 
 const workspace = (key: string, serverId = "host") => ({ workspaceKey: key, serverId });
@@ -26,7 +27,12 @@ describe("shared manual workspace order", () => {
     const rankFor = (key: string) => ranks.get(key);
     expect(applySharedWorkspaceOrder(secondDevice, rankFor)).toBe(secondDevice);
 
-    for (const { workspaceKey, rank } of planSharedWorkspaceReorder(firstDevice, [c, a, b], "c", rankFor)) {
+    for (const { workspaceKey, rank } of planSharedWorkspaceReorder(
+      firstDevice,
+      [c, a, b],
+      "c",
+      rankFor,
+    )) {
       ranks.set(workspaceKey, rank);
     }
     expect(applySharedWorkspaceOrder(firstDevice, rankFor)).toEqual([c, a, b]);
@@ -34,7 +40,12 @@ describe("shared manual workspace order", () => {
   });
 
   it("writes only the moved workspace after migration, even with hidden rows and another host", () => {
-    const ranks = new Map([["a", 1024], ["hidden", 2048], ["b", 3072], ["c", 4096]]);
+    const ranks = new Map([
+      ["a", 1024],
+      ["hidden", 2048],
+      ["b", 3072],
+      ["c", 4096],
+    ]);
     const rankFor = (key: string) => ranks.get(key);
     const current = [a, hidden, remote, b, c];
     const next = [b, remote, c, a];
@@ -42,6 +53,26 @@ describe("shared manual workspace order", () => {
     expect(updates).toEqual([{ workspaceKey: "a", rank: 5120 }]);
     ranks.set("a", updates[0]!.rank);
     expect(applySharedWorkspaceOrder(current, rankFor)).toEqual([hidden, b, remote, c, a]);
+  });
+
+  it("keeps newly created rows first after the host order is synchronized", () => {
+    const ranks = new Map([
+      ["a", 2048],
+      ["b", 1024],
+    ]);
+    expect(applySharedWorkspaceOrder([c, a, b], (key) => ranks.get(key))).toEqual([c, b, a]);
+  });
+
+  it("seeds the displayed order only on the moved row's host when leaving automatic sorting", () => {
+    const ranks = new Map([
+      ["a", 1024],
+      ["b", 2048],
+      ["other", 1024],
+    ]);
+    expect(seedSharedWorkspaceOrder([c, remote, b, a], "a", (key) => ranks.get(key))).toEqual([
+      { workspaceKey: "c", rank: 1024 },
+      { workspaceKey: "a", rank: 3072 },
+    ]);
   });
 
   it("does not send a cross-host-only move, or modify an order changed during a drag", () => {
