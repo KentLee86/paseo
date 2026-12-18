@@ -1,8 +1,11 @@
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { isAndroid } from "@/constants/platform";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
+import { confirmAndroidWorkspaceArchive } from "@/workspace/android-archive-dialog";
 import { useToast } from "@/contexts/toast-context";
 import {
+  buildWorktreeArchiveRiskReasons,
   confirmRiskyWorktreeArchive,
   createWorktreeArchiveWarningLabels,
   readWorktreeArchiveRisk,
@@ -15,6 +18,7 @@ import { getCurrentWorkspaceArchiveImpact } from "@/workspace/archive-impact";
 import { archiveWorkspaceWithUndo, supportsWorkspaceArchiveUndo } from "@/workspace/archive-undo";
 import {
   archiveWorkspaceOptimistically,
+  findListedWorkspace,
   isWorkspaceArchiveAttemptPending,
   isWorkspaceArchiveIndicatorVisible,
   runWorkspaceArchiveAttempt,
@@ -111,38 +115,63 @@ export function useWorkspaceArchive(input: ArchiveWorkspaceInput): WorkspaceArch
   );
 
   // Ask the host what the archive would lose (combined with any running agents).
-  const confirmWorktreeArchive = useCallback(
+  const confirmWorkspaceArchive = useCallback(
     async (context: WorkspaceArchiveConfirmContext): Promise<{ force: boolean } | null> => {
       const client = getHostRuntimeStore().getClient(serverId);
       if (!client) {
         toast.error(t("sidebar.workspace.toasts.hostDisconnected"));
         return null;
       }
-      const risk = await readWorktreeArchiveRisk(client, workspaceDirectory).catch(
-        (error: unknown) => {
-          toast.error(
-            error instanceof Error ? error.message : t("sidebar.workspace.toasts.archiveFailed"),
-          );
-          return null;
-        },
-      );
+      const risk =
+        workspaceKind === "worktree"
+          ? await readWorktreeArchiveRisk(client, workspaceDirectory).catch((error: unknown) => {
+              toast.error(
+                error instanceof Error
+                  ? error.message
+                  : t("sidebar.workspace.toasts.archiveFailed"),
+              );
+              return null;
+            })
+          : { isDirty: false, aheadOfOrigin: null };
       if (!risk) {
         return null;
       }
       const { runningAgentCount } = getCurrentWorkspaceArchiveImpact({ serverId, workspaceId });
-      const confirmed = await confirmRiskyWorktreeArchive(
-        {
-          workspaceName: name,
-          diffStat,
-          ...risk,
-          ...(runningAgentCount > 0 ? { runningAgentCount } : {}),
-        },
-        warningLabels,
-        { onPromptOpen: context.onAwaitingConfirmation },
-      );
+      const archiveInput = {
+        workspaceName: name,
+        diffStat,
+        ...risk,
+        ...(runningAgentCount > 0 ? { runningAgentCount } : {}),
+      };
+      const confirmed = isAndroid
+        ? await confirmOnAndroid()
+        : await confirmRiskyWorktreeArchive(archiveInput, warningLabels, {
+            onPromptOpen: context.onAwaitingConfirmation,
+          });
+
+      function confirmOnAndroid() {
+        context.onAwaitingConfirmation();
+        return confirmAndroidWorkspaceArchive({
+          title: warningLabels.title(name),
+          reasons: buildWorktreeArchiveRiskReasons(archiveInput, warningLabels),
+          serverId,
+          workspaceId,
+          projectKey: findListedWorkspace({ serverId, workspaceId })?.project?.projectKey,
+        });
+      }
       return confirmed ? { force: risk.isDirty === true } : null;
     },
-    [diffStat, name, serverId, t, toast, warningLabels, workspaceDirectory, workspaceId],
+    [
+      diffStat,
+      name,
+      serverId,
+      t,
+      toast,
+      warningLabels,
+      workspaceDirectory,
+      workspaceId,
+      workspaceKind,
+    ],
   );
 
   const confirmRunningAgentsArchive = useCallback(
@@ -187,8 +216,8 @@ export function useWorkspaceArchive(input: ArchiveWorkspaceInput): WorkspaceArch
     let confirm:
       | ((context: WorkspaceArchiveConfirmContext) => Promise<{ force: boolean } | null>)
       | undefined;
-    if (workspaceKind === "worktree") {
-      confirm = confirmWorktreeArchive;
+    if (isAndroid || workspaceKind === "worktree") {
+      confirm = confirmWorkspaceArchive;
     } else if (getCurrentWorkspaceArchiveImpact({ serverId, workspaceId }).runningAgentCount > 0) {
       confirm = confirmRunningAgentsArchive;
     }
@@ -200,7 +229,7 @@ export function useWorkspaceArchive(input: ArchiveWorkspaceInput): WorkspaceArch
   }, [
     archiveWorkspaceRecord,
     confirmRunningAgentsArchive,
-    confirmWorktreeArchive,
+    confirmWorkspaceArchive,
     serverId,
     workspaceId,
     workspaceKind,
