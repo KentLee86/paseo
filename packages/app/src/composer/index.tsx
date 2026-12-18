@@ -427,35 +427,42 @@ function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | nu
     labels,
   } = args;
   if (selectedAttachments.length === 0 && pendingFiles.length === 0) return null;
+  const showQuality =
+    isAndroid &&
+    selectedAttachments.some((item) => item.kind === "image" && canReduceImage(item.metadata));
+  const tray = (
+    <View
+      style={[styles.attachmentTray, showQuality && styles.attachmentTrayWithQuality]}
+      testID="composer-attachment-tray"
+    >
+      {selectedAttachments.map((attachment, index) =>
+        renderComposerAttachmentPill({
+          serverId,
+          attachment,
+          index,
+          disabled: isComposerLocked,
+          onOpen: handleOpenAttachment,
+          onRemove: handleRemoveAttachment,
+          labels,
+        }),
+      )}
+      {pendingFiles.map(({ id, file }) => (
+        <AttachmentFrame key={id} testID="composer-pending-file-attachment">
+          <AttachmentLabel
+            icon={pendingFilePillIcon}
+            title={file.fileName}
+            subtitle={getFileTypeLabel(file.fileName) ?? ""}
+          />
+        </AttachmentFrame>
+      ))}
+    </View>
+  );
+  if (!showQuality) return tray;
   return (
-    <>
-      <View style={styles.attachmentTray} testID="composer-attachment-tray">
-        {selectedAttachments.map((attachment, index) =>
-          renderComposerAttachmentPill({
-            serverId,
-            attachment,
-            index,
-            disabled: isComposerLocked,
-            onOpen: handleOpenAttachment,
-            onRemove: handleRemoveAttachment,
-            labels,
-          }),
-        )}
-        {pendingFiles.map(({ id, file }) => (
-          <AttachmentFrame key={id} testID="composer-pending-file-attachment">
-            <AttachmentLabel
-              icon={pendingFilePillIcon}
-              title={file.fileName}
-              subtitle={getFileTypeLabel(file.fileName) ?? ""}
-            />
-          </AttachmentFrame>
-        ))}
-      </View>
-      {isAndroid &&
-      selectedAttachments.some((item) => item.kind === "image" && canReduceImage(item.metadata)) ? (
-        <ImageQualityControl disabled={isComposerLocked} />
-      ) : null}
-    </>
+    <View style={styles.attachmentRow}>
+      {tray}
+      <ImageQualityControl disabled={isComposerLocked} />
+    </View>
   );
 }
 
@@ -2845,6 +2852,8 @@ const styles = StyleSheet.create((theme: Theme) => ({
   discPressed: {
     opacity: 0.7,
   },
+  attachmentRow: { flexDirection: "row", alignItems: "flex-start", gap: theme.spacing[2] },
+  attachmentTrayWithQuality: { flex: 1, minWidth: 0 },
   attachmentTray: {
     flexDirection: "row",
     gap: theme.spacing[2],
