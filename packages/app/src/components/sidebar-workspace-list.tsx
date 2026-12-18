@@ -74,6 +74,12 @@ import {
   seedSharedWorkspaceOrder,
   WORKSPACE_MANUAL_ORDER_RANK_KEY,
 } from "@/components/sidebar/workspace-manual-order";
+import {
+  commitProjectPinOrderBatch,
+  commitWorkspaceOrderBatch,
+  usePendingWorkspaceOrderStore,
+  type WorkspaceMetadataConfirmation,
+} from "@/components/sidebar/workspace-order-sync";
 import type { PinnedSidebarGroups } from "@/hooks/use-sidebar-pins";
 import {
   useSidebarWorkspacePinController,
@@ -1614,6 +1620,29 @@ function WorkspaceRow({
   );
 }
 
+function mergeConfirmedWorkspaceMetadata(
+  confirmed: readonly WorkspaceMetadataConfirmation[],
+): void {
+  const byServer = new Map<string, WorkspaceMetadataConfirmation[]>();
+  for (const entry of confirmed) {
+    const list = byServer.get(entry.serverId) ?? [];
+    if (list.length === 0) byServer.set(entry.serverId, list);
+    list.push(entry);
+  }
+  const sessionStore = useSessionStore.getState();
+  for (const [serverId, entries] of byServer) {
+    const session = sessionStore.sessions[serverId];
+    if (!session) continue;
+    const updated = entries.flatMap(({ workspaceId, metadata }) => {
+      const existing = session.workspaces.get(workspaceId);
+      return existing ? [{ ...existing, metadata }] : [];
+    });
+    if (updated.length > 0) {
+      sessionStore.mergeWorkspaces(serverId, updated);
+    }
+  }
+}
+
 type ApplyProjectPinOrder = (
   updates: ReturnType<typeof planProjectPinReorder>,
   workspaces: readonly SidebarWorkspacePlacement[],
@@ -1626,6 +1655,7 @@ type SaveWorkspaceOrder = (
   rankFor: (workspaceKey: string) => number | undefined,
   applyLocal: () => void,
   initialize?: boolean,
+  revertLocal?: () => void,
 ) => void;
 
 type MoveProjectWorkspace = (
@@ -1807,11 +1837,10 @@ function ProjectBlock({
 
   const toast = useToast();
   const { t } = useTranslation();
-  const savingWorkspaceOrder = useRef(false);
   const [workspaceListRevision, setWorkspaceListRevision] = useState(0);
   const saveWorkspaceOrder = useCallback<SaveWorkspaceOrder>(
-    (current, workspaces, movedKey, rankFor, applyLocal, initialize = false) => {
-      if (savingWorkspaceOrder.current) {
+    (current, workspaces, movedKey, rankFor, applyLocal, initialize = false, revertLocal) => {
+      if (usePendingWorkspaceOrderStore.getState().inFlightWorkspaceOrderProjects.has(project.viewKey)) {
         setWorkspaceListRevision((revision) => revision + 1);
         return;
       }
@@ -1820,7 +1849,7 @@ function ProjectBlock({
       const projectId = project.hosts.find(
         ({ serverId }) => serverId === moved?.serverId,
       )?.projectId;
-      if (!projectId || client?.getLastServerInfoMessage()?.features?.entityMetadata !== true) {
+      if (!moved || !projectId || client?.getLastServerInfoMessage()?.features?.entityMetadata !== true) {
         applyLocal();
         return;
       }
@@ -1834,39 +1863,45 @@ function ProjectBlock({
         return;
       }
 
+      const serverId = moved.serverId;
       const workspaceIds = new Map(
         current.map(({ workspaceKey, workspaceId }) => [workspaceKey, workspaceId]),
       );
-      savingWorkspaceOrder.current = true;
-      void (async () => {
-        try {
-          for (const { workspaceKey, rank } of updates) {
-            await client.setWorkspaceMetadata(workspaceIds.get(workspaceKey)!, {
-              [WORKSPACE_MANUAL_ORDER_RANK_KEY]: { projectId, rank },
-            });
-          }
-          applyLocal();
-        } catch (error) {
-          toast.error(
-            error instanceof Error ? error.message : t("sidebar.workspace.toasts.hostDisconnected"),
-          );
-          setWorkspaceListRevision((revision) => revision + 1);
-        } finally {
-          savingWorkspaceOrder.current = false;
-        }
-      })();
+      void commitWorkspaceOrderBatch({
+        projectViewKey: project.viewKey,
+        projectId,
+        updates,
+        applyLocal,
+        revertLocal,
+        persist: async ({ workspaceKey, rank }) => {
+          const workspaceId = workspaceIds.get(workspaceKey)!;
+          const metadata = await client.setWorkspaceMetadata(workspaceId, {
+            [WORKSPACE_MANUAL_ORDER_RANK_KEY]: { projectId, rank },
+          });
+          return { serverId, workspaceId, metadata };
+        },
+        mergeConfirmed: mergeConfirmedWorkspaceMetadata,
+      }).catch((error) => {
+        toast.error(
+          error instanceof Error ? error.message : t("sidebar.workspace.toasts.hostDisconnected"),
+        );
+        setWorkspaceListRevision((revision) => revision + 1);
+      });
     },
-    [project.hosts, t, toast],
+    [project.hosts, project.viewKey, t, toast],
   );
 
   const handleWorkspaceDragEnd = useCallback(
     (workspaces: SidebarWorkspacePlacement[], movedKey: string) => {
+      const previousOrder = useSidebarOrderStore.getState().getWorkspaceOrder(project.viewKey);
       saveWorkspaceOrder(
         sortableWorkspaces,
         workspaces,
         movedKey,
         (workspaceKey) => workspaceEntriesByKey.get(workspaceKey)?.workspaceOrderRank,
         () => onWorkspaceReorder(project.viewKey, workspaces),
+        false,
+        () => useSidebarOrderStore.getState().setWorkspaceOrder(project.viewKey, previousOrder),
       );
     },
     [
@@ -1878,48 +1913,56 @@ function ProjectBlock({
     ],
   );
 
-  const updatingPins = useRef(false);
   const [pinListRevision, setPinListRevision] = useState(0);
   const applyProjectPinOrder = useCallback<ApplyProjectPinOrder>(
     (updates, workspaces) => {
-      if (updates.length === 0 || updatingPins.current) {
+      if (
+        updates.length === 0 ||
+        usePendingWorkspaceOrderStore.getState().inFlightProjectPinProjects.has(project.viewKey)
+      ) {
         return;
       }
-      updatingPins.current = true;
-      void (async () => {
-        try {
-          const placements = new Map(
-            workspaces.map((workspace) => [workspace.workspaceKey, workspace]),
-          );
-          const requests = [];
-          for (const { workspaceKey, rank } of updates) {
-            const workspace = placements.get(workspaceKey);
-            const client = workspace && getHostRuntimeStore().getClient(workspace.serverId);
-            if (!workspace || !client) {
-              throw new Error(t("sidebar.workspace.toasts.hostDisconnected"));
-            }
-            requests.push({ workspace, client, rank });
-          }
-          for (const { workspace, client, rank } of requests) {
-            await client.setWorkspaceMetadata(workspace.workspaceId, {
-              [PROJECT_WORKSPACE_PIN_RANK_KEY]: rank,
-            });
-          }
-        } catch (error) {
-          toast.error(
-            error instanceof Error ? error.message : t("sidebar.workspace.toasts.hostDisconnected"),
-          );
+      const placements = new Map(
+        workspaces.map((workspace) => [workspace.workspaceKey, workspace]),
+      );
+      const requests: Array<{
+        workspaceKey: string;
+        workspace: SidebarWorkspacePlacement;
+        client: NonNullable<ReturnType<ReturnType<typeof getHostRuntimeStore>["getClient"]>>;
+        rank: number;
+      }> = [];
+      for (const { workspaceKey, rank } of updates) {
+        const workspace = placements.get(workspaceKey);
+        const client = workspace && getHostRuntimeStore().getClient(workspace.serverId);
+        if (!workspace || !client) {
+          toast.error(t("sidebar.workspace.toasts.hostDisconnected"));
           setPinListRevision((revision) => revision + 1);
-        } finally {
-          updatingPins.current = false;
+          return;
         }
-      })();
+        requests.push({ workspaceKey, workspace, client, rank });
+      }
+      void commitProjectPinOrderBatch({
+        projectViewKey: project.viewKey,
+        updates: requests,
+        persist: async ({ workspace, client, rank }) => {
+          const metadata = await client.setWorkspaceMetadata(workspace.workspaceId, {
+            [PROJECT_WORKSPACE_PIN_RANK_KEY]: rank,
+          });
+          return { serverId: workspace.serverId, workspaceId: workspace.workspaceId, metadata };
+        },
+        mergeConfirmed: mergeConfirmedWorkspaceMetadata,
+      }).catch((error) => {
+        toast.error(
+          error instanceof Error ? error.message : t("sidebar.workspace.toasts.hostDisconnected"),
+        );
+        setPinListRevision((revision) => revision + 1);
+      });
     },
-    [t, toast],
+    [project.viewKey, t, toast],
   );
   const handleProjectPinDragEnd = useCallback(
     (next: SidebarWorkspacePlacement[], movedKey: string) => {
-      if (updatingPins.current) {
+      if (usePendingWorkspaceOrderStore.getState().inFlightProjectPinProjects.has(project.viewKey)) {
         setPinListRevision((revision) => revision + 1);
         return;
       }
@@ -1939,7 +1982,7 @@ function ProjectBlock({
       }
       applyProjectPinOrder(updates, pinnedWorkspaces);
     },
-    [applyProjectPinOrder, pinnedWorkspaces, workspaceEntriesByKey],
+    [applyProjectPinOrder, pinnedWorkspaces, project.viewKey, workspaceEntriesByKey],
   );
   const handleWorkspaceMove = useCallback(
     (workspaceKey: string, edge: WorkspaceOrderEdge) => {
@@ -2766,6 +2809,16 @@ function ProjectModeList({
       const nextRegular = next
         .filter((key) => regularSet.has(key))
         .map((key) => placements.get(key)!);
+      const previousSort = view.workspaceSort;
+      const previousOrders = order.workspaceOrderByProject;
+      const previousOrder = order.getWorkspaceOrder(projectViewKey);
+      const displayedProject = unpinnedProjects.find((item) => item.viewKey === projectViewKey);
+      const visibleOrdinaryCount =
+        (displayedProject?.workspaces.length ?? 0) - (displayedProject?.projectPinnedCount ?? 0);
+      const shouldExpandOnBottom =
+        edge === "bottom" &&
+        visibleOrdinaryCount > 7 &&
+        !visibleOrderInputRef.current.expandedProjectKeys.has(projectViewKey);
       const applyLocal = () => {
         if (manual) {
           order.setWorkspaceOrder(
@@ -2795,19 +2848,31 @@ function ProjectModeList({
           view.setWorkspaceSort("manual");
         }
 
-        if (edge === "bottom") {
-          const displayedProject = unpinnedProjects.find((item) => item.viewKey === projectViewKey);
-          const visibleOrdinaryCount =
-            (displayedProject?.workspaces.length ?? 0) -
-            (displayedProject?.projectPinnedCount ?? 0);
-          if (visibleOrdinaryCount > 7) {
-            setExpandedProjectKeys((current) =>
-              current.has(projectViewKey) ? current : new Set([...current, projectViewKey]),
-            );
-          }
+        if (shouldExpandOnBottom) {
+          setExpandedProjectKeys((current) =>
+            current.has(projectViewKey) ? current : new Set([...current, projectViewKey]),
+          );
         }
       };
-      saveOrder(regular, nextRegular, workspaceKey, rankFor, applyLocal, !manual);
+      const revertLocal = () => {
+        if (manual) {
+          useSidebarOrderStore.getState().setWorkspaceOrder(projectViewKey, previousOrder);
+        } else {
+          useSidebarOrderStore.setState({ workspaceOrderByProject: previousOrders });
+          if (useSidebarViewStore.getState().workspaceSort === "manual") {
+            useSidebarViewStore.getState().setWorkspaceSort(previousSort);
+          }
+        }
+        if (shouldExpandOnBottom) {
+          setExpandedProjectKeys((current) => {
+            if (!current.has(projectViewKey)) return current;
+            const nextExpanded = new Set(current);
+            nextExpanded.delete(projectViewKey);
+            return nextExpanded;
+          });
+        }
+      };
+      saveOrder(regular, nextRegular, workspaceKey, rankFor, applyLocal, !manual, revertLocal);
     },
     [allProjects, hosts, unpinnedProjects, workspaceSortSupported],
   );

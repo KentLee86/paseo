@@ -33,6 +33,7 @@ import {
 import type { SidebarProjectIconTarget } from "@/utils/sidebar-project-row-model";
 import { filterWorkspacesByLabels, type SidebarWorkspaceGroup } from "./sidebar-labels";
 import { filterWorkspacesByProjects, resolveActiveProjectFilters } from "./sidebar-project-filter";
+import { usePendingWorkspaceOrderStore } from "./workspace-order-sync";
 import {
   hasAuthoritativeWorkspaceLabelCatalog,
   useWorkspaceLabelProjection,
@@ -187,6 +188,10 @@ export function SidebarModelProvider({
     (state) => state.collapsedWorkspaces,
   );
   const pinnedWorkspaceOrder = useSidebarOrderStore((state) => state.pinnedWorkspaceOrder);
+  const pendingWorkspaceOrderRanks = usePendingWorkspaceOrderStore(
+    (state) => state.workspaceOrderRanks,
+  );
+  const pendingProjectPinRanks = usePendingWorkspaceOrderStore((state) => state.projectPinRanks);
   const toggleProjectCollapsed = useSidebarCollapsedSectionsStore(
     (state) => state.toggleProjectCollapsed,
   );
@@ -279,6 +284,8 @@ export function SidebarModelProvider({
         groupMode,
         manualWorkspaceOrder,
         workspaceEntriesByKey: filteredWorkspaceEntriesByKey,
+        pendingWorkspaceOrderRanks,
+        pendingProjectPinRanks,
       }),
     [
       filteredProjects,
@@ -287,6 +294,8 @@ export function SidebarModelProvider({
       groupMode,
       manualWorkspaceOrder,
       filteredWorkspaceEntriesByKey,
+      pendingWorkspaceOrderRanks,
+      pendingProjectPinRanks,
     ],
   );
   // Project mode renders rows from structural placements and reads entries per block/row, so
