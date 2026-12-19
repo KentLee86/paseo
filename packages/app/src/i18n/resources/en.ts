@@ -247,6 +247,7 @@ export const en = {
       accessibilityLabel: "Message agent...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "Fullscreen",
+      imageQuality: { low: "Small", standard: "Standard", original: "Original" },
       clearText: "Clear message text",
       exitFullscreen: "Exit fullscreen",
       focusHint: "{{shortcut}} to focus",
