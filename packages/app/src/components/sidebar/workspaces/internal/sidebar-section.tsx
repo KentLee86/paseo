@@ -1,3 +1,5 @@
+import { ProjectWorkspaceMoveContext } from "../../sidebar-workspace-menu";
+import type { WorkspaceOrderEdge } from "@/utils/sidebar-reorder";
 import { memo, useCallback, useMemo, useSyncExternalStore, type MutableRefObject } from "react";
 import { router, type Href } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -76,7 +78,8 @@ function useResolvedSectionRows(rows: SectionRowVisibility | null): ResolvedSect
 export interface SidebarSectionCallbacks {
   onToggleFold: (fold: Fold) => void;
   onToggleMore: (expandKey: string) => void;
-  onReorderRows: (order: RowOrder, reorderedVisibleKeys: string[], movedKey: string, current: readonly SidebarRowPlacement[]) => void;
+  onMove: (viewKey: string, key: string, edge: WorkspaceOrderEdge) => void;
+  onReorderRows: (order: RowOrder, reorderedVisibleKeys: string[], movedKey: string) => void;
   onReorderSections: (order: SectionOrder, reorderedVisibleKeys: string[]) => void;
   onToggleWorkspacePin: ToggleSidebarWorkspacePin;
   onBeforeCreateNavigate?: () => void;
@@ -255,6 +258,20 @@ function GroupSectionView({
   dragHandleProps?: DraggableListDragHandleProps;
 }) {
   const groupReveal = useSidebarGroupReveal();
+  const pinOrder = useMemo<RowOrder | null>(
+    () =>
+      section.projectPins && section.orderKey
+        ? { kind: "projectPins", viewKey: section.orderKey }
+        : null,
+    [section.projectPins, section.orderKey],
+  );
+  const { onMove } = callbacks;
+  const move = useCallback(
+    (key: string, edge: WorkspaceOrderEdge) => {
+      if (section.orderKey) onMove(section.orderKey, key, edge);
+    },
+    [section.orderKey, onMove],
+  );
   const resolved = useResolvedSectionRows(section.rows);
 
   let content = null;
@@ -350,15 +367,17 @@ function GroupSectionView({
           dragHandleProps={dragHandleProps}
         />
       ) : null}
-      {section.projectPins && section.orderKey ? (
-        <DraggableRowsBlock
-          items={section.projectPins}
-          order={{ kind: "projectPins", viewKey: section.orderKey }}
-          testID={`sidebar-project-pinned-${section.orderKey}`}
-          callbacks={callbacks}
-        />
-      ) : null}
-      {content}
+      <ProjectWorkspaceMoveContext.Provider value={section.orderKey ? move : null}>
+        {section.projectPins && pinOrder ? (
+          <DraggableRowsBlock
+            items={section.projectPins}
+            order={pinOrder}
+            testID={`sidebar-project-pinned-${section.orderKey}`}
+            callbacks={callbacks}
+          />
+        ) : null}
+        {content}
+      </ProjectWorkspaceMoveContext.Provider>
     </View>
   );
 }
@@ -454,9 +473,9 @@ function DraggableRowsBlock({
 
   const handleReorderKeys = useCallback(
     (keys: string[], movedKey: string) => {
-      onReorderRows(order, keys, movedKey, items);
+      onReorderRows(order, keys, movedKey);
     },
-    [onReorderRows, order, items],
+    [onReorderRows, order],
   );
 
   return (

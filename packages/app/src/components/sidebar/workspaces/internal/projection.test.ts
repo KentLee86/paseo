@@ -439,7 +439,7 @@ describe("buildSidebarProjection (unified Phase 2 data model)", () => {
       },
     );
 
-    it("promotes a selected overflow row to leading without duplicating count, and keeps its original shortcut 8", () => {
+    it("retains a selected overflow row in order without duplicating count, and keeps its original shortcut 8", () => {
       const { placements, entries } = makeManyWorkspaces(9);
       const projection = buildSidebarProjection(
         baseInput({
@@ -450,7 +450,7 @@ describe("buildSidebarProjection (unified Phase 2 data model)", () => {
       );
       const section = findSection(projection.sections, "project:project")!;
       const resolved = resolveSidebarGroupVisibility(section.rows, "srv:w-8");
-      expect(resolved.leading?.key).toBe("srv:w-8");
+      expect(resolved.leading).toBeNull();
       expect(projection.shortcuts.shortcutIndexByWorkspaceKey.get("srv:w-8")).toBe(8);
       expect(rowWorkspaceIds(resolved.items)).toEqual([
         "w-1",
@@ -460,16 +460,15 @@ describe("buildSidebarProjection (unified Phase 2 data model)", () => {
         "w-5",
         "w-6",
         "w-7",
+        "w-8",
       ]);
-      // Only w-9 remains hidden (w-8 is promoted, not counted in hiddenCount).
+      // Only w-9 remains hidden (w-8 is visible, not counted in hiddenCount).
       expect(resolved.more).toEqual({
         expanded: false,
         hiddenCount: 1,
         testID: "sidebar-project-show-more-project",
       });
-      // visibleKeys walks leading first, then baseline visible rows.
       expect(collectVisibleKeys(projection.sections, "srv:w-8")).toEqual([
-        "srv:w-8",
         "srv:w-1",
         "srv:w-2",
         "srv:w-3",
@@ -477,6 +476,7 @@ describe("buildSidebarProjection (unified Phase 2 data model)", () => {
         "srv:w-5",
         "srv:w-6",
         "srv:w-7",
+        "srv:w-8",
       ]);
     });
 

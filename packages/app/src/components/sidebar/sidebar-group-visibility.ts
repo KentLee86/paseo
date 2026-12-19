@@ -20,6 +20,7 @@ export type SidebarRowVisibility<Row, Order = unknown> =
   | {
       kind: "truncated";
       expanded: boolean;
+      keepActiveOrder?: boolean;
       /** Full ordered rows in this section (shown when expanded or sole overflow is active). */
       allItems: readonly Row[];
       /** Baseline rows always visible above "Show more". */
@@ -133,6 +134,7 @@ export function partitionSidebarGroupRows<Item, Row, Order>(args: {
 
   return {
     kind: "truncated",
+    keepActiveOrder: policy.kind === "workspaces",
     expanded,
     allItems,
     baselineItems,
@@ -193,6 +195,17 @@ export function resolveSidebarGroupVisibility<Row extends { key: string }, Order
           more: canToggle
             ? { expanded: rows.expanded, hiddenCount, testID: rows.moreTestID }
             : null,
+        };
+      }
+      if (matchedOverflow && rows.keepActiveOrder) {
+        const visible = new Set(rows.baselineItems);
+        visible.add(matchedOverflow);
+        return {
+          leading: null,
+          items: rows.allItems.filter((row) => visible.has(row)),
+          order: rows.order,
+          listTestID: rows.listTestID,
+          more: { expanded: false, hiddenCount, testID: rows.moreTestID },
         };
       }
       return {

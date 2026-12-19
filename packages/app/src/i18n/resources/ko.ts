@@ -1608,6 +1608,8 @@ export const ko: TranslationResources = {
         rename: "워크스페이스 이름 변경",
         pin: "상단에 고정",
         unpin: "고정 해제",
+        moveToTop: "맨 위로 이동",
+        moveToBottom: "맨 아래로 이동",
         pinInProject: "프로젝트 안에서 상단 고정",
         unpinInProject: "프로젝트 안 고정 해제",
         select: "선택",

@@ -1612,6 +1612,8 @@ export const en = {
         rename: "Rename workspace",
         pin: "Pin to top",
         unpin: "Unpin",
+        moveToTop: "Move to top",
+        moveToBottom: "Move to bottom",
         pinInProject: "Pin in project",
         unpinInProject: "Unpin in project",
         select: "Select",

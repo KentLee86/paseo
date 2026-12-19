@@ -1,8 +1,4 @@
-import { applySharedWorkspaceOrder, planSharedWorkspaceReorder, WORKSPACE_MANUAL_ORDER_RANK_KEY } from "../../workspace-manual-order";
-import { useTranslation } from "react-i18next";
-import { useToast } from "@/contexts/toast-context";
-import { getHostRuntimeStore } from "@/runtime/host-runtime";
-import { planProjectPinReorder, PROJECT_WORKSPACE_PIN_RANK_KEY } from "../../project-workspace-pin";
+import { useProjectOrder } from "./use-project-order";
 import { useCallback, useEffect, useMemo, type MutableRefObject, type ReactNode } from "react";
 import { View } from "react-native";
 import type { GestureType } from "react-native-gesture-handler";
@@ -14,7 +10,7 @@ import {
 import { SidebarToastStage } from "@/components/sidebar/sidebar-toast-region";
 import { useSidebarWorkspacePinController } from "@/hooks/use-sidebar-workspace-pin";
 import { registerSidebarVisibleWorkspaceKeysReader } from "@/sidebar-selection";
-import { persistRowReorder, persistSectionReorder, toggleSidebarFold } from "./actions";
+import { persistSectionReorder, toggleSidebarFold } from "./actions";
 import { useSidebarModelStores, useSidebarVisualSnapshot } from "./model-provider";
 import { collectVisibleKeys } from "./projection";
 import { SidebarSectionView, type SidebarSectionCallbacks } from "./sidebar-section";
@@ -72,49 +68,7 @@ export function SidebarWorkspaceList({
     [stores],
   );
 
-  const toast = useToast();
-  const { t } = useTranslation();
-  const onReorderRows = useCallback<SidebarSectionCallbacks["onReorderRows"]>((order, keys, movedKey, current) => {
-    if (order.kind === "projectPins") {
-      const entries = stores.entriesStore.getSnapshot();
-      const updates = planProjectPinReorder(current.map(({ key }) => ({
-        workspaceKey: key, rank: entries.get(key)?.projectPinRank,
-      })), keys, movedKey);
-      void (async () => {
-        for (const { workspaceKey, rank } of updates) {
-          const entry = entries.get(workspaceKey);
-          const client = entry && getHostRuntimeStore().getClient(entry.serverId);
-          if (!client || !entry?.projectPinned) throw new Error(t("sidebar.workspace.toasts.hostDisconnected"));
-          await client.setWorkspaceMetadata(entry.workspaceId, { [PROJECT_WORKSPACE_PIN_RANK_KEY]: rank });
-        }
-      })().catch((error) => toast.error(String(error)));
-      return;
-    }
-    if (order.kind === "workspaces") {
-      const entries = stores.entriesStore.getSnapshot();
-      const project = stores.displayStore.getSnapshot().allProjects.find((item) => item.viewKey === order.viewKey);
-      const moved = entries.get(movedKey);
-      const projectId = project?.hosts.find((host) => host.serverId === moved?.serverId)?.projectId;
-      const client = moved && getHostRuntimeStore().getClient(moved.serverId);
-      if (project && projectId && client?.getLastServerInfoMessage()?.features?.entityMetadata) {
-        const rankFor = (key: string) => entries.get(key)?.workspaceOrderRank;
-        const regular = project.workspaces.filter(({ workspaceKey }) => {
-          const entry = entries.get(workspaceKey);
-          return entry && !entry.pinnedAt && !entry.projectPinned;
-        });
-        const next = keys.flatMap((key) => entries.get(key) ?? []);
-        const updates = planSharedWorkspaceReorder(applySharedWorkspaceOrder(regular, rankFor), next, movedKey, rankFor);
-        void (async () => {
-          for (const { workspaceKey, rank } of updates) {
-            await client.setWorkspaceMetadata(entries.get(workspaceKey)!.workspaceId, {
-              [WORKSPACE_MANUAL_ORDER_RANK_KEY]: { projectId, rank },
-            });
-          }
-        })().catch((error) => toast.error(String(error)));
-      }
-    }
-    persistRowReorder(order, keys);
-  }, [stores, t, toast]);
+  const { onMove, onReorderRows } = useProjectOrder(stores);
 
   const onReorderSections = useCallback((order: SectionOrder, reorderedVisibleKeys: string[]) => {
     persistSectionReorder(order, reorderedVisibleKeys);
@@ -124,6 +78,7 @@ export function SidebarWorkspaceList({
     () => ({
       onToggleFold,
       onToggleMore,
+      onMove,
       onReorderRows,
       onReorderSections,
       onToggleWorkspacePin,
@@ -138,6 +93,7 @@ export function SidebarWorkspaceList({
       onAddProject,
       onBeforeCreateNavigate,
       onImportSession,
+      onMove,
       onReorderRows,
       onReorderSections,
       onToggleFold,
