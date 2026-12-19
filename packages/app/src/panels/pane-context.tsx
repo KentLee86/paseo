@@ -22,6 +22,8 @@ export interface PaneContextValue {
   setCurrentTabState: (state: JsonValue) => void;
   openFileInWorkspace: (request: WorkspaceFileOpenRequest) => void;
   openImportSheet: () => void;
+  openNewAgent?: () => void;
+  copyAgentId?: (agentId: string) => Promise<void>;
 }
 
 export interface PaneFocusContextValue {
@@ -72,6 +74,10 @@ export function usePaneContext(): PaneContextValue {
   const value = useContext(PaneContext);
   invariant(value, "PaneContext is required");
   return value;
+}
+
+export function useOptionalPaneContext(): PaneContextValue | null {
+  return useContext(PaneContext);
 }
 
 /** The host of the pane around this component, or null on a screen with no panes. */

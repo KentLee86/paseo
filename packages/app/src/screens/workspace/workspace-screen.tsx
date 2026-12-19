@@ -2567,9 +2567,13 @@ function WorkspaceScreenContent({
           });
         },
         onOpenImportSheet: openImportSheet,
+        onOpenNewAgent: () => handleCreateDraftTab({ paneId: input.paneId ?? undefined }),
+        onCopyAgentId: handleCopyAgentId,
       }),
     [
       commands,
+      handleCreateDraftTab,
+      handleCopyAgentId,
       panelRevisions,
       handleOpenWorkspaceFileFromPane,
       canRenderDesktopPaneSplits,
