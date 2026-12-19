@@ -1,3 +1,4 @@
+import type { PendingWorkspaceOrderRank, PendingProjectPinRank } from "../../workspace-order-sync";
 import type { TFunction } from "i18next";
 import type {
   ResolvedSidebarRowVisibility,
@@ -131,6 +132,8 @@ export interface HostSidebarCapabilities {
 }
 
 export interface SidebarProjectionInput {
+  pendingWorkspaceOrderRanks?: ReadonlyMap<string, PendingWorkspaceOrderRank>;
+  pendingProjectPinRanks?: ReadonlyMap<string, PendingProjectPinRank>;
   projects: SidebarProjectEntry[];
   unownedWorkspaces: SidebarWorkspacePlacement[];
   pinnedKeys: PinnedSidebarKeys;

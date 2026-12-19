@@ -1,3 +1,4 @@
+import { usePendingWorkspaceOrderStore } from "../../workspace-order-sync";
 import React, {
   createContext,
   useCallback,
@@ -573,6 +574,10 @@ function useSidebarFilteredData(options: {
     () => ({ projects: filteredProjects, unownedWorkspaces: filteredUnownedWorkspaces }),
     [filteredProjects, filteredUnownedWorkspaces],
   );
+  const pendingWorkspaceOrderRanks = usePendingWorkspaceOrderStore(
+    (state) => state.workspaceOrderRanks,
+  );
+  const pendingProjectPinRanks = usePendingWorkspaceOrderStore((state) => state.projectPinRanks);
   const pinnedKeys = usePinnedSidebarKeys(pinnable, { enabled: true });
 
   return {
@@ -592,6 +597,8 @@ function useSidebarFilteredData(options: {
     filteredProjects,
     filteredUnownedWorkspaces,
     pinnedKeys,
+    pendingWorkspaceOrderRanks,
+    pendingProjectPinRanks,
   };
 }
 
@@ -785,6 +792,8 @@ function SidebarVisualProducerCore({
         {
           projects: data.filteredProjects,
           unownedWorkspaces: data.filteredUnownedWorkspaces,
+          pendingWorkspaceOrderRanks: data.pendingWorkspaceOrderRanks,
+          pendingProjectPinRanks: data.pendingProjectPinRanks,
           pinnedKeys: data.pinnedKeys,
           pinnedWorkspaceOrder: data.pinnedWorkspaceOrder,
           workspaceEntriesByKey: data.filteredWorkspaceEntriesByKey,
@@ -825,6 +834,8 @@ function SidebarVisualProducerCore({
       data.list.projectNamesByViewKey,
       data.list.workspaceSortSupported,
       data.pinnedCollapsed,
+      data.pendingWorkspaceOrderRanks,
+      data.pendingProjectPinRanks,
       data.pinnedKeys,
       data.pinnedWorkspaceOrder,
       data.workspaceSort,
@@ -903,6 +914,8 @@ function SidebarShortcutProducer({ stores }: { stores: SidebarModelStores }): nu
         {
           projects: data.filteredProjects,
           unownedWorkspaces: data.filteredUnownedWorkspaces,
+          pendingWorkspaceOrderRanks: data.pendingWorkspaceOrderRanks,
+          pendingProjectPinRanks: data.pendingProjectPinRanks,
           pinnedKeys: data.pinnedKeys,
           pinnedWorkspaceOrder: data.pinnedWorkspaceOrder,
           workspaceEntriesByKey: data.filteredWorkspaceEntriesByKey,
@@ -928,6 +941,8 @@ function SidebarShortcutProducer({ stores }: { stores: SidebarModelStores }): nu
       data.list.projectNamesByViewKey,
       data.list.workspaceSortSupported,
       data.pinnedCollapsed,
+      data.pendingWorkspaceOrderRanks,
+      data.pendingProjectPinRanks,
       data.pinnedKeys,
       data.pinnedWorkspaceOrder,
       data.workspaceSort,
