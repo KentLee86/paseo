@@ -3,7 +3,7 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { Image as ImageIcon } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { StyleSheet } from "react-native-unistyles";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
 import { useLightboxPreview } from "@/components/use-lightbox-preview";
@@ -29,6 +29,7 @@ interface ChatImageGalleryProps {
 }
 
 const THUMB_STEP = 58;
+const ThumbnailImage = withUnistyles(Image);
 
 function imageKey(image: Pick<OpenChatImage, "cursor" | "identity">) {
   return `${image.cursor.seq}\u0000${image.identity}`;
@@ -157,7 +158,7 @@ function Thumbnail({ image, index, selected, onPress }: { image: GalleryImage; i
     >
       <View style={[styles.thumbnail, selected && styles.selected]}>
         {preview.status === "ready" ? (
-          <Image
+          <ThumbnailImage
             source={preview.url}
             recyclingKey={image.key}
             contentFit="cover"
