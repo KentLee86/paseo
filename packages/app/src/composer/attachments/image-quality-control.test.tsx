@@ -37,6 +37,10 @@ it("shows only the current choice until tapped and honors the composer lock", as
   const badge = screen.getByTestId("composer-image-quality-badge");
   expect(trigger.contains(badge)).toBe(true);
   expect(badge.textContent).toContain("standard");
+  expect(getComputedStyle(badge).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(getComputedStyle(badge).borderTopLeftRadius || getComputedStyle(badge).borderRadius).toBe(
+    "12px",
+  );
   expect(screen.queryByTestId("image-quality-low")).toBeNull();
   expect(screen.queryByTestId("image-quality-original")).toBeNull();
   keyboardHeight.mockReturnValue(280);
