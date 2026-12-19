@@ -2017,6 +2017,7 @@ export const es: TranslationResources = {
     chooseModelForCommands: "Selecciona un modelo para ver los comandos",
   },
   loadOlderHistory: {
+    load: "Mensajes anteriores",
     failed: "No se pudo cargar el historial anterior",
   },
   imageAttachmentPicker: {
