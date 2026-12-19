@@ -105,11 +105,11 @@ export function useDaemonUploadedImages(input: {
 }
 
 export function useDaemonUploadedImage(input: {
-  image: DaemonUploadedImageAttachment;
+  image: DaemonUploadedImageAttachment | null;
   client?: Pick<DaemonClient, "readFile"> | null;
   serverId?: string;
 }): AttachmentMetadata | null {
-  const images = useMemo(() => [input.image], [input.image]);
+  const images = useMemo(() => (input.image ? [input.image] : []), [input.image]);
   return (
     useDaemonUploadedImages({ images, client: input.client, serverId: input.serverId })[0] ?? null
   );
