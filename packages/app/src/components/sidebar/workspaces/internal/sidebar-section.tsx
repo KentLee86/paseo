@@ -321,6 +321,8 @@ function GroupSectionView({
           order={resolved.order}
           testID={resolved.listTestID}
           callbacks={callbacks}
+          key={projectOrder.workspaceListRevision}
+          onProjectDrag={section.orderKey !== null ? projectOrder.drag : undefined}
         />
         <SectionMoreLink
           expandKey={section.expandKey}
