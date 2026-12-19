@@ -97,8 +97,22 @@ describe("buildFilePanelSettingsRows", () => {
   });
 
   it("keeps a remembered key whose panel is on no connected host", () => {
+    expect(rows(catalog(), { "ext:epub": "plugin:epub-panel/epub" })).toEqual([
+      {
+        selectorKey: "ext:epub",
+        candidates: [source],
+        associatedPanelId: "plugin:epub-panel/epub",
+      },
+    ]);
+  });
+
+  it("retains the saved PDF association and offers the built-in viewer when the plugin is absent", () => {
     expect(rows(catalog(), { "ext:pdf": "plugin:pdf-panel/pdf" })).toEqual([
-      { selectorKey: "ext:pdf", candidates: [source], associatedPanelId: "plugin:pdf-panel/pdf" },
+      {
+        selectorKey: "ext:pdf",
+        candidates: [{ id: "builtin:pdf", builtin: true, files: { extensions: ["pdf"] } }],
+        associatedPanelId: "plugin:pdf-panel/pdf",
+      },
     ]);
   });
 

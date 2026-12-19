@@ -20,6 +20,7 @@ const renderingPanels = [
     files: { extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg"] },
     fileKind: "image",
   },
+  { id: "builtin:pdf", builtin: true, files: { extensions: ["pdf"] } },
 ] as const satisfies readonly FilePanelCandidate[];
 
 /**
