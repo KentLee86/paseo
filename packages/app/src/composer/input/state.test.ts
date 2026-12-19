@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   applyDictationTranscript,
+  shouldShowClearText,
   computeCanStartDictation,
   type MessageInputEnterContext,
   resolveActiveSendBehavior,
@@ -679,5 +680,26 @@ describe("resolveShouldSubmitOnEnter", () => {
         isElectron: false,
       }),
     ).toBe(false);
+  });
+});
+
+describe("Android composer clear text", () => {
+  const typing = {
+    android: true,
+    chat: true,
+    hasLiveText: true,
+    readOnly: false,
+    disabled: false,
+    isSubmitLoading: false,
+    showOverlay: false,
+    isDictating: false,
+    isRealtimeVoiceForCurrentAgent: false,
+    isFullscreen: false,
+  };
+  it("offers clear for editable text", () => {
+    expect(shouldShowClearText(typing)).toBe(true);
+  });
+  it.each(Object.keys(typing) as (keyof typeof typing)[])("respects %s", (key) => {
+    expect(shouldShowClearText({ ...typing, [key]: !typing[key] })).toBe(false);
   });
 });
