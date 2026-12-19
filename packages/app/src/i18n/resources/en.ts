@@ -69,6 +69,7 @@ export const en = {
     retry: "Try again",
     hostLoadFailed: "Could not load schedules",
   },
+  androidExit: { title: "Leave Paseo?", leave: "Leave" },
   androidShare: {
     recentChats: "Share to recent chats",
     projects: "Choose a project",

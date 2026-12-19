@@ -1,3 +1,4 @@
+import { useFileTabBack } from "@/navigation/android-back";
 import { useChatNavigation } from "@/quick-actions/use-chat-navigation";
 import {
   AdaptiveWorkspaceChrome,
@@ -2486,6 +2487,18 @@ function WorkspaceScreenContent({
   });
 
   const activeTabDescriptor = useMemo(() => activeTab?.descriptor ?? null, [activeTab]);
+  useFileTabBack(
+    activeTabDescriptor,
+    {
+      isRouteFocused,
+      hasWorkspace: Boolean(workspaceKey),
+      paneFocusSuspended,
+      isMobile,
+      isExplorerSidebarShowing,
+    },
+    commands.tabs.close,
+  );
+
   const activeFileFields = getWorkspaceFileLocationFields(activeTabDescriptor);
   const activeFilePath = activeFileFields.path;
   const activeFileLineStart = activeFileFields.lineStart;

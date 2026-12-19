@@ -70,6 +70,7 @@ export const es: TranslationResources = {
     retry: "Reintentar",
     hostLoadFailed: "No se pudieron cargar las programaciones",
   },
+  androidExit: { title: "¿Salir de Paseo?", leave: "Salir" },
   androidShare: {
     recentChats: "Compartir en chats recientes",
     projects: "Elegir un proyecto",

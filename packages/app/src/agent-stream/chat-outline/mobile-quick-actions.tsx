@@ -1,3 +1,4 @@
+import { useAndroidBack } from "@/navigation/android-back";
 import { useMemo, useRef, useState } from "react";
 import { ScrollView, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -100,6 +101,7 @@ export function MobileQuickActions({
     setOpen(false);
     setAimed(null);
   });
+  useAndroidBack(open, close);
   const run = useStableEvent((selected: QuickDirection) => {
     close();
     const id = bindings[selected];
