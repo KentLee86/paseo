@@ -25,7 +25,7 @@ import { PressHighlight } from "@/components/ui/press-highlight";
 import { useStableEvent } from "@/hooks/use-stable-event";
 
 import {
-  quickActionPosition,
+  quickActionInset,
   resolveQuickDirection,
   type QuickDirection,
 } from "./mobile-outline-model";
@@ -90,7 +90,6 @@ export function MobileQuickActions({
     setPaneWidth(event.nativeEvent.layout.width);
     setPaneHeight(event.nativeEvent.layout.height);
   });
-  const { inset, lift } = quickActionPosition(paneWidth);
   const [open, setOpen] = useState(false);
   const [aimed, setAimed] = useState<QuickDirection | null>(null);
   const direction = useRef<QuickDirection | null>(null);
@@ -160,7 +159,7 @@ export function MobileQuickActions({
         return id ? [{ dir, label: bindingLabel(id, describe) }] : [];
       })
     : [];
-  const cardBottom = bottom + lift + 55;
+  const cardBottom = bottom + 55;
   return (
     <View pointerEvents="box-none" style={styles.root} onLayout={measurePane}>
       <RecentChats bottom={bottom} width={paneWidth} height={paneHeight} />
@@ -196,7 +195,7 @@ export function MobileQuickActions({
       <View
         style={[
           styles.trigger,
-          { bottom: bottom + lift, marginRight: inset, opacity: open ? 1 : 0.72 },
+          { bottom, marginRight: quickActionInset, opacity: open ? 1 : 0.72 },
         ]}
       >
         <GestureDetector gesture={pan}>
