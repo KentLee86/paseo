@@ -1,3 +1,14 @@
+import { List, X } from "lucide-react-native";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
+import { FlatList, Modal, Pressable, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StyleSheet } from "react-native-unistyles";
+import { AppearanceText as Text } from "@/appearance/text";
+import { Button } from "@/components/ui/button";
+import { WindowSafeArea } from "@/window-layout";
+import { useStreamTopOverlayInset } from "../top-overlay";
+import { NATIVE_CHAT_OUTLINE_BUTTON_GAP, NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT } from "./geometry";
 import type { ActivePromptSource, ChatOutlinePrompt } from "./model";
 
 export interface ChatOutlineRailProps {
@@ -6,8 +17,108 @@ export interface ChatOutlineRailProps {
   onJumpToPrompt: (seq: number) => void;
 }
 
-// The outline is a wide-layout pointer affordance. Native navigates the transcript by
-// scrolling, so there is no rail to render.
-export function ChatOutlineRail(_props: ChatOutlineRailProps): null {
-  return null;
+export function ChatOutlineRail({ prompts, activePrompt, onJumpToPrompt }: ChatOutlineRailProps) {
+  const { t } = useTranslation();
+  const topInset = useStreamTopOverlayInset();
+  const title = t("settings.appearance.chatOutline.title");
+  const [open, setOpen] = useState(false);
+  const activeSeq = useSyncExternalStore(activePrompt.subscribe, activePrompt.getActiveSeq);
+  const newestFirst = useMemo(() => [...prompts].reverse(), [prompts]);
+  const close = () => setOpen(false);
+
+  if (prompts.length === 0) return null;
+
+  return (
+    <>
+      <Button
+        accessibilityLabel={title}
+        accessibilityState={{ expanded: open }}
+        leftIcon={List}
+        onPress={() => setOpen(true)}
+        style={[styles.openButton, { top: topInset + NATIVE_CHAT_OUTLINE_BUTTON_GAP }]}
+        testID="mobile-chat-outline-open"
+        variant="secondary"
+      />
+      {open ? (
+        <Modal animationType="slide" onRequestClose={close} statusBarTranslucent>
+          <WindowSafeArea>
+            <SafeAreaView style={styles.sheet}>
+              <View style={styles.header}>
+                <Text accessibilityRole="header" style={styles.heading}>
+                  {title}
+                </Text>
+                <Button
+                  accessibilityLabel={t("common.actions.close")}
+                  leftIcon={X}
+                  onPress={close}
+                  variant="ghost"
+                />
+              </View>
+              <FlatList
+                data={newestFirst}
+                keyExtractor={(prompt) => String(prompt.seq)}
+                keyboardShouldPersistTaps="handled"
+                renderItem={({ item }) => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: activeSeq === item.seq }}
+                    onPress={() => {
+                      close();
+                      onJumpToPrompt(item.seq);
+                    }}
+                    style={styles.prompt}
+                    testID={`mobile-chat-outline-prompt-${item.seq}`}
+                  >
+                    {item.preview ? <Text style={styles.preview}>{item.preview}</Text> : null}
+                    <Text style={styles.timestamp}>{new Date(item.timestamp).toLocaleString()}</Text>
+                  </Pressable>
+                )}
+              />
+            </SafeAreaView>
+          </WindowSafeArea>
+        </Modal>
+      ) : null}
+    </>
+  );
 }
+
+const styles = StyleSheet.create((theme) => ({
+  openButton: {
+    position: "absolute",
+    height: NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT,
+    right: theme.spacing[3],
+  },
+  sheet: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: theme.spacing[4],
+    paddingVertical: theme.spacing[2],
+    borderBottomWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  heading: {
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.lg,
+    fontWeight: "600",
+  },
+  prompt: {
+    gap: theme.spacing[1],
+    paddingHorizontal: theme.spacing[4],
+    paddingVertical: theme.spacing[3],
+    borderBottomWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  preview: {
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.base,
+  },
+  timestamp: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+  },
+}));

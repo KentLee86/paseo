@@ -1,5 +1,6 @@
 import { AttachmentLightbox, type ImageLightboxSource } from "./attachment-lightbox";
-import { useMemo, useState } from "react";
+import { ChatImageRowContext } from "@/agent-stream/image-gallery/context";
+import { useCallback, useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -31,7 +32,13 @@ export function CompactMessageAttachments({
   availableWidth: number | null;
 }) {
   const { t } = useTranslation();
+  const chatImage = useContext(ChatImageRowContext);
   const [index, setIndex] = useState<number | null>(null);
+  const close = useCallback(() => setIndex(null), []);
+  const gallery = useMemo(
+    () => (index === null ? undefined : { index, count: images.length, select: setIndex }),
+    [index, images.length],
+  );
   const selected = index === null ? undefined : images[index];
   const source = useMemo<ImageLightboxSource | null>(() => {
     if (!selected) return null;
@@ -53,26 +60,40 @@ export function CompactMessageAttachments({
         fileName: image.fileName,
         mimeType: image.mimeType,
         untitled,
-        open: metadata ? { type: "call", run: () => setIndex(position) } : null,
+        open: metadata
+          ? {
+              type: "call",
+              run: () => {
+                if (!chatImage) {
+                  setIndex(position);
+                  return;
+                }
+                chatImage.open({
+                  cursor: chatImage.cursor,
+                  identity: image.id,
+                  label: image.fileName ?? undefined,
+                  preview: isDaemonUpload(image)
+                    ? { type: "upload", image, client, serverId }
+                    : { type: "attachment", metadata: image },
+                });
+              },
+            }
+          : null,
         openLabel,
         onRemove: null,
         removeLabel: "",
       });
     });
-    const attachmentEntries = attachments.map((attachment, index) =>
-      sentAttachmentEntry(attachment, index, t),
+    const attachmentEntries = attachments.map((attachment, position) =>
+      sentAttachmentEntry(attachment, position, t),
     );
     return [...imageEntries, ...attachmentEntries];
-  }, [attachments, downloaded, images, t, uploads]);
+  }, [attachments, downloaded, images, t, uploads, chatImage, client, serverId]);
   return (
     <>
       <CompactAttachments entries={entries} availableWidth={availableWidth} />
       {source && index !== null ? (
-        <AttachmentLightbox
-          source={source}
-          onClose={() => setIndex(null)}
-          gallery={{ index, count: images.length, select: setIndex }}
-        />
+        <AttachmentLightbox source={source} onClose={close} gallery={gallery} />
       ) : null}
     </>
   );
