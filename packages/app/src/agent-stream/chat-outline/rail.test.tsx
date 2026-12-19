@@ -133,16 +133,19 @@ describe("native chat outline entry point", () => {
       />,
     );
     const current = () => within(screen.getByTestId("mobile-chat-outline-current"));
+    expect(screen.queryByTestId("mobile-chat-outline-neighborhood")).toBeNull();
+    act(() => gestures.begin());
     expect(screen.getByText("Prompt 2")).toBeTruthy();
     expect(current().getByText("Prompt 4")).toBeTruthy();
     expect(screen.getByText("Prompt 6")).toBeTruthy();
     expect(screen.queryByText("Prompt 7")).toBeNull();
     expect(screen.getByText("2026-12-05")).toBeTruthy();
     expect(current().getByText("12-05")).toBeTruthy();
-
-    act(() => gestures.begin());
-    expect(screen.getByText("Prompt 1")).toBeTruthy();
-    expect(screen.getByText("Prompt 7")).toBeTruthy();
+    expect(current().getByText(/^\d{2}:\d{2}$/)).toBeTruthy();
+    const row = screen.getByTestId("mobile-chat-outline-current");
+    const neighbor = screen.getByTestId("mobile-chat-outline-neighbor-2");
+    expect(row.style.height).toBe("42px");
+    expect(neighbor.style.height).toBe(row.style.height);
     expect(selectionAsync).not.toHaveBeenCalled();
 
     act(() => {
@@ -167,9 +170,17 @@ describe("native chat outline entry point", () => {
     });
     expect(jump.mock.calls).toEqual([[3], [1]]);
     expect(selectionAsync).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("mobile-chat-outline-neighborhood")).toBeNull();
+
+    act(() => gestures.begin());
     expect(current().getByText("Prompt 1")).toBeTruthy();
     expect(screen.getByTestId("mobile-chat-outline-position").textContent).toBe("1 / 7");
-    act(() => activePrompt.publish(5));
+    act(() => gestures.finalize(null, false));
+    expect(screen.queryByTestId("mobile-chat-outline-neighborhood")).toBeNull();
+    act(() => {
+      activePrompt.publish(5);
+      gestures.begin();
+    });
     expect(current().getByText("Prompt 5")).toBeTruthy();
   });
 
