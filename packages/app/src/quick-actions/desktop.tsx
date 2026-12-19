@@ -1,3 +1,5 @@
+import { MessageNavigator } from "@/agent-stream/chat-outline/message-navigator";
+import type { ChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
 import { scrollArrowPosition } from "./recent-model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, View, type LayoutChangeEvent } from "react-native";
@@ -65,7 +67,7 @@ function QuickActionRow({
   );
 }
 
-export function DesktopQuickActions({ bottom }: { bottom: number }) {
+export function DesktopQuickActions({ bottom, outline }: { bottom: number; outline: ChatOutline }) {
   const { t } = useTranslation();
   const toast = useOptionalToast();
   const { actions, describe } = useQuickCatalog();
@@ -97,7 +99,8 @@ export function DesktopQuickActions({ bottom }: { bottom: number }) {
     window.addEventListener("keydown", escape, true);
     return () => window.removeEventListener("keydown", escape, true);
   }, [open, close]);
-  const offset = bottom + scrollArrowPosition(paneWidth).lift;
+  const gap = outline.prompts.length ? 54 : 0;
+  const offset = bottom + scrollArrowPosition(paneWidth, gap).lift;
   const run = useStableEvent((selected: QuickDirection) => {
     close();
     const id = bindings[selected];
@@ -155,7 +158,8 @@ export function DesktopQuickActions({ bottom }: { bottom: number }) {
   const cardBottom = offset + 55;
   return (
     <View pointerEvents="box-none" style={styles.root} onLayout={measurePane}>
-      <RecentChats bottom={offset} width={paneWidth} height={paneHeight} />
+      <MessageNavigator bottom={offset} width={paneWidth} height={paneHeight} outline={outline} />
+      <RecentChats gap={gap} bottom={offset} width={paneWidth} height={paneHeight} />
       {open ? (
         <>
           <PressHighlight
@@ -188,7 +192,9 @@ export function DesktopQuickActions({ bottom }: { bottom: number }) {
           </View>
         </>
       ) : null}
-      <View style={[styles.trigger, { bottom: offset, opacity: open ? 1 : 0.72 }]}>
+      <View
+        style={[styles.trigger, { bottom: offset, marginRight: gap, opacity: open ? 1 : 0.72 }]}
+      >
         <GestureDetector gesture={pan}>
           <View collapsable={false}>
             <Button
