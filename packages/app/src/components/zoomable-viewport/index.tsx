@@ -8,6 +8,7 @@ import {
   fitContentSize,
   isActivePinchUpdate,
   isPointInsideTransformedContent,
+  panContent,
   zoomContentAtPoint,
   type ViewportSize,
 } from "./geometry";
@@ -25,6 +26,7 @@ export function ZoomableViewport({
   fit,
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
+  panMode = "bounded",
   onPressOutsideContent,
   onFitSwipe,
   style,
@@ -70,14 +72,26 @@ export function ZoomableViewport({
           if (event.numberOfTouches > 1) startedAtFit.value = false;
         })
         .onUpdate((event) => {
-          if (!fittedContent || !viewport || scale.value <= minScale) return;
-          const maxX = Math.max(0, (fittedContent.width * scale.value - viewport.width) / 2);
-          const maxY = Math.max(0, (fittedContent.height * scale.value - viewport.height) / 2);
-          translateX.value = Math.min(maxX, Math.max(-maxX, startX.value + event.translationX));
-          translateY.value = Math.min(maxY, Math.max(-maxY, startY.value + event.translationY));
+          if (!fittedContent || !viewport) return;
+          const next = panContent({
+            transform: { scale: scale.value, x: startX.value, y: startY.value },
+            delta: { x: event.translationX, y: event.translationY },
+            fittedContent,
+            viewport,
+            limits: { minScale, maxScale, panMode },
+          });
+          translateX.value = next.x;
+          translateY.value = next.y;
         })
         .onEnd((event, success) => {
-          if (!success || !onFitSwipe || !startedAtFit.value || !fittedContent) return;
+          if (
+            panMode === "free" ||
+            !success ||
+            !onFitSwipe ||
+            !startedAtFit.value ||
+            !fittedContent
+          )
+            return;
           if (Math.abs(scale.value - FIT_TRANSFORM.scale) >= 0.001) return;
           const dx = Math.abs(event.translationX);
           if (dx >= 56 && dx > Math.abs(event.translationY) * 1.5) {
@@ -86,7 +100,9 @@ export function ZoomableViewport({
         }),
     [
       fittedContent,
+      maxScale,
       minScale,
+      panMode,
       onFitSwipe,
       scale,
       startX,
@@ -134,8 +150,8 @@ export function ZoomableViewport({
           const maxX = Math.max(0, (fittedContent.width * nextScale - viewport.width) / 2);
           const maxY = Math.max(0, (fittedContent.height * nextScale - viewport.height) / 2);
           scale.value = nextScale;
-          translateX.value = Math.min(maxX, Math.max(-maxX, nextX));
-          translateY.value = Math.min(maxY, Math.max(-maxY, nextY));
+          translateX.value = panMode === "free" ? nextX : Math.min(maxX, Math.max(-maxX, nextX));
+          translateY.value = panMode === "free" ? nextY : Math.min(maxY, Math.max(-maxY, nextY));
         })
         .onFinalize(() => {
           pinchTouchCount.value = 0;
@@ -145,6 +161,7 @@ export function ZoomableViewport({
       fittedContent,
       maxScale,
       minScale,
+      panMode,
       pinchFocalX,
       pinchFocalY,
       pinchReady,
@@ -205,14 +222,14 @@ export function ZoomableViewport({
         focalPoint: { x: viewport.width / 2, y: viewport.height / 2 },
         fittedContent,
         viewport,
-        limits: { minScale, maxScale },
+        limits: { minScale, maxScale, panMode },
       });
       scale.value = next.scale;
       translateX.value = next.x;
       translateY.value = next.y;
       setToolbarScale(next.scale);
     },
-    [fittedContent, maxScale, minScale, scale, translateX, translateY, viewport],
+    [fittedContent, maxScale, minScale, panMode, scale, translateX, translateY, viewport],
   );
   const zoomIn = useCallback(() => zoomFromCenter(1.25), [zoomFromCenter]);
   const zoomOut = useCallback(() => zoomFromCenter(0.8), [zoomFromCenter]);
@@ -255,6 +272,7 @@ export function ZoomableViewport({
         maxScale={maxScale}
         minScale={minScale}
         onReset={reset}
+        resetEnabled={panMode === "free" || toolbarScale !== 1}
         onZoomIn={zoomIn}
         onZoomOut={zoomOut}
         scale={toolbarScale}

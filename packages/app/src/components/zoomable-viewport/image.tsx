@@ -26,6 +26,7 @@ interface ZoomableImageProps {
   fit?: ViewportFitOptions;
   maxScale?: number;
   minScale?: number;
+  panMode?: "bounded" | "free";
   onError?: () => void;
   onPressOutsideContent?: () => void;
   onFitSwipe?: (step: -1 | 1) => void;
@@ -42,6 +43,7 @@ export function ZoomableImage({
   fit,
   maxScale,
   minScale = 1,
+  panMode = "bounded",
   onError,
   onPressOutsideContent,
   onFitSwipe,
@@ -114,6 +116,7 @@ export function ZoomableImage({
       fit={fit}
       maxScale={maxScale}
       minScale={minScale}
+      panMode={panMode}
       onPressOutsideContent={onPressOutsideContent}
       onFitSwipe={onFitSwipe}
       style={[style, paintedUri !== uri && styles.loading]}
