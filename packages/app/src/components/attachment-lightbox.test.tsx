@@ -58,10 +58,8 @@ vi.mock("react-native-unistyles", () => ({
   useUnistyles: () => ({ theme }),
 }));
 
-vi.mock("@/constants/platform", () => ({
-  isWeb: true,
-  isNative: false,
-}));
+const platform = vi.hoisted(() => ({ isWeb: true, isNative: false }));
+vi.mock("@/constants/platform", () => platform);
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -124,7 +122,40 @@ vi.mock("react-native", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("react-native");
   const Modal = ({ visible = true, children }: { visible?: boolean; children?: React.ReactNode }) =>
     visible ? React.createElement("div", { "data-testid": "lightbox-modal" }, children) : null;
-  return { ...actual, Modal };
+  // Keep native touch handling separate from the accessibility state, which RN Web
+  // also uses to disable clicks. Leave the web implementation intact for web tests.
+  function NativePressable({
+    testID,
+    disabled,
+    accessibilityState,
+    onPress,
+    children,
+  }: {
+    testID?: string;
+    disabled?: boolean;
+    accessibilityState?: { disabled?: boolean };
+    onPress?: () => void;
+    children?: React.ReactNode;
+  }) {
+    return (
+      <button
+        type="button"
+        data-testid={testID}
+        disabled={disabled}
+        aria-disabled={accessibilityState?.disabled}
+        onClick={onPress}
+      >
+        {children}
+      </button>
+    );
+  }
+  return {
+    ...actual,
+    Modal,
+    get Pressable() {
+      return platform.isWeb ? actual.Pressable : NativePressable;
+    },
+  };
 });
 
 vi.mock("@/attachments/use-attachment-preview-url", () => ({
@@ -172,6 +203,8 @@ afterEach(() => {
   }
   root = null;
   container = null;
+  platform.isWeb = true;
+  platform.isNative = false;
   vi.unstubAllGlobals();
 });
 
@@ -262,6 +295,33 @@ describe("AttachmentLightbox", () => {
     expect(position()).toBe("2 / 3");
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { pair: { index: 0, count: 2, select: vi.fn() }, boundary: "previous", available: "next" },
+    { pair: { index: 1, count: 2, select: vi.fn() }, boundary: "next", available: "previous" },
+  ])(
+    "keeps the native $boundary button touchable at the boundary without closing",
+    ({ pair, boundary, available }) => {
+      platform.isWeb = false;
+      platform.isNative = true;
+      const onClose = vi.fn();
+      const { index, select } = pair;
+      render(<AttachmentLightbox source={assistantImageSource} onClose={onClose} gallery={pair} />);
+
+      const button = queryByTestId(`attachment-lightbox-${boundary}`)!;
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.hasAttribute("disabled")).toBe(false);
+      click(button);
+      expect(select).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      click(queryByTestId(`attachment-lightbox-${available}`)!);
+      expect(select).toHaveBeenCalledExactlyOnceWith(1 - index);
+      expect(onClose).not.toHaveBeenCalled();
+      click(queryByTestId("attachment-lightbox-backdrop")!);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("calls onClose when the backdrop is pressed", () => {
     const onClose = vi.fn();
