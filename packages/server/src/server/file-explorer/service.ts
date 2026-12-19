@@ -160,7 +160,7 @@ export async function listDirectoryEntries({
   const stats = await fs.stat(directoryPath.resolvedPath);
 
   if (!stats.isDirectory()) {
-    throw new Error("Requested path is not a directory");
+    throw new Error("Expected a directory, but the path is a file");
   }
 
   const dirents = await fs.readdir(directoryPath.resolvedPath, { withFileTypes: true });
@@ -257,7 +257,11 @@ export async function readExplorerFileBytes({
     const stats = await handle.stat({ bigint: true });
 
     if (!stats.isFile()) {
-      throw new Error("Requested path is not a file");
+      throw new Error(
+        stats.isDirectory()
+          ? "Expected a file, but the path is a directory"
+          : "Expected a regular file",
+      );
     }
 
     const ext = path.extname(filePath.resolvedPath).toLowerCase();
@@ -311,7 +315,11 @@ export async function streamExplorerFile(
   try {
     const stats = await handle.stat({ bigint: true });
     if (!stats.isFile()) {
-      throw new Error("Requested path is not a file");
+      throw new Error(
+        stats.isDirectory()
+          ? "Expected a file, but the path is a directory"
+          : "Expected a regular file",
+      );
     }
 
     const advertisedSize = Number(stats.size);
@@ -570,7 +578,11 @@ export async function getDownloadableFileInfo({ root, relativePath }: ReadFilePa
     const stats = await handle.stat();
 
     if (!stats.isFile()) {
-      throw new Error("Requested path is not a file");
+      throw new Error(
+        stats.isDirectory()
+          ? "Expected a file, but the path is a directory"
+          : "Expected a regular file",
+      );
     }
 
     const { mimeType } = await sniffFileType(
