@@ -393,6 +393,7 @@ export const ptBR: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
     quickDirections: en.agentStream.quickDirections,
     quickActions: "Ações rápidas",
     empty: "Comece a conversar com este agente...",
