@@ -25,7 +25,7 @@ export type Fold =
   | { kind: "project"; viewKey: string }
   | { kind: "group"; key: string };
 
-export type RowOrder = { kind: "pins" } | { kind: "workspaces"; viewKey: string };
+export type RowOrder = { kind: "projectPins"; viewKey: string } | { kind: "pins" } | { kind: "workspaces"; viewKey: string };
 
 export interface SectionOrder {
   kind: "projects";
@@ -110,6 +110,7 @@ export interface SidebarSection {
   expandKey: string | null;
   header: Header | null;
   /** Structural row visibility model for sections that render workspace rows directly. */
+  projectPins?: readonly SidebarRowPlacement[];
   rows: SectionRowVisibility | null;
   body: readonly Block[];
   layout: "section" | "group";

@@ -480,7 +480,7 @@ function useSidebarFilteredData(options: {
   const hasActiveProjectFilter = resolvedProjectFilters.length > 0;
 
   const needsEntries =
-    options.entriesEnabled || groupMode !== "project" || hasActiveLabelFilter || !showBackground;
+    options.entriesEnabled || options.demandEnabled || groupMode !== "project" || hasActiveLabelFilter || !showBackground;
   const workspaceEntriesByKey = useSidebarWorkspaceEntries(
     list.workspacePlacements,
     needsEntries,

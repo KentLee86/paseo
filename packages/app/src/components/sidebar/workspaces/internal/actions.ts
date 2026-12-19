@@ -29,6 +29,7 @@ export function persistRowReorder(order: RowOrder, reorderedVisibleKeys: string[
     orderStore.setPinnedWorkspaceOrder(mergeWithRemainder({ currentOrder, reorderedVisibleKeys }));
     return true;
   }
+  if (order.kind === "projectPins") return false;
   const currentOrder = orderStore.getWorkspaceOrder(order.viewKey);
   if (!hasVisibleOrderChanged({ currentOrder, reorderedVisibleKeys })) return false;
   orderStore.setWorkspaceOrder(
