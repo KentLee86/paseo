@@ -792,6 +792,8 @@ export class OmpAgentSession implements AgentSession {
   private unsubscribeRuntime: (() => void) | null = null;
   private readonly providerIdleScheduler: OmpProviderIdleScheduler;
   private readonly providerIdleDeadlineMs: number;
+  private providerIdleWait = 0;
+  private abortingProviderIdleTurn = false;
   private readonly noTurnScheduler: OmpNoTurnScheduler;
   private readonly usagePoller: OmpUsagePoller;
   private readonly turnMeter = new TurnMeter();
@@ -1541,6 +1543,7 @@ export class OmpAgentSession implements AgentSession {
     this.activeTurnTerminalAssistantMessage = null;
     this.messagesAwaitingAsyncWork = null;
     this.activeTurnStarted = false;
+    this.abortingProviderIdleTurn = false;
     this.outOfBandTurnStartAnnounced = false;
     this.activeTurnHasUserMessage = false;
     this.pendingClientMessages.length = 0;
@@ -2017,7 +2020,7 @@ export class OmpAgentSession implements AgentSession {
     const timer = globalThis.setTimeout(() => {
       this.providerSilenceTimer = null;
       if (this.closed || this.activeTurnId !== turnId) return;
-      if (this.pendingExtensionUiRequests.size > 0) {
+      if (this.pendingExtensionUiRequests.size > 0 || this.activeToolCalls.size > 0) {
         this.armProviderSilenceWatchdog(turnId);
         return;
       }
@@ -2730,25 +2733,30 @@ export class OmpAgentSession implements AgentSession {
     turnId: string | undefined,
     messages: OmpAgentMessage[],
   ): Promise<void> {
-    while (!this.closed && this.activeTurnStarted && this.currentTurnIdForEvent() === turnId) {
+    // Abort can emit another agent_end before the RPC replies. The deadline owns the outcome.
+    if (this.abortingProviderIdleTurn) return;
+    const wait = ++this.providerIdleWait;
+    while (this.isCurrentProviderIdleWait(wait, turnId)) {
       // A question or approval waiting for the user is not a hung provider.
       // Wait for the card to settle instead of counting the wait as silence.
       if (this.pendingExtensionUiRequests.size > 0) {
         await this.waitForExtensionUiRequestsToClear();
         continue;
       }
-      if (Date.now() - this.lastProviderActivityAt >= this.providerIdleDeadlineMs) {
-        this.usagePoller.stopTurn();
+      // A running tool (including ask) may go quiet even without a separate UI request.
+      if (
+        this.activeToolCalls.size === 0 &&
+        Date.now() - this.lastProviderActivityAt >= this.providerIdleDeadlineMs
+      ) {
         await this.failProviderIdleTurn(turnId);
         return;
       }
       try {
         const state = await this.runtimeSession.getState();
+        // An interrupt or newer agent_end can take over while getState is in flight.
+        if (!this.isCurrentProviderIdleWait(wait, turnId)) return;
         this.installState(state);
-        if (this.closed || !this.activeTurnStarted || this.currentTurnIdForEvent() !== turnId) {
-          // An interrupt settled this turn while the state check was in flight.
-          return;
-        }
+        if (!this.isCurrentProviderIdleWait(wait, turnId)) return;
         if (!state.isStreaming && !state.isCompacting) {
           this.completeTurn(turnId, messages);
           return;
@@ -2760,13 +2768,27 @@ export class OmpAgentSession implements AgentSession {
     }
   }
 
+  private isCurrentProviderIdleWait(wait: number, turnId: string | undefined): boolean {
+    return (
+      !this.closed &&
+      this.activeTurnStarted &&
+      this.currentTurnIdForEvent() === turnId &&
+      wait === this.providerIdleWait
+    );
+  }
+
   private suspendProviderSilenceWatchdog(): void {
     this.providerSilenceSuspended = true;
     this.clearProviderSilenceWatchdog();
   }
 
   private armProviderSilenceWatchdogIfActive(): void {
-    if (this.activeTurnId && !this.awaitingToolResults && !this.providerSilenceSuspended) {
+    if (
+      this.activeTurnId &&
+      !this.awaitingToolResults &&
+      !this.providerSilenceSuspended &&
+      !this.abortingProviderIdleTurn
+    ) {
       this.armProviderSilenceWatchdog(this.activeTurnId);
     } else {
       this.clearProviderSilenceWatchdog();
@@ -2788,6 +2810,10 @@ export class OmpAgentSession implements AgentSession {
    * processing"; if the abort fails, replace the runtime on the next prompt.
    */
   private async failProviderIdleTurn(turnId: string | undefined): Promise<void> {
+    if (this.abortingProviderIdleTurn) return;
+    this.abortingProviderIdleTurn = true;
+    this.clearProviderSilenceWatchdog();
+    this.usagePoller.stopTurn();
     try {
       await this.runtimeSession.abort();
     } catch (error) {
@@ -2797,10 +2823,10 @@ export class OmpAgentSession implements AgentSession {
       );
       this.runtimeDead = true;
     }
-    this.clearPendingExtensionUiRequests();
     if (this.closed || this.currentTurnIdForEvent() !== turnId) {
       return;
     }
+    this.clearPendingExtensionUiRequests();
     this.resetActiveTurn({ terminalizeWork: true });
     this.emit({
       type: "turn_failed",

@@ -984,22 +984,109 @@ describe("OMP agent client and session", () => {
       isCompacting: false,
     });
     await scheduler.waitForWaits(1);
-    omp.runtime().emit({
-      type: "tool_execution_start",
-      toolCallId: "tool-at-deadline",
-      toolName: "bash",
-      args: { command: "sleep 30" },
-    });
-    expect(omp.runningToolCallIds()).toEqual(["tool-at-deadline"]);
+    const runtime = omp.runtime();
+    runtime.onAbort = () => omp.reportProviderState({ isStreaming: false, isCompacting: false });
     // The watchdog can reject before the scheduler retry; attach the expectation now.
     const rejection = expect(completion).rejects.toThrow(/provider idle/i);
     clock.advance(60);
     scheduler.retry();
     await rejection;
-    expect(omp.runningToolCallIds()).toEqual([]);
-    // The provider still owned the turn when the gate expired. Abort it so the
-    // next prompt is not rejected with "Agent is already processing".
     expect(omp.wasAborted()).toBe(true);
+    await expect(omp.runPrompt("next", "next done")).resolves.toMatchObject({
+      finalText: "next done",
+    });
+  });
+
+  test("keeps the deadline failure when OMP emits agent_end during abort", async () => {
+    const clock = freezeProviderClock();
+    const scheduler = new ManualIdleScheduler();
+    const omp = new OmpHarness({ providerIdleScheduler: scheduler, providerIdleDeadlineMs: 50 });
+    await omp.start();
+    const { completion } = await omp.startPromptUntilProviderIdle("first", "first done", {
+      isStreaming: true,
+      isCompacting: false,
+    });
+    await scheduler.waitForWaits(1);
+    omp.runtime().onAbort = () => {
+      omp.reportProviderState({ isStreaming: false, isCompacting: false });
+      omp.runtime().finishTurn({ role: "assistant", content: [], errorMessage: "aborted" });
+    };
+    const rejection = expect(completion).rejects.toThrow("OMP provider idle deadline exceeded");
+    clock.advance(60);
+    scheduler.retry();
+    await rejection;
+    expect(omp.eventTypes().filter((type) => type === "turn_canceled")).toEqual([]);
+    await expect(omp.runPrompt("next", "next done")).resolves.toMatchObject({
+      finalText: "next done",
+    });
+  });
+
+  test("keeps a running tool past the provider idle deadline", async () => {
+    const clock = freezeProviderClock();
+    const scheduler = new ManualIdleScheduler();
+    const omp = new OmpHarness({ providerIdleScheduler: scheduler, providerIdleDeadlineMs: 50 });
+    await omp.start();
+    const { completion } = await omp.startPromptUntilProviderIdle("first", "first done", {
+      isStreaming: true,
+      isCompacting: false,
+    });
+    // Observe a premature rejection without letting it escape during the scheduler step.
+    void completion.catch(() => {});
+    await scheduler.waitForWaits(1);
+
+    const runtime = omp.runtime();
+    runtime.emit({
+      type: "tool_execution_start",
+      toolCallId: "ask-1",
+      toolName: "ask",
+      args: { questions: [] },
+    });
+    clock.advance(60);
+    scheduler.retry();
+    await waitForImmediate();
+    expect(omp.wasAborted()).toBe(false);
+    expect(omp.eventTypes()).not.toContain("turn_failed");
+    expect(omp.completedTurnCount()).toBe(0);
+    expect(omp.runningToolCallIds()).toEqual(["ask-1"]);
+
+    runtime.emit({
+      type: "tool_execution_end",
+      toolCallId: "ask-1",
+      toolName: "ask",
+      result: { content: [{ type: "text", text: "answered" }] },
+      isError: false,
+    });
+    omp.reportProviderState({ isStreaming: false, isCompacting: false });
+    scheduler.retry();
+    await expect(completion).resolves.toMatchObject({ finalText: "first done" });
+  });
+
+  test("lets only the newest agent_end settle a turn", async () => {
+    const scheduler = new ManualIdleScheduler();
+    const omp = new OmpHarness({ providerIdleScheduler: scheduler });
+    await omp.start();
+    const { completion } = await omp.startPromptUntilProviderIdle("first", "first done", {
+      isStreaming: true,
+      isCompacting: false,
+    });
+    await scheduler.waitForWaits(1);
+
+    const runtime = omp.runtime();
+    runtime.beginTurn();
+    runtime.streamAssistantText("continued");
+    runtime.finishTurn();
+    await scheduler.waitForWaits(2);
+
+    omp.reportProviderState({ isStreaming: false, isCompacting: false });
+    scheduler.retry();
+    await waitForImmediate();
+    expect(omp.completedTurnCount()).toBe(0);
+    scheduler.retry();
+    await expect(completion).resolves.toMatchObject({
+      finalText: expect.stringContaining("continued"),
+    });
+    expect(omp.completedTurnCount()).toBe(1);
+    expect(omp.wasAborted()).toBe(false);
   });
 
   test("does not start the idle wait for a non-terminal agent_end", async () => {
@@ -1049,6 +1136,7 @@ describe("OMP agent client and session", () => {
   });
 
   test("keeps the turn active while an OMP question waits for the user", async () => {
+    const clock = freezeProviderClock();
     const scheduler = new ManualIdleScheduler();
     const omp = new OmpHarness({ providerIdleScheduler: scheduler, providerIdleDeadlineMs: 50 });
     await omp.start();
@@ -1056,17 +1144,68 @@ describe("OMP agent client and session", () => {
       isStreaming: true,
       isCompacting: false,
     });
+    void completion.catch(() => {});
     await scheduler.waitForWaits(1);
 
     omp.requestToolApproval({ id: "approval-1", tool: "bash", detail: "echo hi" });
+    clock.advance(60);
     scheduler.retry();
-    await delay(70);
+    await waitForImmediate();
 
     expect(omp.completedTurnCount()).toBe(0);
+    expect(omp.wasAborted()).toBe(false);
+    expect(omp.pendingPermissions()).toEqual([expect.objectContaining({ id: "approval-1" })]);
 
     omp.reportProviderState({ isStreaming: false, isCompacting: false });
     await omp.respondToPermission("approval-1", { behavior: "allow" });
     await expect(completion).resolves.toMatchObject({ finalText: "first done" });
+  });
+
+  test("keeps a running tool alive when the silence watchdog fires without stopReason toolUse", async () => {
+    const timers = controlProviderTimers();
+    const omp = new OmpHarness({ providerIdleDeadlineMs: 50 });
+    await omp.start();
+    const { outcome } = await omp.startAcceptedPrompt("run ask");
+    const runtime = omp.runtime();
+    runtime.emit({
+      type: "tool_execution_start",
+      toolCallId: "ask-watchdog",
+      toolName: "ask",
+      args: { questions: [] },
+    });
+
+    await timers.advance(120);
+    expect(omp.eventTypes()).not.toContain("turn_failed");
+    expect(omp.wasAborted()).toBe(false);
+
+    runtime.emit({
+      type: "tool_execution_end",
+      toolCallId: "ask-watchdog",
+      toolName: "ask",
+      result: { content: [{ type: "text", text: "answered" }] },
+      isError: false,
+    });
+    runtime.streamAssistantText("done");
+    runtime.finishTurn();
+    await expect(outcome).resolves.toBe("resolved");
+  });
+
+  test("keeps the silence watchdog deadline failure when OMP emits agent_end during abort", async () => {
+    const timers = controlProviderTimers();
+    const omp = new OmpHarness({ providerIdleDeadlineMs: 50 });
+    await omp.start();
+    const { completion } = await omp.startPromptWithoutFinalResponse("zero token request");
+    omp.runtime().onAbort = () => {
+      omp.reportProviderState({ isStreaming: false, isCompacting: false });
+      omp.runtime().finishTurn({ role: "assistant", content: [], errorMessage: "aborted" });
+    };
+    const rejection = expect(completion).rejects.toThrow("OMP provider idle deadline exceeded");
+
+    await timers.advance(60);
+
+    await rejection;
+    expect(omp.eventTypes().filter((type) => type === "turn_canceled")).toEqual([]);
+    expect(omp.wasAborted()).toBe(true);
   });
 
   test("does not abort when a UI response arrives just before the deadline", async () => {
