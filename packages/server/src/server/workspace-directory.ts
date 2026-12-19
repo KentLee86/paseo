@@ -14,6 +14,7 @@ import type {
 } from "./messages.js";
 import {
   deriveAgentStateBucket,
+  countedBackgroundWork,
   getAgentWaitingOn,
   isAgentBusy,
   isAgentTurnRunning,
@@ -778,7 +779,10 @@ export class WorkspaceDirectory {
         continue;
       }
       const isWorkspaceRoot = workspaceAgent.id === agent.id;
-      if (!isWorkspaceRoot && !isAgentBusy(agent)) {
+      if (
+        !isWorkspaceRoot &&
+        !isAgentBusy({ status: agent.status, waitingOn: awaitedCount(agent) })
+      ) {
         continue;
       }
       const bucket = isWorkspaceRoot
@@ -787,8 +791,7 @@ export class WorkspaceDirectory {
             pendingPermissionCount: agent.pendingPermissions?.length ?? 0,
             requiresAttention: agent.requiresAttention,
             attentionReason: agent.attentionReason ?? null,
-            backgroundWork: agent.backgroundWork,
-            waitingOn: agent.waitingOn,
+            waitingOn: awaitedCount(agent),
           })
         : descendantBucket(agent);
 
@@ -930,8 +933,7 @@ export class WorkspaceDirectory {
           pendingPermissionCount: agent.pendingPermissions?.length ?? 0,
           requiresAttention: agent.requiresAttention,
           attentionReason: agent.attentionReason ?? null,
-          backgroundWork: agent.backgroundWork,
-          waitingOn: agent.waitingOn,
+          waitingOn: awaitedCount(agent),
         });
         return derived === winningBucket;
       })
@@ -1558,6 +1560,10 @@ function groupAgentsByWorkspaceId(
     byWorkspaceId.set(workspaceId, entries);
   }
   return byWorkspaceId;
+}
+
+function awaitedCount(agent: AgentSnapshotPayload) {
+  return Math.max(0, getAgentWaitingOn(agent) - countedBackgroundWork(agent.backgroundWork));
 }
 
 function descendantBucket(agent: AgentSnapshotPayload): "running" | "waiting" {
