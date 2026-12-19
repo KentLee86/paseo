@@ -41,59 +41,60 @@ describe("OpenAISTT", () => {
   });
 
   test.each([
+    { language: "ko", prompt: "한국어", model: "gpt-transcribe" },
     { language: "pt", prompt: "Only transcribe the speaker." },
     { language: undefined, prompt: "" },
-  ])("sends only configured transcription hints: %o", async ({ language, prompt }) => {
-    transcriptionsCreateMock.mockImplementation(
-      async (request: { file: NodeJS.ReadableStream }) => {
-        await new Promise<void>((resolve, reject) => {
-          request.file.once("error", reject);
-          request.file.once("end", resolve);
-          request.file.resume();
+  ])(
+    "sends only configured transcription hints: %o",
+    async ({ language, prompt, model = "gpt-4o-transcribe" }) => {
+      transcriptionsCreateMock.mockImplementation(
+        async (request: { file: NodeJS.ReadableStream }) => {
+          await new Promise<void>((resolve, reject) => {
+            request.file.once("error", reject);
+            request.file.once("end", resolve);
+            request.file.resume();
+          });
+          return { text: "hello" };
+        },
+      );
+
+      const provider = new OpenAISTT({ apiKey: "sk-test", model }, pino({ level: "silent" }));
+      const session = provider.createSession({
+        logger: pino({ level: "silent" }),
+        language,
+        prompt,
+      });
+
+      const transcript = new Promise<string>((resolve, reject) => {
+        session.on("transcript", (event) => {
+          if (event.isFinal) {
+            resolve(event.transcript);
+          }
         });
-        return { text: "hello" };
-      },
-    );
-
-    const provider = new OpenAISTT(
-      { apiKey: "sk-test", model: "gpt-4o-transcribe" },
-      pino({ level: "silent" }),
-    );
-    const session = provider.createSession({
-      logger: pino({ level: "silent" }),
-      language,
-      prompt,
-    });
-
-    const transcript = new Promise<string>((resolve, reject) => {
-      session.on("transcript", (event) => {
-        if (event.isFinal) {
-          resolve(event.transcript);
-        }
+        session.on("error", (error) => {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        });
       });
-      session.on("error", (error) => {
-        reject(error instanceof Error ? error : new Error(String(error)));
-      });
-    });
 
-    await session.connect();
-    session.appendPcm16(Buffer.from([0, 0, 0, 0]));
-    session.commit();
+      await session.connect();
+      session.appendPcm16(Buffer.from([0, 0, 0, 0]));
+      session.commit();
 
-    await expect(transcript).resolves.toBe("hello");
-    expect(transcriptionsCreateMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        model: "gpt-4o-transcribe",
-        response_format: "json",
-      }),
-    );
-    const request = transcriptionsCreateMock.mock.calls[0][0];
-    if (language) {
-      expect(request.language).toBe(language);
-      expect(request.prompt).toBe(prompt);
-    } else {
-      expect(request).not.toHaveProperty("language");
-      expect(request).not.toHaveProperty("prompt");
-    }
-  });
+      await expect(transcript).resolves.toBe("hello");
+      expect(transcriptionsCreateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model,
+          response_format: "json",
+        }),
+      );
+      const request = transcriptionsCreateMock.mock.calls[0][0];
+      if (language) {
+        expect(request.language).toBe(language);
+        expect(request.prompt).toBe(prompt);
+      } else {
+        expect(request).not.toHaveProperty("language");
+        expect(request).not.toHaveProperty("prompt");
+      }
+    },
+  );
 });

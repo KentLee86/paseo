@@ -131,7 +131,7 @@ export class DictationStreamManager {
   private readonly emit: (msg: DictationStreamOutboundMessage) => void;
   private readonly sessionId: string;
   private readonly resolveStt: () => SpeechToTextProvider | null;
-  private readonly language: string | undefined;
+  private readonly resolveLanguage: () => string | undefined;
   private readonly finalTimeoutMs: number;
   private readonly autoCommitSeconds: number;
   private readonly onIdle: (() => void) | undefined;
@@ -142,7 +142,7 @@ export class DictationStreamManager {
     emit: (msg: DictationStreamOutboundMessage) => void;
     sessionId: string;
     stt: Resolvable<SpeechToTextProvider | null>;
-    language?: string;
+    language?: Resolvable<string | undefined>;
     finalTimeoutMs?: number;
     autoCommitSeconds?: number;
     onIdle?: () => void;
@@ -152,7 +152,7 @@ export class DictationStreamManager {
     this.emit = params.emit;
     this.sessionId = params.sessionId;
     this.resolveStt = toResolver(params.stt);
-    this.language = params.language;
+    this.resolveLanguage = toResolver(params.language);
     this.finalTimeoutMs = params.finalTimeoutMs ?? DEFAULT_DICTATION_FINAL_TIMEOUT_MS;
     this.autoCommitSeconds =
       params.autoCommitSeconds ??
@@ -185,15 +185,18 @@ export class DictationStreamManager {
       return;
     }
 
+    const language = this.resolveLanguage();
     const transcriptionPrompt =
       process.env.PASEO_DICTATION_TRANSCRIPTION_PROMPT ??
-      "Transcribe only what the speaker says. Do not add words. Preserve punctuation and casing. If the audio is silence or non-speech noise, return an empty transcript.";
+      (/^ko(?:-|$)/i.test(language ?? "")
+        ? "한국어 음성을 번역하지 말고 들리는 그대로 받아쓰세요. 무음이나 잡음만 있으면 빈 문자열을 반환하세요."
+        : "Transcribe only what the speaker says. Do not add words. Preserve punctuation and casing. If the audio is silence or non-speech noise, return an empty transcript.");
 
     let stt: ReturnType<SpeechToTextProvider["createSession"]>;
     try {
       stt = sttProvider.createSession({
         logger: this.logger.child({ dictationId }),
-        language: this.language,
+        language,
         prompt: transcriptionPrompt,
       });
     } catch (error) {
