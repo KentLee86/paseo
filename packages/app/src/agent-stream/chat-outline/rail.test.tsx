@@ -5,6 +5,7 @@ import { Fragment, type PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useChatOutline } from "./use-chat-outline";
 import { createActivePromptPublisher } from "./model";
+import { MobileQuickActions } from "./mobile-quick-actions";
 import { ChatOutlineRail } from "./rail.js";
 
 const { platform, gestures, selectionAsync } = vi.hoisted(() => ({
@@ -54,9 +55,10 @@ vi.mock("react-native", async (importOriginal) => {
 });
 vi.mock("@/panels/pane-context", () => ({ useOptionalPaneContext: () => null }));
 vi.mock("@/window-layout", () => ({ WindowSafeArea: Fragment }));
-vi.mock("./mobile-quick-actions", () => ({ MobileQuickActions: () => null }));
+
 vi.mock("react-native-gesture-handler", () => {
   const pan = {
+    minDistance: () => pan,
     maxPointers: () => pan,
     activeOffsetY: () => pan,
     failOffsetX: () => pan,
@@ -89,6 +91,22 @@ const prompts = [{ seq: 1, timestamp: "2026-12-05T00:00:00Z", preview: "Earlier 
 
 describe("native chat outline entry point", () => {
   afterEach(cleanup);
+
+  it("closes the quick menu with X without firing an action", () => {
+    const create = vi.fn();
+    const copy = vi.fn();
+    render(<MobileQuickActions bottom={80} onOpenNewAgent={create} onCopyAgentId={copy} />);
+    const trigger = screen.getByTestId("mobile-chat-quick-actions");
+    fireEvent.click(trigger);
+    expect(screen.getByTestId("mobile-chat-quick-actions-menu")).toBeTruthy();
+    fireEvent.click(trigger);
+    expect(screen.queryByTestId("mobile-chat-quick-actions-menu")).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+    expect(copy).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByTestId("mobile-quick-action-left"));
+    expect(copy).toHaveBeenCalledTimes(1);
+  });
 
   it("opens a delegated chat's response from the single Android floating button", async () => {
     platform.OS = "android";
