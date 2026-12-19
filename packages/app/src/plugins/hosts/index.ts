@@ -1,7 +1,25 @@
 import type { PaseoApi } from "@getpaseo/client";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import type { PluginHostSummary } from "@getpaseo/plugin/client";
-import { createHostServerChannel, createServerPaseoApi } from "../server-channel";
+import type {
+  PluginRpcContract,
+  PluginSubscriptionContract,
+  RpcOutput,
+  SubscriptionEvent,
+} from "@getpaseo/plugin";
+import type {
+  hostRpc,
+  hostSubscribe,
+  PluginHostSummary,
+  PluginSubscriptionHandle,
+} from "@getpaseo/plugin/client";
+import { callPluginRpc, subscribePluginRpc } from "@getpaseo/plugin/client/host";
+import {
+  createHostServerChannel,
+  createServerPaseoApi,
+  createServerPluginInvoke,
+  type ServerChannel,
+} from "../server-channel";
+import { createPluginSubscribe } from "../subscriptions";
 
 export interface PluginHostsSource {
   getHosts(): readonly { serverId: string; label: string }[];
@@ -13,9 +31,15 @@ export interface PluginHostsSource {
   subscribeHostList(listener: () => void): () => void;
 }
 
+interface BorrowedHost {
+  channel: ServerChannel;
+  lifetime: AbortController;
+  api?: PaseoApi;
+}
+
 /** Each evaluated installation owns its borrowed server-anchored APIs and registry subscriptions. */
 export function createPluginHosts(source: PluginHostsSource, signal: AbortSignal) {
-  const clients = new Map<string, { api: PaseoApi; lifetime: AbortController }>();
+  const clients = new Map<string, BorrowedHost>();
   const listeners = new Set<() => void>();
   let snapshot: readonly PluginHostSummary[] = [];
 
@@ -36,6 +60,18 @@ export function createPluginHosts(source: PluginHostsSource, signal: AbortSignal
     if (host?.connectionStatus !== "online" || !host.client) {
       throw new Error(`Paseo host is disconnected: ${serverId}`);
     }
+  }
+
+  function borrow(serverId: string): BorrowedHost {
+    assertOnlineHost(serverId);
+    const existing = clients.get(serverId);
+    if (existing) return existing;
+    const entry: BorrowedHost = {
+      channel: createHostServerChannel(source, serverId),
+      lifetime: new AbortController(),
+    };
+    clients.set(serverId, entry);
+    return entry;
   }
 
   function refresh() {
@@ -77,21 +113,80 @@ export function createPluginHosts(source: PluginHostsSource, signal: AbortSignal
       };
     },
     getPaseoClient(serverId: string): PaseoApi {
-      assertOnlineHost(serverId);
-      const existing = clients.get(serverId);
-      if (existing) return existing.api;
-      const lifetime = new AbortController();
-      const channel = createHostServerChannel(source, serverId);
+      const entry = borrow(serverId);
+      if (entry.api) return entry.api;
       const api = createServerPaseoApi({
-        channel,
-        signal: lifetime.signal,
+        channel: entry.channel,
+        signal: entry.lifetime.signal,
         requireOnline: true,
         onDispose: () => {
-          if (clients.get(serverId)?.api === api) clients.delete(serverId);
+          if (entry.api === api) entry.api = undefined;
         },
       });
-      clients.set(serverId, { api, lifetime });
+      entry.api = api;
       return api;
+    },
+    async rpc<C extends PluginRpcContract>(
+      pluginId: string,
+      serverId: string,
+      contract: C,
+      input: Parameters<typeof hostRpc<C>>[2],
+    ): Promise<RpcOutput<C>> {
+      const { channel, lifetime } = borrow(serverId);
+      const invoke = createServerPluginInvoke({
+        channel,
+        pluginId,
+        lifetime: lifetime.signal,
+      });
+      return new Promise<RpcOutput<C>>((resolveOutput, reject) => {
+        const abort = () => reject(new Error(`Paseo client is released: ${serverId}`));
+        if (lifetime.signal.aborted) {
+          abort();
+          return;
+        }
+        lifetime.signal.addEventListener("abort", abort, { once: true });
+        void callPluginRpc<C["input"], C["output"]>(contract, invoke, input).then(
+          (output) => {
+            lifetime.signal.removeEventListener("abort", abort);
+            resolveOutput(output as RpcOutput<C>);
+            return undefined;
+          },
+          (error: unknown) => {
+            lifetime.signal.removeEventListener("abort", abort);
+            reject(error);
+            return undefined;
+          },
+        );
+      });
+    },
+    subscribeRpc<C extends PluginSubscriptionContract>(
+      pluginId: string,
+      serverId: string,
+      contract: C,
+      input: Parameters<typeof hostSubscribe<C>>[2],
+      onEvent: (event: SubscriptionEvent<C>) => void,
+      options?: { signal?: AbortSignal },
+    ): PluginSubscriptionHandle {
+      try {
+        const { channel, lifetime } = borrow(serverId);
+        const handle = subscribePluginRpc<C["input"], C["event"]>(
+          contract,
+          createPluginSubscribe({
+            channel,
+            pluginId,
+            lifetime: lifetime.signal,
+            signal: options?.signal,
+          }),
+          input,
+          onEvent,
+        );
+        void handle.ready.catch(() => undefined);
+        return handle;
+      } catch (error) {
+        const ready = Promise.reject(error);
+        void ready.catch(() => undefined);
+        return Object.assign(() => undefined, { ready, release: async () => undefined });
+      }
     },
   };
 }
