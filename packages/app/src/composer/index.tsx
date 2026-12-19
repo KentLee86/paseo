@@ -2289,6 +2289,15 @@ function ComposerContentImpl({
     t,
   ]);
 
+  const handleClearComposer = useCallback(() => {
+    clearDraft("abandoned");
+    replaceUserInput("");
+    setSelectedAttachments([]);
+    resetSuppression();
+    setSendError(null);
+    messageInputRef.current?.focus();
+  }, [clearDraft, replaceUserInput, resetSuppression, setSelectedAttachments]);
+
   const messageInputNode = (
     <RenderProfile id="MessageInput">
       <StableMessageInput
@@ -2297,6 +2306,7 @@ function ComposerContentImpl({
         submissionError={sendErrorNode}
         value={textSource.getSnapshot()}
         onChangeText={setUserInput}
+        onClear={handleClearComposer}
         onSubmit={handleSubmit}
         hasExternalContent={hasExternalContent}
         allowEmptySubmit={allowEmptySubmit}
