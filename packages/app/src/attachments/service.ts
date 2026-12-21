@@ -1,6 +1,7 @@
 import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";
 import {
   collectPinnedUploadAttachmentIds,
+  retainPinnedUploadAttachmentId,
   collectRetainedAttachmentIds,
   retainAttachmentForGarbageCollection,
 } from "@/attachments/gc-retention";
@@ -12,7 +13,7 @@ import type {
 } from "@/attachments/types";
 import { defaultWorkspaceFileCache } from "@/attachments/workspace-file-cache";
 import { isRasterImageMimeType } from "@/attachments/file-types";
-import { attachmentBytesToBase64 } from "@/attachments/utils";
+import { attachmentBytesToBase64, buildDaemonUploadAttachmentId } from "@/attachments/utils";
 import { canReduceImage } from "./image-quality";
 import { isAndroid } from "@/constants/platform";
 import { FILE_UPLOAD_MAX_BYTES } from "@/attachments/upload-limit";
@@ -188,7 +189,10 @@ export interface ImageUploadClient {
 }
 
 export interface ImageSendClient extends ImageUploadClient {
-  getLastServerInfoMessage: () => { features?: { uploadedImageAttachments?: boolean } } | null;
+  getLastServerInfoMessage: () => {
+    serverId?: string;
+    features?: { uploadedImageAttachments?: boolean };
+  } | null;
 }
 
 export interface PreparedImagePayload {
@@ -236,6 +240,7 @@ export async function readAttachmentBytes(attachment: AttachmentMetadata): Promi
  */
 export async function uploadImageAttachments(input: {
   client: ImageUploadClient;
+  serverId?: string;
   images: readonly AttachmentMetadata[] | undefined;
 }): Promise<UploadedFileAttachment[] | undefined> {
   if (!input.images || input.images.length === 0) {
@@ -275,6 +280,31 @@ export async function uploadImageAttachments(input: {
       });
       if (response.error || !response.file) {
         throw new Error(response.error ?? "Upload failed.");
+      }
+      // Cache exactly the file we sent, before temporary WebP files are removed.
+      if (
+        isAndroid &&
+        input.serverId &&
+        attachment.storageType === "native-file" &&
+        response.file.size === bytes.byteLength &&
+        response.file.id
+      ) {
+        const id = buildDaemonUploadAttachmentId(input.serverId, response.file.id);
+        const release = retainAttachmentForGarbageCollection(id);
+        try {
+          const cached = await persistAttachment({
+            id,
+            mimeType: response.file.mimeType,
+            fileName: response.file.fileName,
+            source: { kind: "file_uri", uri: attachment.storageKey },
+          });
+          if (cached.byteSize === response.file.size) await retainPinnedUploadAttachmentId(id);
+        } catch {
+          // The server already accepted the upload. A cache miss falls back to readFile.
+          console.warn("[attachments] Sent image cache unavailable");
+        } finally {
+          release();
+        }
       }
       uploaded.push({
         ...response.file,
@@ -321,8 +351,10 @@ async function sendPreparedImages(input: {
   images: readonly AttachmentMetadata[];
 }): Promise<PreparedImagePayload> {
   // COMPAT(uploadedImageAttachments): added in v0.18.2, remove gate after 2027-06-01.
-  if (input.client.getLastServerInfoMessage()?.features?.uploadedImageAttachments === true) {
+  const server = input.client.getLastServerInfoMessage();
+  if (server?.features?.uploadedImageAttachments === true) {
     const attachments = await uploadImageAttachments({
+      serverId: server.serverId,
       client: input.client,
       images: input.images,
     });
