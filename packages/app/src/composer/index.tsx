@@ -384,7 +384,7 @@ function renderLeftContent(args: RenderLeftContentArgs): ReactElement | null {
 
 interface PendingFileAttachment {
   id: number;
-  file: SelectedFile;
+  file: Pick<SelectedFile, "fileName">;
 }
 
 interface RenderAttachmentTrayArgs {
@@ -1618,13 +1618,30 @@ function ComposerContentImpl({
   );
 
   const handlePickImage = useCallback(async () => {
-    const newImages = await pickAndPersistImages({
-      pickImages,
-      persister: composerImageAttachmentPersister,
-    });
-    if (newImages.length === 0) return;
-    addImages(newImages);
-  }, [addImages, pickImages]);
+    const pending = isAndroid
+      ? {
+          id: nextPendingFileId.current++,
+          file: { fileName: t("imageAttachmentPicker.preparing") },
+        }
+      : null;
+    if (pending) setPendingFiles((files) => [...files, pending]);
+    try {
+      const newImages = await pickAndPersistImages({
+        pickImages,
+        persister: {
+          ...composerImageAttachmentPersister,
+          persistFromFileUri: (input) =>
+            persistAttachmentFromFileUri({ ...input, pickerTemporary: isAndroid }),
+        },
+      });
+      if (newImages.length) addImages(newImages);
+    } catch (error) {
+      console.error("[Composer] Failed to store selected photos", error);
+      toastErrorRef.current(t("imageAttachmentPicker.failedToSelect"));
+    } finally {
+      if (pending) setPendingFiles((files) => files.filter((file) => file !== pending));
+    }
+  }, [addImages, pickImages, t]);
 
   const handlePasteImage = useCallback(async () => {
     try {
@@ -1695,7 +1712,10 @@ function ComposerContentImpl({
         return;
       }
 
-      const placeholders = files.map((file) => ({ id: nextPendingFileId.current++, file }));
+      const placeholders: PendingFileAttachment[] = files.map((file) => ({
+        id: nextPendingFileId.current++,
+        file,
+      }));
       setPendingFiles((pending) => [...pending, ...placeholders]);
       try {
         const uploaded = await uploadFileAttachments({ client, files });

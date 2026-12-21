@@ -74,6 +74,11 @@ async function writeFromSource(input: {
     if (from === input.targetUri) {
       return;
     }
+    if (
+      input.source.pickerTemporary &&
+      (await input.fileSystem.movePickerFile?.({ from, to: input.targetUri }))
+    )
+      return;
     await input.fileSystem.copy({ from, to: input.targetUri });
     return;
   }

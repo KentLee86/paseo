@@ -164,3 +164,19 @@ it("passes normalized clipboard data directly to the asynchronous native writer"
   ).rejects.toThrow();
   expect(written).toHaveLength(1);
 });
+
+it("falls back to copying a picker image if it cannot be moved", async () => {
+  const { fileSystem, store } = createStore();
+  const uri = "file:///cache/ImagePicker/aa-bb.jpeg";
+  fileSystem.setFile(uri, new Uint8Array([1, 2]));
+  let attempts = 0;
+  fileSystem.movePickerFile = async () => {
+    attempts++;
+    return false;
+  };
+  for (const pickerTemporary of [false, true]) {
+    const a = await store.save({ source: { kind: "file_uri", uri, pickerTemporary } });
+    expect(a.byteSize).toBe(2);
+    expect(attempts).toBe(Number(pickerTemporary));
+  }
+});

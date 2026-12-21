@@ -2016,6 +2016,7 @@ export const ja: TranslationResources = {
     failed: "古い履歴を読み込めませんでした",
   },
   imageAttachmentPicker: {
+    preparing: "写真を準備中…",
     permissionTitle: "権限が必要です",
     permissionMessage: "画像を添付するにはフォトライブラリへのアクセスを許可してください。",
     errorTitle: "エラー",

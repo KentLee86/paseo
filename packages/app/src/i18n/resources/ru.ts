@@ -2038,6 +2038,7 @@ export const ru: TranslationResources = {
     failed: "Не удалось загрузить старую историю.",
   },
   imageAttachmentPicker: {
+    preparing: "Подготовка фотографий…",
     permissionTitle: "Требуется разрешение",
     permissionMessage: "Разрешите доступ к медиатеке, чтобы прикреплять изображения.",
     errorTitle: "Ошибка",

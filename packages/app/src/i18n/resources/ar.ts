@@ -2019,6 +2019,7 @@ export const ar: TranslationResources = {
     failed: "تعذر تحميل السجل الأقدم",
   },
   imageAttachmentPicker: {
+    preparing: "جارٍ تجهيز الصور…",
     permissionTitle: "الإذن مطلوب",
     permissionMessage: "يرجى السماح بالوصول إلى مكتبة الصور الخاصة بك لإرفاق الصور.",
     errorTitle: "خطأ",

@@ -2061,6 +2061,7 @@ export const fr: TranslationResources = {
     failed: "Impossible de charger l’historique plus ancien",
   },
   imageAttachmentPicker: {
+    preparing: "Préparation des photos…",
     permissionTitle: "Autorisation requise",
     permissionMessage: "Autorisez l’accès à votre photothèque pour joindre des images.",
     errorTitle: "Erreur",
