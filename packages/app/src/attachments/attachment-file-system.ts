@@ -9,6 +9,7 @@ export interface AttachmentFileSystem {
   readonly cacheDirectory: string | null;
   getInfo(uri: string): Promise<AttachmentFileInfo>;
   makeDirectory(uri: string, options: { intermediates: boolean }): Promise<void>;
+  writeBase64?(uri: string, base64: string): Promise<void>;
   writeBytes(uri: string, bytes: Uint8Array): Promise<void>;
   copy(input: { from: string; to: string }): Promise<void>;
   readAsBase64(uri: string): Promise<string>;
@@ -33,6 +34,11 @@ export function createExpoAttachmentFileSystem(): AttachmentFileSystem {
     },
     async makeDirectory(uri, options) {
       await FileSystem.makeDirectoryAsync(uri, options);
+    },
+    async writeBase64(uri, base64) {
+      await FileSystem.writeAsStringAsync(uri, base64, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
     },
     async writeBytes(uri, bytes) {
       new File(uri).write(bytes);
