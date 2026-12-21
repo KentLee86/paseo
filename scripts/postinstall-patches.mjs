@@ -8,6 +8,11 @@ import { join, relative } from "node:path";
 // workspace root live in their workspace's own node_modules, and patch-package resolves
 // the patch's node_modules/... paths relative to its working directory.
 const patchedPackages = [
+  {
+    nodeModulesPath: "packages/app/node_modules/expo-image-picker",
+    patchPrefix: "expo-image-picker+",
+    cwd: "packages/app",
+  },
   // Wait 1000 ms (react-navigation#13217) instead of 100 ms for browser popstate after
   // history.go(n), and track the target entry id + replacement path so a late popstate settles
   // in place instead of triggering the user-Back resetRoot listener (#9189, expo/expo#50374).

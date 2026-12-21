@@ -207,6 +207,13 @@
     "enableVideo": false
   },
   "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-image-picker"
+        ]
+      }
+    },
     "install": {
       "exclude": [
         "react-native-reanimated",
