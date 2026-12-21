@@ -47,3 +47,23 @@ describe("installNativeBase64IntoModule", () => {
     expect(fallback).toHaveBeenCalledTimes(1);
   });
 });
+
+it("encodes only the selected frame and falls back outside bounded native calls", () => {
+  const fallback = vi.fn(() => "js");
+  const target = {
+    fromByteArray: fallback as (input: Uint8Array) => string,
+    toByteArray: () => new Uint8Array(),
+  };
+  const encode = vi.fn((data: Uint8Array) => Buffer.from(data.buffer).toString("base64"));
+  installNativeBase64IntoModule(target, target.toByteArray, encode);
+  const bytes = new Uint8Array(524334).fill(42).subarray(4, 524330);
+  expect(target.fromByteArray(bytes)).toBe(Buffer.from(bytes).toString("base64"));
+  expect(encode).toHaveBeenCalledOnce();
+  expect(target.fromByteArray(new Uint8Array(1023))).toBe("js");
+  expect(target.fromByteArray(new Uint8Array(513 * 1024 + 1))).toBe("js");
+  encode.mockImplementationOnce(() => {
+    throw new Error("unavailable");
+  });
+  expect(target.fromByteArray(new Uint8Array(1024))).toBe("js");
+  expect(fallback).toHaveBeenCalledTimes(3);
+});

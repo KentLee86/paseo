@@ -1,14 +1,17 @@
 import { expect, it, vi } from "vitest";
 import { prepareImageAttachmentsForSend } from "./service";
 
-const { save, pin, uploadFile } = vi.hoisted(() => ({
+const { save, pin, uploadFile, fast, read } = vi.hoisted(() => ({
   save: vi.fn(),
   pin: vi.fn(),
+  fast: vi.fn(() => false),
+  read: vi.fn(async () => Uint8Array.of(1, 2)),
   uploadFile: vi.fn(),
 }));
+vi.mock("@/polyfills/native-base64", () => ({ hasNativeUploadEncoder: fast }));
 vi.mock("@/constants/platform", () => ({ isAndroid: true }));
 vi.mock("./store", () => ({
-  getAttachmentStore: async () => ({ save, readBytes: async () => Uint8Array.of(1, 2) }),
+  getAttachmentStore: async () => ({ save, readBytes: read }),
 }));
 vi.mock("./image-quality-preference", () => ({
   imageQuality: { current: async () => "original" },
@@ -62,4 +65,14 @@ it("pins the file sent to this server only after a successful upload", async () 
   await expect(prepareImageAttachmentsForSend({ client, images })).rejects.toThrow("failed");
   expect(save).toHaveBeenCalledTimes(2);
   expect(pin).toHaveBeenCalledOnce();
+});
+
+it("uses two chunks per MiB on native Android only", async () => {
+  uploadFile.mockResolvedValue({ file, error: null });
+  for (const available of [false, true]) {
+    fast.mockReturnValue(available);
+    read.mockResolvedValueOnce(new Uint8Array(1024 * 1024));
+    await prepareImageAttachmentsForSend({ client, images });
+    expect(uploadFile.mock.lastCall?.[0].chunkSize).toBe(available ? 524288 : undefined);
+  }
 });

@@ -1,3 +1,4 @@
+import { hasNativeUploadEncoder } from "@/polyfills/native-base64";
 import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";
 import {
   collectPinnedUploadAttachmentIds,
@@ -181,7 +182,12 @@ function resolveUploadedImageFileName(attachment: AttachmentMetadata): string {
 }
 
 export interface ImageUploadClient {
-  uploadFile: (input: { fileName: string; mimeType: string; bytes: Uint8Array }) => Promise<{
+  uploadFile: (input: {
+    chunkSize?: number;
+    fileName: string;
+    mimeType: string;
+    bytes: Uint8Array;
+  }) => Promise<{
     requestId: string;
     file: UploadedFileAttachment | null;
     error: string | null;
@@ -274,6 +280,10 @@ export async function uploadImageAttachments(input: {
         throw new Error(i18n.t("composer.errors.fileTooLarge", { size: "50MB", fileName }));
       }
       const response = await input.client.uploadFile({
+        // Two frames per existing 1 MiB drain window. Keep the smaller fallback for JS encoding.
+        ...(isAndroid && hasNativeUploadEncoder() && bytes.length > 512 * 1024
+          ? { chunkSize: 512 * 1024 }
+          : {}),
         fileName,
         mimeType: attachment.mimeType,
         bytes,
