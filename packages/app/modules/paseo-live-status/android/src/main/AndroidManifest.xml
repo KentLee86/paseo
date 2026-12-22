@@ -1,0 +1,42 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <!-- 2단계 ntfy 수신(앱에는 이미 있다. 모듈만 읽어도 알 수 있게 적는다). -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <application>
+    <service
+        android:name="sh.paseo.livestatus.LiveStatusService"
+        android:exported="false"
+        android:foregroundServiceType="specialUse">
+      <property
+          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="User-enabled always-on status of the user's own coding agent chats" />
+    </service>
+    <!-- BOOT_COMPLETED 는 system UID 가 보내므로 비공개 수신기에도 온다(WorkManager RescheduleReceiver 와 같은 구성). -->
+    <receiver android:name="sh.paseo.livestatus.BootReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
+    <!-- 화면 꺼짐 감시 알람(setAndAllowWhileIdle, 앱 자신만 보낸다). -->
+    <receiver android:name="sh.paseo.livestatus.push.WatchAlarmReceiver" android:exported="false" />
+    <receiver
+        android:name="sh.paseo.livestatus.StatusWidgetProvider"
+        android:exported="false"
+        android:label="@string/livestatus_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/livestatus_widget_info" />
+    </receiver>
+  </application>
+</manifest>
