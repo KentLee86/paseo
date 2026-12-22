@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- POC 는 한국어 한 벌만 둔다(알림 본문 문구도 LockPresentation 안의 한국어 상수다). -->
+<resources>
+  <string name="livestatus_channel_name">진행 상황 상시 표시</string>
+  <string name="livestatus_channel_description">결정·리뷰·진행 중인 채팅 수를 잠금 화면과 알림창에 계속 보여 줍니다</string>
+  <string name="livestatus_action_open_app">Paseo 열기</string>
+  <string name="livestatus_action_open_project">%1$s 열기</string>
+  <string name="livestatus_widget_label">Paseo 진행 상황</string>
+  <string name="livestatus_widget_description">결정·리뷰·진행 중인 채팅 수와 가장 급한 항목</string>
+  <string name="livestatus_label_decision">● 결정</string>
+  <string name="livestatus_label_review">● 리뷰</string>
+  <string name="livestatus_label_running">● 진행</string>
+</resources>

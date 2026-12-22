@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkspaceDescriptorPayload } from "@getpaseo/protocol/messages";
+import type { AgentPermissionRequest } from "@getpaseo/protocol/agent-types";
 import {
   normalizeProjectDescriptor,
   normalizeWorkspaceDescriptor,
@@ -533,6 +534,10 @@ describe("ReplicaCache", () => {
       "before the app received workspaces with no project",
       (checkpoint: DirectoryCheckpoint): unknown => ({ version: 3, cursors: checkpoint }),
     ],
+    [
+      "before the cache kept pending permissions",
+      (checkpoint: DirectoryCheckpoint): unknown => ({ version: 4, cursors: checkpoint }),
+    ],
   ])(
     "rejects checkpoints written %s without discarding cached rows or timelines",
     async (_era, legacyPayload) => {
@@ -676,6 +681,34 @@ describe("ReplicaCache", () => {
 
     expect(restored.agents.get("helper")?.background).toBe(true);
     expect(restored.agents.get("visible")?.background).toBe(false);
+  });
+
+  // The daemon resends an agent only when its snapshot changes, so a permission the cache dropped
+  // never comes back while it stays pending: the agent shows as running, not waiting on a decision.
+  it("keeps an agent's pending permissions across cache reopen", async () => {
+    const storage = new MemoryStorage();
+    const writer = createCache(storage);
+    const request: AgentPermissionRequest = {
+      id: "permission-1",
+      provider: "codex",
+      name: "AskUserQuestion",
+      kind: "question",
+      title: "Pick one",
+      input: { options: ["a", "b"] },
+    };
+    const waiting = {
+      ...agent("waiting"),
+      status: "running" as const,
+      pendingPermissions: [request],
+    };
+    writer.commitDirectoryMutations(SERVER_ID, [
+      { kind: "agent", type: "upsert", id: waiting.id, value: waiting },
+    ]);
+    await writer.flush();
+
+    const restored = await createCache(storage).readDirectory(SERVER_ID);
+
+    expect(restored.agents.get("waiting")?.pendingPermissions).toEqual([request]);
   });
 
   it("tells an agent with no project from one whose project is not known yet across cache reopen", async () => {
