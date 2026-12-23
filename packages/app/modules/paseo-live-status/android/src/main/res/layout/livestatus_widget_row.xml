@@ -8,10 +8,10 @@
   <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
       android:orientation="vertical" android:layout_marginStart="8dp">
     <TextView android:id="@+id/ls_row_line1" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/livestatus_ink" android:textSize="12.5sp" android:textStyle="bold"
+        android:textColor="@color/livestatus_ink" android:textSize="14sp" android:textStyle="bold"
         android:maxLines="1" android:ellipsize="end" />
     <TextView android:id="@+id/ls_row_line2" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/livestatus_muted" android:textSize="11.5sp"
+        android:textColor="@color/livestatus_muted" android:textSize="12sp"
         android:maxLines="1" android:ellipsize="end" />
   </LinearLayout>
 </LinearLayout>

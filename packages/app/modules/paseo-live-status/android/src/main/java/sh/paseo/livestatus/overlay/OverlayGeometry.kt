@@ -50,6 +50,12 @@ object OverlayGeometry {
     abs(dx) <= slop && abs(dy) <= slop && heldMs < longPressMs
 
   /**
+   * 행 둘째 줄에서 프로젝트 이름이 쓸 수 있는 최대 폭(px). [free] 는 상태 글과 프로젝트가 나눠 쓰는 폭이다.
+   * 상태 글이 먼저 제 폭을 갖고, 길어도 프로젝트에 [free] 의 30% 는 남긴다.
+   */
+  fun placeMaxWidth(free: Int, detailWidth: Int): Int = max(free - detailWidth, (free * 0.3f).roundToInt()).coerceAtLeast(0)
+
+  /**
    * 패널 창 안의 패널 rect. 폭 min(86%, 420dp), 높이 min(55%, 내용) 최소 240dp, 화면 안으로 자른다.
    * 큰 화면(sw>=600)은 알약이 있는 변에서 12dp, 아니면 가로 가운데. 위쪽은 알약 top − 46dp 기준.
    */

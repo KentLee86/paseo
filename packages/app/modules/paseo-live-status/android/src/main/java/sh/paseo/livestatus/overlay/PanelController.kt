@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -19,7 +18,6 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
-import android.text.style.LocaleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -37,13 +35,20 @@ import java.io.PrintWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.ceil
 import sh.paseo.livestatus.Freshness
 import sh.paseo.livestatus.Group
 import sh.paseo.livestatus.LockPresentation
 import sh.paseo.livestatus.StatusItem
 import sh.paseo.livestatus.StatusSnapshot
+import sh.paseo.livestatus.placeLabel
 
-/** 펼친 패널 창(전체 화면 스크림 + 패널). 열 때 만들고 닫으면 창을 뗀다. */
+/**
+ * 펼친 패널 창(전체 화면 스크림 + 패널). 열 때 만들고 닫으면 창을 뗀다.
+ *
+ * 글의 위계: 1차 = 채팅 제목·결정/리뷰 상태(왼쪽, 큰 글자), 2차 = 프로젝트·경과 시간(둘째 줄 오른쪽, 작은 글자),
+ * 3차 = 컴퓨터(행에서는 [placeLabel] 이 필요하다고 볼 때만, 머리에서는 대수만).
+ */
 internal class PanelController(
   private val ctx: Context,
   private val wm: WindowManager,
@@ -63,7 +68,7 @@ internal class PanelController(
   private var root: PanelRoot? = null
   private var panel: LinearLayout? = null
   private var list: ListView? = null
-  private var countsView: TextView? = null
+  private var counts: List<CountChip> = emptyList()
   private var subtitle: TextView? = null
   private var rows: List<Row> = emptyList()
   private var snapshot: StatusSnapshot? = null
@@ -79,7 +84,6 @@ internal class PanelController(
     }
   }
 
-  private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, ctx.resources.displayMetrics)
   private val bold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
   private fun animationsOn() = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
 
@@ -93,7 +97,7 @@ internal class PanelController(
     val p = buildPanel()
     panel = p
     bind(s, f)
-    val rect = OverlayGeometry.panelRect(b, pillFrame[1], edge, t.density, swDp, contentHeight())
+    val rect = OverlayGeometry.panelRect(b, pillFrame[1], edge, t.density, swDp, contentHeight(p.getChildAt(0)))
     r.addView(p, FrameLayout.LayoutParams(rect.width, rect.height).apply { leftMargin = rect.left; topMargin = rect.top })
     val lp = WindowManager.LayoutParams(
       WindowManager.LayoutParams.MATCH_PARENT,
@@ -135,7 +139,7 @@ internal class PanelController(
     freshness = f
     if (panel == null) return
     rows = buildRows(s)
-    countsView?.text = countsText(s)
+    bindCounts(s)
     subtitle?.let { bindSubtitle(it, s, f) }
     adapter.notifyDataSetChanged()
   }
@@ -150,7 +154,7 @@ internal class PanelController(
       unregisterBack(r)
       unregisterHomeKey()
       runCatching { wm.removeViewImmediate(r) }
-      root = null; panel = null; list = null; countsView = null; subtitle = null
+      root = null; panel = null; list = null; counts = emptyList(); subtitle = null
       closing = false
       onClosed()
     }
@@ -174,29 +178,7 @@ internal class PanelController(
       elevation = t.dp(16f)
       isClickable = true
     }
-    val header = LinearLayout(ctx).apply {
-      orientation = LinearLayout.VERTICAL
-      setPadding(t.dpi(14f), t.dpi(12f), t.dpi(10f), t.dpi(10f))
-    }
-    val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    countsView = TextView(ctx).apply {
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); typeface = bold; setTextColor(t.ink); maxLines = 1
-      ellipsize = TextUtils.TruncateAt.END
-    }
-    top.addView(countsView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    val close = CollapseButton(ctx, t).apply {
-      contentDescription = "접기"
-      setOnClickListener { collapse(animate = true) }
-    }
-    top.addView(close, LinearLayout.LayoutParams(t.dpi(48f), t.dpi(48f)))
-    header.addView(top)
-    subtitle = TextView(ctx).apply {
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f); setTextColor(t.muted); maxLines = 1
-      ellipsize = TextUtils.TruncateAt.END
-      setOnClickListener { onApp() }
-    }
-    header.addView(subtitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    p.addView(header)
+    p.addView(buildHeader())
     p.addView(View(ctx).apply { setBackgroundColor(t.line) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, t.dpi(1f)))
     val lv = ListView(ctx).apply {
       divider = null
@@ -206,7 +188,7 @@ internal class PanelController(
       setFadingEdgeLength(t.dpi(36f))
       scrollBarSize = t.dpi(3f)
       isVerticalScrollBarEnabled = true
-      setPadding(0, t.dpi(2f), 0, t.dpi(8f))
+      setPadding(0, t.dpi(LIST_TOP_DP), 0, t.dpi(LIST_BOTTOM_DP))
       clipToPadding = false
       adapter = this@PanelController.adapter
       setOnItemClickListener { _, _, pos, _ ->
@@ -222,21 +204,58 @@ internal class PanelController(
     return p
   }
 
-  private fun countsText(s: StatusSnapshot): CharSequence {
-    val b = SpannableStringBuilder()
-    fun part(sym: String, color: Int, label: String, n: Int) {
-      if (b.isNotEmpty()) b.append("   ")
-      val st = b.length
-      b.append(sym)
-      b.setSpan(ForegroundColorSpan(color), st, b.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-      // 한국어 기기에서는 ●·◔ 가 CJK 글꼴(전각)로 대체돼 점이 커진다. 기호만 영어 글꼴로 고정한다(API 34 VM ko-KR 확인).
-      b.setSpan(LocaleSpan(Locale.ENGLISH), st, b.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-      b.append(" $label $n")
+  /** 머리: 왼쪽에 건수(1차)와 컴퓨터 대수·갱신 시각(3차) 두 줄, 오른쪽에 접기 버튼. */
+  private fun buildHeader(): View {
+    val header = LinearLayout(ctx).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(t.dpi(SIDE_DP), t.dpi(4f), t.dpi(6f), t.dpi(4f))
     }
-    part("●", t.decide, "결정", s.counts.decision)
-    part("●", t.review, "리뷰", s.counts.review)
-    part("◔", t.running, "진행", s.counts.running)
-    return b
+    val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    val chips = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+    counts = listOf(Mark.DECISION to "결정", Mark.REVIEW to "리뷰", Mark.RUNNING to "진행").map { (mark, label) ->
+      CountChip(ctx, mark, label).also {
+        chips.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = t.dpi(12f) })
+      }
+    }
+    texts.addView(chips)
+    subtitle = TextView(ctx).apply {
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, SUBTITLE_SP); maxLines = 1
+      ellipsize = TextUtils.TruncateAt.END
+      setOnClickListener { onApp() }
+    }
+    texts.addView(subtitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = t.dpi(2f) })
+    header.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    header.addView(
+      CollapseButton(ctx, t).apply {
+        contentDescription = "접기"
+        setOnClickListener { collapse(animate = true) }
+      },
+      LinearLayout.LayoutParams(t.dpi(48f), t.dpi(48f)),
+    )
+    return header
+  }
+
+  private inner class CountChip(c: Context, mark: Mark, private val label: String) : LinearLayout(c) {
+    private val text = TextView(c).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, COUNT_SP); typeface = bold; maxLines = 1 }
+
+    init {
+      orientation = HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      addView(StatusMarkView(c, t, HEADER_MARK_SCALE).also { it.mark = mark }, LayoutParams(t.dpi(15f), t.dpi(15f)).apply { rightMargin = t.dpi(4f) })
+      addView(text)
+    }
+
+    /** 0건은 눈에 덜 띄게 한다. */
+    fun bind(n: Int) {
+      text.text = "$label $n"
+      text.setTextColor(if (n == 0) t.muted else t.ink)
+      getChildAt(0).alpha = if (n == 0) 0.45f else 1f
+    }
+  }
+
+  private fun bindCounts(s: StatusSnapshot) {
+    counts.zip(listOf(s.counts.decision, s.counts.review, s.counts.running)) { chip, n -> chip.bind(n) }
   }
 
   private fun bindSubtitle(v: TextView, s: StatusSnapshot, f: Freshness) {
@@ -244,10 +263,10 @@ internal class PanelController(
     when (f) {
       Freshness.LIVE, Freshness.REFRESHING -> {
         val hosts = if (s.hosts.online < s.hosts.total) "컴퓨터 ${s.hosts.online}/${s.hosts.total}대" else "컴퓨터 ${s.hosts.total}대"
-        v.text = "Paseo · $hosts · $hhmm 갱신"
+        v.text = "$hosts · $hhmm 갱신"
         v.setTextColor(t.muted)
       }
-      Freshness.STALE -> { v.text = "연결 끊김 · $hhmm 기준"; v.setTextColor(t.decide) }
+      Freshness.STALE -> { v.text = "연결 끊김 · $hhmm 기준"; v.setTextColor(t.decideText) }
       Freshness.NO_SOURCE -> { v.text = "Paseo가 실행 중이 아님 · 눌러서 열기"; v.setTextColor(t.muted) }
     }
   }
@@ -267,22 +286,27 @@ internal class PanelController(
     return out
   }
 
-  /** 행 높이 추정으로 패널 내용 높이를 잡는다(ListView 는 미리 잴 수 없다). */
-  private fun contentHeight(): Int {
-    var h = t.dp(12f + 48f + 16f + 10f + 1f + 10f)
-    for (r in rows) h += when (r) {
-      is Row.Section -> t.dp(32f)
-      is Row.Item -> t.dp(62f)
-      is Row.Footer -> t.dp(46f)
-      Row.Empty -> t.dp(64f)
+  /** 패널 내용 높이. 글이 모두 한 줄이라 종류별로 하나만 재면 된다(글꼴 크기 설정이 그대로 반영된다). */
+  private fun contentHeight(header: View): Int {
+    val parent = FrameLayout(ctx)
+    val heights = HashMap<Int, Int>()
+    val list = rows.indices.sumOf { i ->
+      heights.getOrPut(adapter.getItemViewType(i)) { measuredHeight(adapter.getView(i, null, parent)) }
     }
-    return h.toInt()
+    return measuredHeight(header) + t.dpi(1f) + t.dpi(LIST_TOP_DP) + list + t.dpi(LIST_BOTTOM_DP)
   }
 
-  private fun groupColor(item: StatusItem) = when {
-    item.kind == "error" -> t.error
-    item.group == Group.DECISION -> t.decide
-    item.group == Group.REVIEW -> t.review
+  private fun measuredHeight(v: View): Int {
+    val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+    v.measure(any, any)
+    return v.measuredHeight
+  }
+
+  /** 상태 글자색. 진행 중은 급하지 않으므로 색을 쓰지 않는다(표시만 파랑). */
+  private fun statusTextColor(group: String, isError: Boolean = false) = when {
+    isError -> t.errorText
+    group == Group.DECISION -> t.decideText
+    group == Group.REVIEW -> t.reviewText
     else -> t.muted
   }
 
@@ -314,12 +338,11 @@ internal class PanelController(
 
   private fun sectionView(v: TextView?, row: Row.Section): TextView {
     val tv = v ?: TextView(ctx).apply {
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); typeface = bold
-      setPadding(t.dpi(14f), t.dpi(10f), t.dpi(14f), t.dpi(2f))
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, SECTION_SP); typeface = bold
+      setPadding(t.dpi(SIDE_DP), t.dpi(10f), t.dpi(SIDE_DP), t.dpi(2f))
     }
-    val color = when (row.group) { Group.DECISION -> t.decide; Group.REVIEW -> t.review; else -> t.muted }
     val b = SpannableStringBuilder(sectionLabel(row.group))
-    b.setSpan(ForegroundColorSpan(color), 0, b.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    b.setSpan(ForegroundColorSpan(statusTextColor(row.group)), 0, b.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     b.append("  ${row.count}")
     tv.text = b
     tv.setTextColor(t.muted)
@@ -328,77 +351,98 @@ internal class PanelController(
 
   private fun footerView(v: TextView?, row: Row.Footer): TextView {
     val tv = v ?: TextView(ctx).apply {
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); typeface = bold; setTextColor(t.review)
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); typeface = bold; setTextColor(t.ink)
       gravity = Gravity.CENTER; minHeight = t.dpi(48f)
-      background = RippleDrawable(ColorStateList.valueOf(Color.argb(40, 255, 255, 255)), null, null)
+      background = RippleDrawable(ColorStateList.valueOf(t.ripple), null, null)
     }
     tv.text = "+${row.more}개 더 — Paseo에서 보기"
     return tv
   }
 
+  /**
+   * 행. 1줄: 상태 표시 + 제목(폭 전체). 2줄: 상태 글 ↔ 프로젝트·경과 시간.
+   * 행 전체가 눌리고 물결이 보이므로 꺾쇠는 두지 않는다(그 폭을 제목에 준다).
+   */
   private inner class ItemHolder(c: Context) : LinearLayout(c) {
-    val bar = View(c)
-    val title = TextView(c)
-    val age = TextView(c)
-    val indicator = Indicator(c, t)
-    val detail = TextView(c)
-    val host = TextView(c)
+    val mark = StatusMarkView(c, t, ROW_MARK_SCALE)
+    val title = line(TITLE_SP).apply { typeface = bold; setTextColor(t.ink) }
+    val detail = line(STATUS_SP)
+    val place = line(META_SP).apply { setTextColor(t.muted) }
+    val age = line(META_SP).apply { setTextColor(t.muted) }
+
+    private fun line(sp: Float) = TextView(context).apply {
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, sp); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+    }
 
     init {
-      orientation = HORIZONTAL
+      orientation = VERTICAL
       gravity = Gravity.CENTER_VERTICAL
       minimumHeight = t.dpi(56f)
-      setPadding(0, t.dpi(8f), t.dpi(6f), t.dpi(8f))
       layoutParams = android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-      addView(bar, LayoutParams(t.dpi(4f), t.dpi(36f)).apply { leftMargin = t.dpi(8f); rightMargin = t.dpi(10f) })
-      val col = LinearLayout(c).apply { orientation = VERTICAL }
       val l1 = LinearLayout(c).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-      title.apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); typeface = bold; setTextColor(t.ink); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-      age.apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f); setTextColor(t.muted); maxLines = 1 }
+      l1.addView(mark, LayoutParams(t.dpi(MARK_SLOT_DP), t.dpi(MARK_SLOT_DP)).apply { rightMargin = t.dpi(MARK_GAP_DP) })
       l1.addView(title, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-      l1.addView(age, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = t.dpi(8f) })
-      val l2 = LinearLayout(c).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-      detail.apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-      host.apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f); typeface = bold; setTextColor(t.muted); maxLines = 1 }
-      l2.addView(indicator, LayoutParams(t.dpi(14f), t.dpi(14f)).apply { rightMargin = t.dpi(6f) })
+      val l2 = LinearLayout(c).apply { orientation = HORIZONTAL }
       l2.addView(detail, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-      l2.addView(host, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = t.dpi(8f) })
-      col.addView(l1)
-      col.addView(l2, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = t.dpi(3f) })
-      addView(col, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-      addView(Chevron(c, t), LayoutParams(t.dpi(20f), t.dpi(20f)).apply { leftMargin = t.dpi(6f) })
+      l2.addView(place, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = t.dpi(META_GAP_DP) })
+      l2.addView(age, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = t.dpi(META_GAP_DP) })
+      addView(l1, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+      addView(l2, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = t.dpi(MARK_SLOT_DP + MARK_GAP_DP) })
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+      if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+        val line = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - t.dpi(MARK_SLOT_DP + MARK_GAP_DP)
+        val free = line - ceil(age.paint.measureText(age.text.toString())).toInt() - 2 * t.dpi(META_GAP_DP)
+        val max = OverlayGeometry.placeMaxWidth(free, ceil(detail.paint.measureText(detail.text.toString())).toInt())
+        if (place.maxWidth != max) place.maxWidth = max
+      }
+      super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
   }
 
   private fun itemView(v: ItemHolder?, item: StatusItem): View {
     val h = v ?: ItemHolder(ctx)
-    val color = groupColor(item)
     val ago = item.group != Group.RUNNING
     val ageText = if (item.since > 0) ageLabel(item.since, System.currentTimeMillis(), ago, PillStrings.KO) else ""
     val detail = item.detail.ifBlank { LockPresentation.kindLabel(item.kind) }
-    h.bar.background = GradientDrawable().apply { setColor(color); cornerRadius = t.dp(2f) }
-    h.title.text = listOf(item.project, item.title).filter { it.isNotBlank() }.joinToString(" · ")
-    h.age.text = ageText
+    h.mark.mark = Mark.of(item)
+    h.title.text = item.title.ifBlank { item.project }
     h.detail.text = detail
-    h.detail.setTextColor(if (item.group == Group.RUNNING && item.kind != "error") t.runningText else color)
-    h.host.text = item.host
-    h.indicator.set(
-      when {
-        item.kind == "error" -> Indicator.Kind.ERROR
-        item.group == Group.RUNNING -> Indicator.Kind.ARC
-        else -> Indicator.Kind.DOT
-      },
-      if (item.group == Group.RUNNING && item.kind != "error") t.running else color,
-    )
+    h.detail.setTextColor(statusTextColor(item.group, isError = item.kind == "error"))
+    h.place.text = placeLabel(item, snapshot?.items.orEmpty())
+    h.age.text = ageText
     val tint = if (item.group == Group.DECISION) Color.argb(26, Color.red(t.decide), Color.green(t.decide), Color.blue(t.decide)) else Color.TRANSPARENT
     val shape = GradientDrawable().apply { setColor(tint); cornerRadius = t.dp(10f) }
     val inset = android.graphics.drawable.InsetDrawable(shape, t.dpi(6f), t.dpi(1f), t.dpi(6f), t.dpi(1f))
-    h.background = RippleDrawable(ColorStateList.valueOf(Color.argb(40, 255, 255, 255)), inset, inset)
-    h.contentDescription = listOf(
-      when (item.group) { Group.DECISION -> "결정 필요"; Group.REVIEW -> "리뷰 필요"; else -> "진행 중" },
-      "${item.project} ${item.title}".trim(), detail, item.host, ageText,
-    ).filter { it.isNotBlank() }.joinToString(", ")
+    // 물결 마스크는 inset 안쪽에 겹쳐 놓이므로 여백 없는 모양을 따로 준다(같은 drawable 을 쓰면 여백이 두 번 들어간다).
+    val rippleMask = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = t.dp(10f) }
+    h.background = RippleDrawable(ColorStateList.valueOf(t.ripple), inset, rippleMask)
+    // InsetDrawable 배경은 뷰의 안쪽 여백을 자기 값으로 바꾼다. 배경을 넣은 뒤에 정한다.
+    h.setPadding(t.dpi(SIDE_DP), t.dpi(7f), t.dpi(SIDE_DP), t.dpi(7f))
+    // TalkBack: 화면의 위계 순서로 읽는다. 화면에서 뺀 컴퓨터 이름은 맨 끝에 남긴다.
+    h.contentDescription = listOf(sectionLabel(item.group), item.title, detail, ageText, item.project, item.host)
+      .filter { it.isNotBlank() }.joinToString(", ")
     return h
+  }
+
+  private companion object {
+    // 글자 크기(sp). 제목이 가장 크고, 머리 건수도 제목보다 작다.
+    const val TITLE_SP = 16f
+    const val COUNT_SP = 14f
+    const val STATUS_SP = 13f
+    const val SECTION_SP = 12f
+    const val META_SP = 12f
+    const val SUBTITLE_SP = 11f
+
+    const val SIDE_DP = 14f
+    const val MARK_SLOT_DP = 16f
+    const val MARK_GAP_DP = 8f
+    const val META_GAP_DP = 8f
+    const val LIST_TOP_DP = 2f
+    const val LIST_BOTTOM_DP = 8f
+    const val ROW_MARK_SCALE = 1.3f
+    const val HEADER_MARK_SCALE = 1.15f
   }
 
   // ---------- 닫기 계기 ----------
@@ -501,51 +545,6 @@ internal class PanelController(
   }
 }
 
-/** 행 상태 표시: 점, 오류(!), 정지 호. */
-internal class Indicator(c: Context, private val t: OverlayTheme) : View(c) {
-  enum class Kind { DOT, ERROR, ARC }
-  private var kind = Kind.DOT
-  private var color = Color.WHITE
-  private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val r = RectF()
-
-  fun set(k: Kind, c: Int) { kind = k; color = c; invalidate() }
-
-  override fun onDraw(canvas: Canvas) {
-    val cx = width / 2f
-    val cy = height / 2f
-    p.color = color
-    when (kind) {
-      Kind.DOT -> { p.style = Paint.Style.FILL; canvas.drawCircle(cx, cy, t.dp(4f), p) }
-      Kind.ERROR -> {
-        p.style = Paint.Style.FILL; canvas.drawCircle(cx, cy, t.dp(6.5f), p)
-        p.color = Color.WHITE; p.textSize = t.dp(10f); p.typeface = Typeface.DEFAULT_BOLD; p.textAlign = Paint.Align.CENTER
-        val fm = p.fontMetrics
-        canvas.drawText("!", cx, cy - (fm.ascent + fm.descent) / 2, p)
-      }
-      Kind.ARC -> {
-        p.style = Paint.Style.STROKE; p.strokeWidth = t.dp(2f); p.strokeCap = Paint.Cap.ROUND
-        val rr = t.dp(4.5f)
-        r.set(cx - rr, cy - rr, cx + rr, cy + rr)
-        canvas.drawArc(r, -90f, 270f, false, p)
-      }
-    }
-  }
-}
-
-/** 오른쪽 꺾쇠. */
-internal class Chevron(c: Context, private val t: OverlayTheme) : View(c) {
-  private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-  override fun onDraw(canvas: Canvas) {
-    p.color = t.muted; p.strokeWidth = t.dp(1.8f)
-    val cx = width / 2f
-    val cy = height / 2f
-    val s = t.dp(4f)
-    canvas.drawLine(cx - s / 2, cy - s, cx + s / 2, cy, p)
-    canvas.drawLine(cx + s / 2, cy, cx - s / 2, cy + s, p)
-  }
-}
-
 /** 접기 버튼: 지름 32dp 원 + 안쪽을 향한 모서리 네 개. 터치 영역은 48dp. */
 internal class CollapseButton(c: Context, private val t: OverlayTheme) : View(c) {
   private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -553,7 +552,7 @@ internal class CollapseButton(c: Context, private val t: OverlayTheme) : View(c)
   init {
     isClickable = true
     isFocusable = true
-    background = RippleDrawable(ColorStateList.valueOf(Color.argb(40, 255, 255, 255)), null, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
+    background = RippleDrawable(ColorStateList.valueOf(t.ripple), null, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
   }
   override fun onDraw(canvas: Canvas) {
     val cx = width / 2f
