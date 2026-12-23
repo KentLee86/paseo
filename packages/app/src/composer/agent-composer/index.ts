@@ -30,6 +30,8 @@ export interface MountedComposerInput {
   setText(text: string): void;
   /** Inserts at the cursor, replacing the selection. */
   insertText(text: string): void;
+  /** Presses the send button. False, sending nothing, while the button could not send. */
+  submit(): boolean;
   /** On screen and able to take the keyboard: `focus` needs nothing revealed first. */
   isRevealed(): boolean;
   focus(options?: ComposerFocusOptions): Promise<void>;
@@ -327,6 +329,13 @@ export function createAgentComposer(
       if (replaced) request.then(replaced.settle.resolve, replaced.settle.reject);
       latestFocus = request;
       return request;
+    },
+    async submit() {
+      const agent = readAgent();
+      if (!agent || agent.archivedAt != null) throw new Error("The agent is gone or archived.");
+      // Sending belongs to the mounted composer, so a stored draft is never sent unseen.
+      if (!mounted?.isLive()) throw new Error("The composer is not on screen.");
+      if (!mounted.submit()) throw new Error("The composer cannot send now.");
     },
     changeAttachments(updater) {
       useDraftStore.getState().updateDraftInput({

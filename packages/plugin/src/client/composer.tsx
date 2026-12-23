@@ -74,6 +74,12 @@ export interface PluginComposer {
    * it is not on screen. Resolves once the input has focus; rejects when it could not get there.
    */
   focus(options?: PluginComposerFocusOptions): Promise<void>;
+  /**
+   * Sends what the composer holds, as pressing its send button does: attachments, the user's send
+   * behavior and client commands included. Rejects, sending nothing, while the button could not
+   * send. Missing in apps that cannot send for a plugin.
+   */
+  submit?(): Promise<void>;
   addAttachment(input: { sourceId: string; item: PluginAttachmentItem }): void;
   removeAttachment(input: { sourceId: string; itemId: string }): void;
   /** Exports user-attached images and files so trusted plugins (e.g. prompt-stash) can persist them. */
