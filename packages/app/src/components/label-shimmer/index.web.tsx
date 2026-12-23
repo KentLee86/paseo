@@ -2,6 +2,7 @@ import { memo, useMemo } from "react";
 import { Text, View, type TextStyle, type ViewStyle } from "react-native";
 import { useIndicatorMotion } from "@/components/indicator-motion";
 import { type IndicatorLoop, useIndicatorLoop } from "@/components/indicator-motion/loop.web";
+import { useIndicatorsCalm } from "@/components/indicator-motion/pace";
 import { type LabelShimmerProps, type ShimmerCycle, getShimmerCycle, getTextSweep } from "./sweep";
 
 export { useLabelMeasurements } from "./measurements";
@@ -65,7 +66,9 @@ export const LabelShimmer = memo(function LabelShimmer({
   measurements,
 }: LabelShimmerProps) {
   const { labelSpan, secondarySpan } = measurements;
-  const moving = useIndicatorMotion() === "moving";
+  // A band that jumps twice a second reads as a glitch, so at the calm pace the label is plain.
+  const calm = useIndicatorsCalm();
+  const moving = useIndicatorMotion() === "moving" && !calm;
   const { durationMs, steps } = getShimmerCycle(label, secondaryLabel);
   const sweep = getTextSweep({ labelSpan, secondarySpan: secondaryLabel ? secondarySpan : null });
 

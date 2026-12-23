@@ -5,6 +5,7 @@ import {
   useSwitchDestinationReport,
   type FirstContent,
 } from "@/mobile-panels/switch-cover";
+import { RestUnderPanel } from "@/mobile-panels/panel-cover";
 import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -1391,7 +1392,8 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
     >
       {showsComposer ? null : <SheetAgentFacts serverId={serverId} agentId={agentId} />}
       <RenderProfile id={`AgentStreamSection:${agentId}`}>
-        <AgentStreamSection
+        <AgentStreamUnderPanel
+          isPane={surface.kind === "pane"}
           streamViewRef={streamViewRef}
           serverId={serverId}
           workspace={workspace}
@@ -1644,6 +1646,21 @@ function TimelineSyncErrorCallout({
 function SheetAgentFacts({ serverId, agentId }: { serverId: string; agentId: string }) {
   const text = useAgentFactsLine(serverId, agentId);
   return text ? <PaneSubtitle text={text} testID="agent-pane-subtitle" /> : null;
+}
+
+/** A conversation in a sheet or an embed is never under a side panel, so only a pane's rests there. */
+function AgentStreamUnderPanel({
+  isPane,
+  ...section
+}: React.ComponentProps<typeof AgentStreamSection> & { isPane: boolean }) {
+  return (
+    <RestUnderPanel
+      contentKey={isPane && !section.draft ? (section.agentId ?? null) : null}
+      ready={section.hasAppliedAuthoritativeHistory && !section.isInitialHistoryLoading}
+    >
+      <AgentStreamSection {...section} />
+    </RestUnderPanel>
+  );
 }
 
 const AgentStreamSection = memo(function AgentStreamSection({

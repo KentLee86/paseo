@@ -6,16 +6,19 @@ import { isWeb } from "@/constants/platform";
 import { useLeadingRegionLayout } from "@/shell-layout/provider";
 import { useViewportSnapshot } from "@/shell-layout/viewport-context";
 import { useWindowChromeCorners, WindowChromeRootRegion } from "@/utils/desktop-window";
-import { usePanelStore, type MobilePanelView } from "@/stores/panel-store";
-import { getMobilePanelFrame, isMobilePanelOverlayInteractive } from "./model";
+import { usePanelStore } from "@/stores/panel-store";
+import {
+  getMobilePanelFrame,
+  isMobilePanelOverlayInteractive,
+  type MobileSidePanel,
+} from "./model";
+import { SidePanelContext } from "./panel-cover";
 import { useIsMobilePanelActive, useMobilePanelsRuntime } from "./provider";
-
-type OverlayPanel = Exclude<MobilePanelView, "agent">;
 
 interface MobilePanelOverlayProps {
   children: ReactNode;
   closeGesture: GestureType;
-  panel: OverlayPanel;
+  panel: MobileSidePanel;
   presentation?: "overlay" | "dock";
   dockVisible?: boolean;
   frameStyle?: ComponentProps<typeof Animated.View>["style"];
@@ -144,7 +147,7 @@ export function MobilePanelOverlay({
 
           <Animated.View style={combinedPanelStyle}>
             <WindowChromeRootRegion corners={docked ? inheritedCorners : "both"}>
-              {children}
+              <SidePanelContext.Provider value={panel}>{children}</SidePanelContext.Provider>
             </WindowChromeRootRegion>
           </Animated.View>
         </Animated.View>

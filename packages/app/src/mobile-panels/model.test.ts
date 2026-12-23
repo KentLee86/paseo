@@ -11,6 +11,7 @@ import {
   getMobilePanelFrame,
   getMobilePanelGesturePosition,
   shouldMountExplorerContent,
+  getMobilePanelAtRest,
   isMobilePanelActive,
   isMobilePanelGestureCurrent,
   isMobilePanelOverlayInteractive,
@@ -660,6 +661,29 @@ describe("mobile panel ownership", () => {
       selection: { target: "agent", revision: 2 },
     }).state;
     expect(isMobilePanelOverlayInteractive(closing, "agent-list", -0.6)).toBe(false);
+  });
+
+  it.each([
+    ["agent-list", -1],
+    ["file-explorer", 1],
+  ] as const)("counts %s as at rest only while it stands open and still", (panel, anchor) => {
+    const open = createMobilePanelMotionState({ target: panel, revision: 1 });
+    expect(getMobilePanelAtRest(open, anchor)).toBe(panel);
+    expect(getMobilePanelAtRest(open, anchor * 0.98)).toBeNull();
+    expect(getMobilePanelAtRest(open, -anchor)).toBeNull();
+
+    const dragged = transitionMobilePanel(open, { type: "gesture.begin", origin: panel });
+    expect(getMobilePanelAtRest(dragged.state, anchor)).toBeNull();
+
+    // The command to close ends the rest before the slide has moved the list.
+    const closing = transitionMobilePanel(open, {
+      type: "command",
+      selection: { target: "agent", revision: 2 },
+    });
+    expect(getMobilePanelAtRest(closing.state, anchor)).toBeNull();
+
+    const workspace = createMobilePanelMotionState({ target: "agent", revision: 1 });
+    expect(getMobilePanelAtRest(workspace, 0)).toBeNull();
   });
 
   it("projects mid-slide gesture positions without jumping and clamps to the active side", () => {

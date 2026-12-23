@@ -2,9 +2,11 @@ import { memo, useMemo, useState } from "react";
 import { Animated, StyleSheet, Text, View } from "react-native";
 import MaskedView from "@react-native-masked-view/masked-view";
 import Svg, { Defs, Rect, Stop, LinearGradient as SvgLinearGradient } from "react-native-svg";
+import { DrawBounds } from "@/components/draw-bounds";
 import { useIndicatorMotion } from "@/components/indicator-motion";
 import { supportsMaskedEffects } from "@/constants/platform";
 import { sharedIndicatorClock, useRunningClock } from "@/components/indicator-motion/clock";
+import { useIndicatorsCalm } from "@/components/indicator-motion/pace";
 import { type LabelShimmerProps, getRowSweep, getShimmerCycle } from "./sweep";
 
 export { useLabelMeasurements } from "./measurements";
@@ -64,12 +66,14 @@ export const LabelShimmer = memo(function LabelShimmer({
   // Without an alpha-mask compositor the band would paint as a bare white bar.
   const measured = supportsMaskedEffects && rowSize.width > 0 && rowSize.height > 0;
   const motion = useIndicatorMotion();
+  // A band that jumps twice a second reads as a glitch, so at the calm pace the label is plain.
+  const calm = useIndicatorsCalm();
   // A held band stays on the clock, so it keeps its place and its pass.
-  const sweeping = motion !== "resting" && measured;
+  const sweeping = motion !== "resting" && !calm && measured;
   const [gradientId] = useState(
     () => `shimmer-gradient-${Math.random().toString(36).substring(2, 9)}`,
   );
-  useRunningClock(sharedIndicatorClock, motion === "moving" && measured);
+  useRunningClock(sharedIndicatorClock, motion === "moving" && sweeping);
 
   const { durationMs, steps } = getShimmerCycle(label, secondaryLabel);
   const { peakWidth, fromX, toX } = getRowSweep(rowSize.width);
@@ -120,13 +124,15 @@ export const LabelShimmer = memo(function LabelShimmer({
 
   return (
     <View style={styles.overlay} pointerEvents="none">
-      <MaskedView pointerEvents="none" style={trackStyle} maskElement={maskElement}>
-        <View pointerEvents="none" style={trackStyle}>
-          <Animated.View pointerEvents="none" style={bandStyle}>
-            <BandGradient id={gradientId} />
-          </Animated.View>
-        </View>
-      </MaskedView>
+      <DrawBounds style={trackStyle}>
+        <MaskedView pointerEvents="none" style={trackStyle} maskElement={maskElement}>
+          <View pointerEvents="none" style={trackStyle}>
+            <Animated.View pointerEvents="none" style={bandStyle}>
+              <BandGradient id={gradientId} />
+            </Animated.View>
+          </View>
+        </MaskedView>
+      </DrawBounds>
     </View>
   );
 });

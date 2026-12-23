@@ -14,16 +14,22 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class PaseoLiveStatusModule : Module() {
   private val ctx: Context
     get() = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
+  private var powerSave: PowerSave? = null
 
   override fun definition() = ModuleDefinition {
     Name("PaseoLiveStatus")
-    Events("onWake")
+    Events("onWake", "onPowerSave")
 
     OnCreate {
       JsBridge.attach(this@PaseoLiveStatusModule, appContext.reactContext as? ReactContext)
       appContext.reactContext?.applicationContext?.let(DebugInject::ensureRegistered)
+      powerSave = appContext.reactContext?.applicationContext?.let { c ->
+        PowerSave(c) { on -> sendEvent("onPowerSave", mapOf("on" to on)) }.also { it.register() }
+      }
     }
     OnDestroy {
+      powerSave?.unregister()
+      powerSave = null
       JsKeepAlive.reset()
       JsOneShot.reset()
       JsBridge.detach(this@PaseoLiveStatusModule)
@@ -31,6 +37,7 @@ class PaseoLiveStatusModule : Module() {
     OnActivityEntersForeground { appContext.reactContext?.applicationContext?.let { LiveStatusController.onAppForeground(it, true) } }
     OnActivityEntersBackground { appContext.reactContext?.applicationContext?.let { LiveStatusController.onAppForeground(it, false) } }
 
+    Function("isPowerSaveMode") { PowerSave.isOn(ctx) }
     Function("getStatus") { LiveStatusController.status(ctx) }
     Function("setConfig") { patch: Map<String, Any?> ->
       LiveStatusController.applyConfig(ctx, patch)

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
 import { useIndicatorMotion } from "@/components/indicator-motion";
 import { type IndicatorLoop, useIndicatorLoop } from "@/components/indicator-motion/loop.web";
+import { useIndicatorsCalm } from "@/components/indicator-motion/pace";
 
 const RESTING_STYLE: ViewStyle = { opacity: 0.4 };
 
@@ -37,7 +38,8 @@ const STILL_HANDLE = new SkeletonPulseHandle(false);
  * Matches `skeleton.native.tsx`'s hook/shape contract; Metro selects `.web.tsx` before `.tsx`.
  */
 export function useSkeletonPulse(): SkeletonPulseHandle {
-  return useIndicatorMotion() === "moving" ? MOVING_HANDLE : STILL_HANDLE;
+  const calm = useIndicatorsCalm();
+  return useIndicatorMotion() === "moving" && !calm ? MOVING_HANDLE : STILL_HANDLE;
 }
 
 /** A placeholder shape; `style` sets its size, radius and color. */
