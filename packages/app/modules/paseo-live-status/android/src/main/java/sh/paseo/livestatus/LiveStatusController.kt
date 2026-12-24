@@ -13,7 +13,7 @@ internal object LiveStatusController {
   @Volatile var appForeground = false
     private set
 
-  fun status(ctx: Context): Map<String, Boolean> {
+  fun status(ctx: Context): Map<String, Any> {
     val c = LiveStatusPrefs.read(ctx)
     val pm = ctx.getSystemService(PowerManager::class.java)
     return mapOf(
@@ -21,6 +21,7 @@ internal object LiveStatusController {
       "overlay" to c.overlay,
       "showInApp" to c.showInApp,
       "startOnBoot" to c.startOnBoot,
+      "overlayOpacity" to c.overlayOpacity,
       "canDrawOverlays" to Settings.canDrawOverlays(ctx),
       "notificationsEnabled" to ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
       "ignoringBatteryOptimizations" to pm.isIgnoringBatteryOptimizations(ctx.packageName),

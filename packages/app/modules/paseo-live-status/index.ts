@@ -16,6 +16,8 @@ export interface LiveStatusConfig {
   overlay: boolean;
   showInApp: boolean;
   startOnBoot: boolean;
+  /** Floating window opacity in percent, 20 to 100. */
+  overlayOpacity: number;
 }
 
 export interface LiveStatusStatus extends LiveStatusConfig {
