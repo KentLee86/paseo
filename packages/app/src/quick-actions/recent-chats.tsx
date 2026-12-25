@@ -22,7 +22,8 @@ import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
 import { resolveAgentLabel } from "@/panels/tab-labels";
 import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
 import { selectAgentTurnPresentation, useSessionStore } from "@/stores/session-store";
-import { deriveSidebarStateBucket } from "@/utils/sidebar-agent-state";
+import { baseColors } from "@/styles/theme";
+import { deriveSidebarStateBucket, type SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { useOptionalToast } from "@/contexts/toast-context";
 import type { ChatVisit } from "./history";
@@ -49,6 +50,38 @@ function PreviewText({ snippets }: { snippets: import("./recent-model").Snippets
         <Text style={styles.snippet}>{t("agentStream.recentChats.empty")}</Text>
       ) : null}
     </>
+  );
+}
+
+function RecentStatus({ status }: { status: SidebarStateBucket | null }) {
+  const { t } = useTranslation();
+  const label = status ? getStatusBucketLabel(status, t) : t("common.connectionStatus.offline");
+  if (status === "done" || status === "attention") {
+    const review = status === "attention";
+    return (
+      <View
+        testID={`recent-status-${status}`}
+        style={[styles.badge, review ? styles.reviewFill : styles.doneFill]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.status, review ? styles.reviewText : styles.doneText]}
+        >
+          {label}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <Text
+      style={[
+        styles.status,
+        status === "running" && styles.running,
+        (status === "failed" || status === "needs_input") && styles.urgent,
+      ]}
+    >
+      {label}
+    </Text>
   );
 }
 
@@ -93,8 +126,6 @@ function RecentItem({
     }),
   );
   const choose = useStableEvent(() => onSelect?.(visit));
-  const label =
-    online && status ? getStatusBucketLabel(status, t) : t("common.connectionStatus.offline");
   const content = (
     <View style={[styles.item, selected && styles.selected]}>
       <View style={styles.line}>
@@ -102,15 +133,7 @@ function RecentItem({
           {current ? t("agentStream.recentChats.current") + " · " : ""}
           {workspace}
         </Text>
-        <Text
-          style={[
-            styles.status,
-            online && status === "running" && styles.running,
-            online && (status === "failed" || status === "needs_input") && styles.urgent,
-          ]}
-        >
-          {label}
-        </Text>
+        <RecentStatus status={online ? status : null} />
       </View>
       <Text style={styles.title} numberOfLines={1}>
         {name || snippets?.sent?.text || agentId.slice(0, 12)}
@@ -362,6 +385,15 @@ const styles = StyleSheet.create((theme) => ({
   title: { fontWeight: "600", fontSize: theme.fontSize.content, color: theme.colors.foreground },
   workspace: { flex: 1, color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
   status: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm, fontWeight: "600" },
+  badge: {
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing[2],
+    paddingVertical: theme.spacing[0.5],
+  },
+  reviewFill: { backgroundColor: baseColors.amber[500] },
+  reviewText: { color: baseColors.zinc[900] },
+  doneFill: { backgroundColor: baseColors.green[800] },
+  doneText: { color: baseColors.green[100] },
   running: { color: theme.colors.accent },
   urgent: { color: theme.colors.destructive },
   guide: { paddingHorizontal: theme.spacing[4] },
