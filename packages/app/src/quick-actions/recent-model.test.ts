@@ -4,6 +4,8 @@ import {
   restoreVisits,
   recentPosition,
   recentIndex,
+  recentMessageTime,
+  recentPreviewRadius,
   localSnippets,
   mergeSnippets,
   line,
@@ -65,4 +67,29 @@ describe("recent chat picker", () => {
       if (width >= 376) expect(p.inset).toBeGreaterThanOrEqual(106);
     },
   );
+});
+
+describe("recent chat metadata", () => {
+  it("displays the newest actual message timestamp in local time", () => {
+    const now = new Date(2026, 11, 13, 17);
+    const sent = line("prompt", new Date(2026, 11, 13, 9, 5).getTime());
+    const reply = line("response", new Date(2026, 11, 13, 9, 12).getTime());
+    expect(recentMessageTime({ sent, reply }, now)).toBe("09:12");
+    expect(
+      recentMessageTime({ sent, reply: line("old", new Date(2026, 11, 12).getTime()) }, now),
+    ).toBe("09:05");
+    expect(recentMessageTime({ sent: line("", new Date(2026, 10, 8, 7, 30).getTime()) }, now)).toBe(
+      "11.08 07:30",
+    );
+    expect(recentMessageTime({ reply: line("", new Date(2025, 10, 8).getTime()) }, now)).toBe(
+      "2025.11.08",
+    );
+    expect(recentMessageTime(undefined, now)).toBeNull();
+    expect(recentMessageTime({ sent: line("", NaN) }, now)).toBeNull();
+  });
+  it("keeps just the selected chat when adjacent cards could clip", () => {
+    expect(recentPreviewRadius(410, 1)).toBe(0);
+    expect(recentPreviewRadius(500, 1)).toBe(1);
+    expect(recentPreviewRadius(500, 1.4)).toBe(0);
+  });
 });
