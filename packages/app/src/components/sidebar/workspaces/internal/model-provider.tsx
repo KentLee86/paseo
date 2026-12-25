@@ -903,7 +903,7 @@ function SidebarVisualProducerCore({
  */
 function SidebarShortcutProducer({ stores }: { stores: SidebarModelStores }): null {
   const { t } = useTranslation();
-  const data = useSidebarFilteredData({ entriesEnabled: false, demandEnabled: true });
+  const data = useSidebarFilteredData({ entriesEnabled: true, demandEnabled: true });
 
   const { shortcuts } = useMemo(
     () =>

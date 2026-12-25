@@ -110,6 +110,7 @@ export interface SidebarSection {
   expandKey: string | null;
   header: Header | null;
   /** Structural row visibility model for sections that render workspace rows directly. */
+  projectPins?: readonly SidebarRowPlacement[];
   rows: SectionRowVisibility | null;
   body: readonly Block[];
   layout: "section" | "group";
