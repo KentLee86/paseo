@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { AttachmentLightbox, type ImageLightboxSource } from "./attachment-lightbox";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -30,13 +31,21 @@ export function CompactMessageAttachments({
   availableWidth: number | null;
 }) {
   const { t } = useTranslation();
+  const [index, setIndex] = useState<number | null>(null);
+  const selected = index === null ? undefined : images[index];
+  const source = useMemo<ImageLightboxSource | null>(() => {
+    if (!selected) return null;
+    return isDaemonUpload(selected)
+      ? { type: "upload", image: selected, client, serverId }
+      : { type: "attachment", metadata: selected };
+  }, [selected, client, serverId]);
   const uploads = useMemo(() => images.filter(isDaemonUpload), [images]);
   const downloaded = useDaemonUploadedImages({ images: uploads, client, serverId });
   const entries = useMemo(() => {
     const downloadedById = new Map(uploads.map((upload, i) => [upload.id, downloaded[i]]));
     const openLabel = t("composer.attachments.openImage");
     const untitled = t("composer.attachments.untitledImage");
-    const imageEntries = images.map((image): AttachmentEntry => {
+    const imageEntries = images.map((image, position): AttachmentEntry => {
       const metadata = isDaemonUpload(image) ? (downloadedById.get(image.id) ?? null) : image;
       return imageEntry({
         key: `image:${image.id}`,
@@ -44,7 +53,7 @@ export function CompactMessageAttachments({
         fileName: image.fileName,
         mimeType: image.mimeType,
         untitled,
-        open: metadata ? { type: "image", metadata } : null,
+        open: metadata ? { type: "call", run: () => setIndex(position) } : null,
         openLabel,
         onRemove: null,
         removeLabel: "",
@@ -55,7 +64,18 @@ export function CompactMessageAttachments({
     );
     return [...imageEntries, ...attachmentEntries];
   }, [attachments, downloaded, images, t, uploads]);
-  return <CompactAttachments entries={entries} availableWidth={availableWidth} />;
+  return (
+    <>
+      <CompactAttachments entries={entries} availableWidth={availableWidth} />
+      {source && index !== null ? (
+        <AttachmentLightbox
+          source={source}
+          onClose={() => setIndex(null)}
+          gallery={{ index, count: images.length, select: setIndex }}
+        />
+      ) : null}
+    </>
+  );
 }
 
 function sentAttachmentEntry(
