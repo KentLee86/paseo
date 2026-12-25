@@ -70,6 +70,7 @@ export const ptBR: TranslationResources = {
     retry: "Tentar novamente",
     hostLoadFailed: "Falha ao carregar os agendamentos",
   },
+  androidExit: { title: "Sair do Paseo?", leave: "Sair" },
   androidShare: {
     recentChats: "Compartilhar em conversas recentes",
     projects: "Escolha um projeto",

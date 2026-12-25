@@ -70,6 +70,7 @@ export const ru: TranslationResources = {
     retry: "Повторить",
     hostLoadFailed: "Не удалось загрузить расписания",
   },
+  androidExit: { title: "Выйти из Paseo?", leave: "Выйти" },
   androidShare: {
     recentChats: "Поделиться в недавнем чате",
     projects: "Выберите проект",

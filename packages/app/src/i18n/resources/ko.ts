@@ -70,6 +70,7 @@ export const ko: TranslationResources = {
     retry: "다시 시도",
     hostLoadFailed: "예약을 불러오지 못했습니다",
   },
+  androidExit: { title: "Paseo에서 나갈까요?", leave: "나가기" },
   androidShare: {
     recentChats: "최근 채팅에 공유",
     projects: "프로젝트 선택",

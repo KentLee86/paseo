@@ -12,6 +12,7 @@ import "@expo/metro-runtime";
 import "expo-router/build/fast-refresh";
 import { renderRootComponent } from "expo-router/build/renderRootComponent";
 import { startWatchdog } from "./src/watchdog";
+import { installAndroidExitConfirmation } from "./src/navigation/android-back";
 import { RootApp } from "./src/root-app";
 
 import { sweepOrphanedWorkspaceDrafts } from "./src/workspace-tabs/sweep-orphaned-drafts";
@@ -42,4 +43,5 @@ startPluginCatalogSync({
 void sweepOrphanedWorkspaceDrafts();
 // Startup routing waits for the remembered workspace; start reading it before the first render.
 void hydrateLastWorkspaceSelection();
+installAndroidExitConfirmation();
 renderRootComponent(RootApp);

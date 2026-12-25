@@ -70,6 +70,7 @@ export const ar: TranslationResources = {
     retry: "إعادة المحاولة",
     hostLoadFailed: "تعذّر تحميل الجداول",
   },
+  androidExit: { title: "هل تريد مغادرة Paseo؟", leave: "مغادرة" },
   androidShare: {
     recentChats: "المشاركة في المحادثات الأخيرة",
     projects: "اختر مشروعًا",

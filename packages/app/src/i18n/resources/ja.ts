@@ -70,6 +70,7 @@ export const ja: TranslationResources = {
     retry: "再試行",
     hostLoadFailed: "スケジュールを読み込めませんでした",
   },
+  androidExit: { title: "Paseo を終了しますか？", leave: "終了" },
   androidShare: {
     recentChats: "最近のチャットに共有",
     projects: "プロジェクトを選択",
