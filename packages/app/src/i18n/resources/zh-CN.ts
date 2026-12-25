@@ -391,6 +391,16 @@ export const zhCN: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: {
+      title: "最近聊天",
+      current: "当前",
+      sent: "我",
+      reply: "回复",
+      attachment: "附件",
+      empty: "暂无消息",
+      unavailable: "聊天不可用",
+      drag: "向上滑动选择，松开打开。",
+    },
     quickDirections: {
       functionTab: "选择操作",
       phraseTab: "常用短语",

@@ -389,6 +389,16 @@ export const en = {
     },
   },
   agentStream: {
+    recentChats: {
+      title: "Recent chats",
+      current: "Current",
+      sent: "You",
+      reply: "Reply",
+      attachment: "Attachment",
+      empty: "No messages",
+      unavailable: "Chat unavailable",
+      drag: "Slide up to select, release to open.",
+    },
     quickDirections: {
       functionTab: "Choose action",
       phraseTab: "Custom text",
