@@ -1282,6 +1282,12 @@ it("binds imported getters to each originating installation across delayed callb
   const hostRuntime = (installation: string): PluginClientRuntime => ({
     ...runtime,
     hosts: {
+      rpc: () => {
+        throw new Error("Unexpected RPC in host getter test");
+      },
+      subscribeRpc: () => {
+        throw new Error("Unexpected RPC subscription in host getter test");
+      },
       getSnapshot: () => [],
       subscribe: () => () => {},
       getPaseoClient(serverId) {
