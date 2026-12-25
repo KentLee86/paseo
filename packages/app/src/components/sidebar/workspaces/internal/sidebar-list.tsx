@@ -1,3 +1,7 @@
+import { useTranslation } from "react-i18next";
+import { useToast } from "@/contexts/toast-context";
+import { getHostRuntimeStore } from "@/runtime/host-runtime";
+import { planProjectPinReorder, PROJECT_WORKSPACE_PIN_RANK_KEY } from "../../project-workspace-pin";
 import { useCallback, useEffect, useMemo, type MutableRefObject, type ReactNode } from "react";
 import { View } from "react-native";
 import type { GestureType } from "react-native-gesture-handler";
@@ -14,7 +18,7 @@ import { useSidebarModelStores, useSidebarVisualSnapshot } from "./model-provide
 import { collectVisibleKeys } from "./projection";
 import { SidebarSectionView, type SidebarSectionCallbacks } from "./sidebar-section";
 import { SidebarWorkspaceSwitchProvider } from "./sidebar-workspace-switch-context";
-import type { Fold, RowOrder, SectionOrder } from "./types";
+import type { Fold, SectionOrder } from "./types";
 
 export interface SidebarWorkspaceListProps {
   /** Called before navigating to a new-workspace creation route (never for workspace switching). */
@@ -67,9 +71,26 @@ export function SidebarWorkspaceList({
     [stores],
   );
 
-  const onReorderRows = useCallback((order: RowOrder, reorderedVisibleKeys: string[]) => {
-    persistRowReorder(order, reorderedVisibleKeys);
-  }, []);
+  const toast = useToast();
+  const { t } = useTranslation();
+  const onReorderRows = useCallback<SidebarSectionCallbacks["onReorderRows"]>((order, keys, movedKey, current) => {
+    if (order.kind === "projectPins") {
+      const entries = stores.entriesStore.getSnapshot();
+      const updates = planProjectPinReorder(current.map(({ key }) => ({
+        workspaceKey: key, rank: entries.get(key)?.projectPinRank,
+      })), keys, movedKey);
+      void (async () => {
+        for (const { workspaceKey, rank } of updates) {
+          const entry = entries.get(workspaceKey);
+          const client = entry && getHostRuntimeStore().getClient(entry.serverId);
+          if (!client || !entry?.projectPinned) throw new Error(t("sidebar.workspace.toasts.hostDisconnected"));
+          await client.setWorkspaceMetadata(entry.workspaceId, { [PROJECT_WORKSPACE_PIN_RANK_KEY]: rank });
+        }
+      })().catch((error) => toast.error(String(error)));
+      return;
+    }
+    persistRowReorder(order, keys);
+  }, [stores, t, toast]);
 
   const onReorderSections = useCallback((order: SectionOrder, reorderedVisibleKeys: string[]) => {
     persistSectionReorder(order, reorderedVisibleKeys);
