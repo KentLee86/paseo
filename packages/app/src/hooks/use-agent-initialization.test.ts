@@ -106,7 +106,7 @@ describe("ensureAgentIsInitialized", () => {
           direction: "tail",
           limit: TIMELINE_FETCH_PAGE_SIZE,
           projection: "projected",
-          wholeTurns: true,
+          wholeTurns: false,
         },
       },
     ]);
@@ -150,7 +150,7 @@ describe("ensureAgentIsInitialized", () => {
           direction: "tail",
           limit: TIMELINE_FETCH_PAGE_SIZE,
           projection: "projected",
-          wholeTurns: true,
+          wholeTurns: false,
         },
       },
     ]);

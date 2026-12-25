@@ -2015,6 +2015,7 @@ export const ru: TranslationResources = {
     chooseModelForCommands: "Выберите модель, чтобы увидеть команды",
   },
   loadOlderHistory: {
+    load: "Предыдущие сообщения",
     failed: "Не удалось загрузить старую историю.",
   },
   imageAttachmentPicker: {

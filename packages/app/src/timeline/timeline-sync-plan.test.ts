@@ -4,12 +4,22 @@ import {
   isTimelineCatchUpComplete,
   isTimelineResumeSnapshotAuthoritative,
   planTimelineOlderFetch,
+  planTimelineOpenFetch,
   planTimelinePromptJump,
   planTimelineResumeFetch,
   planTimelineTailFetch,
 } from "./timeline-sync-plan";
 
 describe("timeline sync planning", () => {
+  test("opening bounds the first response even when the last turn is huge", () => {
+    expect(planTimelineOpenFetch()).toEqual({
+      direction: "tail",
+      limit: 40,
+      projection: "projected",
+      wholeTurns: false,
+    });
+    expect(planTimelineResumeFetch(null)).toEqual(planTimelineOpenFetch());
+  });
   test("agent synchronization checks a bounded tail page", () => {
     const plan = planTimelineTailFetch();
 
@@ -39,7 +49,7 @@ describe("timeline sync planning", () => {
       cursor: { epoch: "epoch-1", seq: 25 },
       limit: TIMELINE_FETCH_PAGE_SIZE,
       projection: "projected",
-      wholeTurns: true,
+      wholeTurns: false,
     });
   });
 

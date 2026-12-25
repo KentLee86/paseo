@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 import { DaemonClient, type DaemonTransport } from "@getpaseo/client/internal/daemon-client";
 import type { SessionInboundMessage, SessionOutboundMessage } from "@getpaseo/protocol/messages";
 import {
-  planTimelineTailFetch,
+  planTimelineOpenFetch,
   type ProjectedTimelineForwardFetchPlan,
 } from "./timeline-sync-plan";
 import {
@@ -264,7 +264,7 @@ class TimelineWorld {
     fetchLatestTail: async (agentId) => {
       this.forcedTimelineTailReplacements.add(agentId);
       try {
-        await this.fetchTimeline(agentId, planTimelineTailFetch());
+        await this.fetchTimeline(agentId, planTimelineOpenFetch());
       } finally {
         this.forcedTimelineTailReplacements.delete(agentId);
       }
@@ -384,7 +384,7 @@ test("uses a tail fetch when an agent becomes visible", async () => {
     direction: "tail",
     limit: 40,
     projection: "projected",
-    wholeTurns: true,
+    wholeTurns: false,
   });
   fetch.respond({ hasNewer: false });
 });
@@ -451,7 +451,7 @@ test("falls back to the latest tail when a restored cursor has more than one cat
     direction: "tail",
     limit: 40,
     projection: "projected",
-    wholeTurns: true,
+    wholeTurns: false,
   });
   expect(
     world.applyTimelineResponse({
@@ -556,7 +556,7 @@ test("a chat without coverage that recovers a gap loads the latest tail when his
     direction: "tail",
     limit: 40,
     projection: "projected",
-    wholeTurns: true,
+    wholeTurns: false,
   });
   fallback.respond({ hasNewer: false, seq: 90 });
   await vi.waitFor(() => expect(world.sync.getAgentTimelineStatus("agent-a")).toBe("ready"));

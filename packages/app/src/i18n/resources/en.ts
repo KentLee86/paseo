@@ -1999,6 +1999,7 @@ export const en = {
     chooseModelForCommands: "Select a model to see commands",
   },
   loadOlderHistory: {
+    load: "Earlier messages",
     failed: "Couldn't load older history",
   },
   imageAttachmentPicker: {
