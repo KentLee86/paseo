@@ -22,7 +22,7 @@ function SourcePanel(props: BuiltinFilePanelProps) {
 
 /** Markdown: the text file panel with the rendered document as its Preview. */
 function MarkdownPanel(props: BuiltinFilePanelProps) {
-  return <TextFilePanel {...props} preview={MarkdownPreview} />;
+  return <TextFilePanel {...props} preview={MarkdownPreview} previewOnOpen />;
 }
 
 /** HTML: the text file panel with the sandboxed page as its Preview. */
