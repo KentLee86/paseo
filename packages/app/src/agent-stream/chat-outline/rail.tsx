@@ -369,9 +369,20 @@ export function ChatOutlineRail({
     [filter, t],
   );
 
-  if (prompts.length === 0) return null;
-
   const showBottomOutline = android && bottomOffset !== undefined;
+  const quickActions =
+    showBottomOutline &&
+    agentId &&
+    pane?.host === "main" &&
+    pane.openNewAgent &&
+    pane.copyAgentId ? (
+      <MobileQuickActions
+        bottom={bottomOffset}
+        onOpenNewAgent={pane.openNewAgent}
+        onCopyAgentId={copyCurrentAgentId}
+      />
+    ) : null;
+  if (prompts.length === 0) return quickActions;
   const previewSpace = height - (bottomOffset ?? 0) - topInset - SCRUB_PREVIEW_BUTTON_CLEARANCE;
   const previewRowHeight = Math.ceil(SCRUB_PREVIEW_ROW_HEIGHT * Math.max(1, fontScale));
   const maxPreviewRows = Math.floor(
@@ -453,17 +464,7 @@ export function ChatOutlineRail({
           variant="secondary"
         />
       )}
-      {showBottomOutline &&
-      agentId &&
-      pane?.host === "main" &&
-      pane.openNewAgent &&
-      pane.copyAgentId ? (
-        <MobileQuickActions
-          bottom={bottomOffset}
-          onOpenNewAgent={pane.openNewAgent}
-          onCopyAgentId={copyCurrentAgentId}
-        />
-      ) : null}
+      {quickActions}
       {list &&
         (android ? (
           <CenteredDialog
