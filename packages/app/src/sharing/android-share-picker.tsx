@@ -1,4 +1,3 @@
-import { router } from "expo-router";
 import { clearSharedPayloads, getSharedPayloads } from "expo-sharing";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronUp from "lucide-react-native/icons/chevron-up";
@@ -18,9 +17,9 @@ import {
   generateDraftId,
 } from "@/stores/draft-keys";
 import { useDraftStore } from "@/stores/draft-store";
-import { buildNewWorkspaceRoute } from "@/utils/host-routes";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { addAndroidShareToDraft } from "./android-share-draft";
+import { openSharedProjectDraft } from "./android-share-project";
 import { useAndroidShareFavoritesStore } from "./android-share-favorites-store";
 import {
   buildShareProjectKey,
@@ -319,15 +318,15 @@ function ShareDestinationSheet({
                 testID={`android-share-project-${host.projectId}`}
                 onPress={() => {
                   const draftId = generateDraftId();
-                  const route = buildNewWorkspaceRoute({
+                  const destination = {
                     serverId: host.serverId,
                     sourceDirectory: host.repoRoot,
                     displayName: title,
                     projectId: host.projectId,
                     draftId,
-                  });
+                  };
                   void choose(host.serverId, buildNewWorkspaceDraftKey(draftId), () =>
-                    router.push(route),
+                    openSharedProjectDraft(destination),
                   );
                 }}
               />
