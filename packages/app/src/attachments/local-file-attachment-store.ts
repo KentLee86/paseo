@@ -44,9 +44,17 @@ async function ensureDirectory(fileSystem: AttachmentFileSystem, uri: string): P
   await fileSystem.makeDirectory(uri, { intermediates: true });
 }
 
-function dataUrlToBytes(dataUrl: string): Uint8Array {
+async function parseLocalImage(url: string) {
+  const prefix = "data:image/png;base64,";
+  if (!url.startsWith(prefix) || url.length === prefix.length) return parseDataUrl(url);
+  // Expo clipboard PNGs are already normalized. Avoid matching the full payload twice.
+  const base64 = url.slice(prefix.length);
+  if (/\s/.test(base64)) return parseDataUrl(url);
+  return { mimeType: "image/png", base64 };
+}
+
+function dataUrlToBytes(base64: string): Uint8Array {
   // React Native's fetch cannot read data URLs. Decode the embedded bytes locally.
-  const { base64 } = parseDataUrl(dataUrl);
   return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
 }
 
@@ -58,6 +66,7 @@ async function writeFromSource(input: {
   fileSystem: AttachmentFileSystem;
   source: SaveAttachmentInput["source"];
   targetUri: string;
+  base64?: string;
   mimeType: string;
 }): Promise<void> {
   if (input.source.kind === "file_uri") {
@@ -71,7 +80,23 @@ async function writeFromSource(input: {
 
   let bytes: Uint8Array;
   if (input.source.kind === "data_url") {
-    bytes = dataUrlToBytes(input.source.dataUrl);
+    const base64 = input.base64;
+    if (!base64) throw new Error("Missing image data");
+    if (input.fileSystem.writeBase64) {
+      // Android accepts some malformed payloads that atob rejects.
+      if (
+        base64.length % 4 === 1 ||
+        /[^A-Za-z0-9+/=]/.test(base64) ||
+        (base64.includes("=") &&
+          (base64.length % 4 !== 0 ||
+            base64.indexOf("=") !== base64.length - (base64.endsWith("==") ? 2 : 1)))
+      ) {
+        throw new Error("Invalid Base64 attachment");
+      }
+      await input.fileSystem.writeBase64(input.targetUri, base64);
+      return;
+    }
+    bytes = dataUrlToBytes(base64);
   } else if (input.source.kind === "blob") {
     bytes = await blobToBytes(input.source.blob);
   } else {
@@ -104,6 +129,7 @@ export function createLocalFileAttachmentStore(params: {
     createdAt: number;
     targetUri: string;
     storageKey: string;
+    base64?: string;
   }> {
     if (!baseDirectory) {
       throw new Error("Attachment file-system cacheDirectory is unavailable.");
@@ -112,9 +138,12 @@ export function createLocalFileAttachmentStore(params: {
     await ensureDirectory(fileSystem, baseDirectory);
 
     const id = input.id ?? generateAttachmentId();
+    let base64: string | undefined;
     let mimeTypeFromSource: string | undefined;
     if (input.source.kind === "data_url") {
-      mimeTypeFromSource = parseDataUrl(input.source.dataUrl).mimeType;
+      const parsed = await parseLocalImage(input.source.dataUrl);
+      mimeTypeFromSource = parsed.mimeType;
+      base64 = parsed.base64;
     } else if (input.source.kind === "blob") {
       mimeTypeFromSource = input.source.blob.type;
     } else {
@@ -134,6 +163,7 @@ export function createLocalFileAttachmentStore(params: {
       createdAt,
       targetUri,
       storageKey,
+      base64,
     };
   }
 
@@ -162,6 +192,7 @@ export function createLocalFileAttachmentStore(params: {
           fileSystem,
           source: input.source,
           targetUri: target.targetUri,
+          base64: target.base64,
           mimeType: target.mimeType,
         });
         const info = await fileSystem.getInfo(target.targetUri);

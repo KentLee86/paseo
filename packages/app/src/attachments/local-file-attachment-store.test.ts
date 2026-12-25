@@ -147,3 +147,20 @@ describe("local file attachment store", () => {
     ).resolves.toBeNull();
   });
 });
+
+it("passes normalized clipboard data directly to the asynchronous native writer", async () => {
+  const { fileSystem, store } = createStore();
+  const written: string[] = [];
+  Object.assign(fileSystem, {
+    async writeBase64(uri: string, value: string) {
+      written.push(value);
+      fileSystem.setFile(uri, new Uint8Array([0, 1, 2]));
+    },
+  });
+  await store.save({ source: { kind: "data_url", dataUrl: "data:image/png;base64,AA\nEC" } });
+  expect(written).toEqual(["AAEC"]);
+  await expect(
+    store.save({ source: { kind: "data_url", dataUrl: "data:image/png;base64,AA%=" } }),
+  ).rejects.toThrow();
+  expect(written).toHaveLength(1);
+});
