@@ -21,6 +21,7 @@ import type { ToggleSidebarWorkspacePin } from "@/hooks/use-sidebar-workspace-pi
 import { buildNewWorkspaceRoute } from "@/utils/host-routes";
 import { resolveProjectCreateHost } from "@/utils/sidebar-project-row-model";
 import { useSidebarModelStores } from "./model-provider";
+import { ProjectWorkspaceMoveContext } from "../../sidebar-workspace-menu";
 import { useProjectOrder } from "./project-order";
 import { SidebarDragSequence } from "./sidebar-drag-sequence";
 import { SidebarHeader } from "./sidebar-header";
@@ -257,6 +258,10 @@ function GroupSectionView({
 }) {
   const groupReveal = useSidebarGroupReveal();
   const projectOrder = useProjectOrder(section);
+  const pinOrder = useMemo<RowOrder>(
+    () => ({ kind: "workspaces", viewKey: section.orderKey ?? "" }),
+    [section.orderKey],
+  );
   const resolved = useResolvedSectionRows(section.rows);
 
   let content = null;
@@ -333,6 +338,27 @@ function GroupSectionView({
     );
   }
 
+  let pinRows = null;
+  if (section.projectPins?.length === 1) {
+    pinRows = (
+      <SidebarWorkspaceRow
+        row={section.projectPins[0]!}
+        onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
+      />
+    );
+  } else if (section.projectPins?.length) {
+    pinRows = (
+      <DraggableRowsBlock
+        key={projectOrder.pinListRevision}
+        items={section.projectPins}
+        order={pinOrder}
+        onProjectDrag={projectOrder.pinDrag}
+        testID={`sidebar-project-pinned-${section.orderKey}`}
+        callbacks={callbacks}
+      />
+    );
+  }
+
   return (
     <View
       ref={groupReveal.ref}
@@ -354,19 +380,12 @@ function GroupSectionView({
           dragHandleProps={dragHandleProps}
         />
       ) : null}
-      {section.projectPins?.length === 1 ? (
-        <SidebarWorkspaceRow row={section.projectPins[0]!} onToggleWorkspacePin={callbacks.onToggleWorkspacePin} />
-      ) : section.projectPins?.length ? (
-        <DraggableRowsBlock
-          key={projectOrder.pinListRevision}
-          items={section.projectPins}
-          order={{ kind: "workspaces", viewKey: section.orderKey! }}
-          onProjectDrag={projectOrder.pinDrag}
-          testID={`sidebar-project-pinned-${section.orderKey}`}
-          callbacks={callbacks}
-        />
-      ) : null}
-      {content}
+      <ProjectWorkspaceMoveContext.Provider
+        value={section.orderKey !== null ? projectOrder.move : null}
+      >
+        {pinRows}
+        {content}
+      </ProjectWorkspaceMoveContext.Provider>
     </View>
   );
 }

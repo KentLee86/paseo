@@ -52,7 +52,7 @@ function selectVisibility(input: {
 }
 
 describe("partitionSidebarGroupRows & resolveSidebarGroupVisibility", () => {
-  it("leads with a hidden open row while keeping the baseline order", () => {
+  it("keeps a selected workspace in its original position", () => {
     const items = rows(Array(9).fill("done"));
     const result = selectVisibility({
       items,
@@ -62,8 +62,8 @@ describe("partitionSidebarGroupRows & resolveSidebarGroupVisibility", () => {
       activeSelectionKey: items[8]!.key,
     });
 
-    expect(result.leading).toBe(items[8]);
-    expect(result.items).toEqual(items.slice(0, 7));
+    expect(result.leading).toBeNull();
+    expect(result.items).toEqual([...items.slice(0, 7), items[8]]);
     expect(result.more).toEqual({ expanded: false, hiddenCount: 1, testID: "more" });
   });
 
