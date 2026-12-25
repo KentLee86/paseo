@@ -1640,6 +1640,8 @@ export const es: TranslationResources = {
         rename: "Cambiar nombre del espacio de trabajo",
         pin: "Anclar arriba",
         unpin: "Desanclar",
+        moveToTop: "Mover al principio",
+        moveToBottom: "Mover al final",
         pinInProject: "Anclar en el proyecto",
         unpinInProject: "Desanclar del proyecto",
         select: "Seleccionar",

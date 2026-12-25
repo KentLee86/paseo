@@ -1634,6 +1634,8 @@ export const ru: TranslationResources = {
         rename: "Переименовать рабочее пространство",
         pin: "Закрепить вверху",
         unpin: "Открепить",
+        moveToTop: "Переместить в начало",
+        moveToBottom: "Переместить в конец",
         pinInProject: "Закрепить в проекте",
         unpinInProject: "Открепить в проекте",
         select: "Выбрать",
