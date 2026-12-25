@@ -89,6 +89,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { DesktopPermissionsSection } from "@/desktop/components/desktop-permissions-section";
 import { NotificationsSection } from "@/components/settings/notifications-section";
+import { LiveStatusSettings } from "@/live-status/settings-section";
 import { BrowserDataSection } from "@/desktop/browser/settings/browser-data-section";
 import { ExternalAppLinksRow } from "@/desktop/components/external-app-links-row";
 import { getExternalProtocolApprovalsHandle } from "@/external-protocol";
@@ -1805,6 +1806,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
           return (
             <>
               <NotificationsSection />
+              <LiveStatusSettings />
               {isDesktopApp ? <DesktopPermissionsSection /> : null}
             </>
           );

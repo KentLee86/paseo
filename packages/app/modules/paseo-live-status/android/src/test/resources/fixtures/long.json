@@ -1,0 +1,345 @@
+{
+  "v": 1,
+  "updatedAt": 1797800000000,
+  "hosts": {
+    "total": 3,
+    "online": 3
+  },
+  "counts": {
+    "decision": 4,
+    "review": 10,
+    "running": 20
+  },
+  "items": [
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-long-d0",
+      "group": "decision",
+      "kind": "permission",
+      "title": "제목이 한 줄을 훨씬 넘는 아주 긴 채팅 제목 0 — 한글과 English 와 이모지 🙂 섞임",
+      "project": "아주-긴-프로젝트-이름-0-🚀",
+      "detail": "권한 요청: npm run build:android && adb install -r 아주 긴 명령 줄",
+      "host": "gtr9",
+      "since": 1797799940000
+    },
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-long-d1",
+      "group": "decision",
+      "kind": "question",
+      "title": "제목이 한 줄을 훨씬 넘는 아주 긴 채팅 제목 1 — 한글과 English 와 이모지 🙂 섞임",
+      "project": "아주-긴-프로젝트-이름-1-🚀",
+      "detail": "질문: npm run build:android && adb install -r 아주 긴 명령 줄",
+      "host": "gtr9",
+      "since": 1797799880000
+    },
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-long-d2",
+      "group": "decision",
+      "kind": "permission",
+      "title": "제목이 한 줄을 훨씬 넘는 아주 긴 채팅 제목 2 — 한글과 English 와 이모지 🙂 섞임",
+      "project": "아주-긴-프로젝트-이름-2-🚀",
+      "detail": "권한 요청: npm run build:android && adb install -r 아주 긴 명령 줄",
+      "host": "gtr9",
+      "since": 1797799820000
+    },
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-long-d3",
+      "group": "decision",
+      "kind": "question",
+      "title": "제목이 한 줄을 훨씬 넘는 아주 긴 채팅 제목 3 — 한글과 English 와 이모지 🙂 섞임",
+      "project": "아주-긴-프로젝트-이름-3-🚀",
+      "detail": "질문: npm run build:android && adb install -r 아주 긴 명령 줄",
+      "host": "gtr9",
+      "since": 1797799760000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-long-r0",
+      "group": "review",
+      "kind": "finished",
+      "title": "리뷰할 채팅 0",
+      "project": "proj-0",
+      "detail": "완료",
+      "host": "nel",
+      "since": 1797799400000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-long-r1",
+      "group": "review",
+      "kind": "finished",
+      "title": "리뷰할 채팅 1",
+      "project": "proj-1",
+      "detail": "완료",
+      "host": "nel",
+      "since": 1797799340000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-long-r2",
+      "group": "review",
+      "kind": "finished",
+      "title": "리뷰할 채팅 2",
+      "project": "proj-2",
+      "detail": "완료",
+      "host": "nel",
+      "since": 1797799280000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-long-r3",
+      "group": "review",
+      "kind": "error",
+      "title": "리뷰할 채팅 3",
+      "project": "proj-3",
+      "detail": "오류로 중단",
+      "host": "nel",
+      "since": 1797799220000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-long-r4",
+      "group": "review",
+      "kind": "finished",
+      "title": "리뷰할 채팅 4",
+      "project": "proj-4",
+      "detail": "완료",
+      "host": "nel",
+      "since": 1797799160000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-long-r5",
+      "group": "review",
+      "kind": "finished",
+      "title": "리뷰할 채팅 5",
+      "project": "proj-5",
+      "detail": "완료",
+      "host": "nel",
+      "since": 1797799100000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-long-r6",
+      "group": "review",
+      "kind": "finished",
+      "title": "리뷰할 채팅 6",
+      "project": "proj-6",
+      "detail": "완료",
+      "host": "nel",
+      "since": 1797799040000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-long-r7",
+      "group": "review",
+      "kind": "finished",
+      "title": "리뷰할 채팅 7",
+      "project": "proj-7",
+      "detail": "완료",
+      "host": "nel",
+      "since": 1797798980000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-long-r8",
+      "group": "review",
+      "kind": "finished",
+      "title": "리뷰할 채팅 8",
+      "project": "proj-8",
+      "detail": "완료",
+      "host": "nel",
+      "since": 1797798920000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g0",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 0",
+      "project": "run-0",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797800000000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g1",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 1",
+      "project": "run-1",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799940000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g2",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 2",
+      "project": "run-2",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799880000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g3",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 3",
+      "project": "run-3",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799820000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g4",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 4",
+      "project": "run-4",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799760000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g5",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 5",
+      "project": "run-5",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799700000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g6",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 6",
+      "project": "run-6",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799640000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g7",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 7",
+      "project": "run-7",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799580000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g8",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 8",
+      "project": "run-8",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799520000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g9",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 9",
+      "project": "run-9",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799460000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g10",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 10",
+      "project": "run-10",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799400000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g11",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 11",
+      "project": "run-11",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799340000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g12",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 12",
+      "project": "run-12",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799280000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g13",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 13",
+      "project": "run-13",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799220000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g14",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 14",
+      "project": "run-14",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799160000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g15",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 15",
+      "project": "run-15",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799100000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-long-g16",
+      "group": "running",
+      "kind": "running",
+      "title": "실행 중인 작업 16",
+      "project": "run-16",
+      "detail": "실행 중",
+      "host": "mac-air",
+      "since": 1797799040000
+    }
+  ]
+}
