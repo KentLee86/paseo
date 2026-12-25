@@ -392,6 +392,11 @@ export const zhCN: TranslationResources = {
   },
   agentStream: {
     quickDirections: {
+      functionTab: "选择操作",
+      phraseTab: "常用短语",
+      phrasePlaceholder: "输入常用短语",
+      phraseHint: "插入到光标处或替换所选内容，不会自动发送。",
+      resetPhrases: "重置所有方向并删除已保存的短语？",
       left: "左",
       right: "右",
       up: "上",

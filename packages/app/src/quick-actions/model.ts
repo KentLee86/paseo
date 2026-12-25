@@ -29,7 +29,20 @@ export const chatActions = [
 ] as const;
 export const newAgent = "paseo/workspace.tab.target.agent";
 export const copyId = "paseo/workspace.tab.copy-id";
-export type Bindings = Partial<Record<QuickDirection, string>>;
+export const insertPhraseAction = "paseo/chat.insert-quick-phrase";
+export type Binding = string | { phrase: string };
+export type Bindings = Partial<Record<QuickDirection, Binding>>;
+
+export function phraseAt(bindings: Bindings, index: number | undefined) {
+  const direction = index === undefined ? undefined : directions[index];
+  const value = direction && bindings[direction];
+  return typeof value === "object" ? value.phrase : null;
+}
+export function bindingLabel(value: Binding, describe: (id: string) => Choice) {
+  if (typeof value === "string") return describe(value).label;
+  const preview = Array.from(value.phrase.trim().replace(/\s+/g, " "));
+  return "“" + preview.slice(0, 36).join("") + (preview.length > 36 ? "…" : "") + "”";
+}
 export const defaults: Bindings = {
   up: newAgent,
   left: chatActions[0],
@@ -39,8 +52,12 @@ export const defaults: Bindings = {
 export function assign(
   current: Bindings,
   direction: QuickDirection,
-  action: string | undefined,
+  action: Binding | undefined,
 ): Bindings {
+  if (typeof action === "object") {
+    if (!action.phrase.trim()) return current;
+    return { ...current, [direction]: { phrase: action.phrase } };
+  }
   const next = { ...current };
   const other = directions.find((key) => key !== direction && action && current[key] === action);
   if (other) {
@@ -60,6 +77,8 @@ export function decodeBindings(json: string | null): Bindings {
       const id = input?.[key];
       if (typeof id === "string" && /^[a-z][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/i.test(id))
         result[key] = id;
+      else if (typeof id?.phrase === "string" && id.phrase.trim())
+        result[key] = { phrase: id.phrase };
     }
     if (Object.keys(result).length) return result;
   } catch {
