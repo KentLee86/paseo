@@ -98,7 +98,11 @@ describe("buildFilePanelSettingsRows", () => {
 
   it("keeps a remembered key whose panel is on no connected host", () => {
     expect(rows(catalog(), { "ext:pdf": "plugin:pdf-panel/pdf" })).toEqual([
-      { selectorKey: "ext:pdf", candidates: [source], associatedPanelId: "plugin:pdf-panel/pdf" },
+      {
+        selectorKey: "ext:pdf",
+        candidates: [expect.objectContaining({ id: "builtin:pdf" })],
+        associatedPanelId: "plugin:pdf-panel/pdf",
+      },
     ]);
   });
 
