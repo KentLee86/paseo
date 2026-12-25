@@ -166,6 +166,7 @@ export interface MessageInputProps {
   submissionError?: React.ReactNode;
   value: string;
   onChangeText: (text: string) => void;
+  onClear?: () => void;
   onSubmit: (payload: MessagePayload) => void;
   /** When true, the submit button is enabled even without text or images (e.g. external attachment selected). */
   hasExternalContent?: boolean;
@@ -1222,6 +1223,7 @@ function computeSendButtonState(input: SendButtonStateInput): SendButtonStateOut
 interface ResolvedMessageInputProps {
   value: string;
   onChangeText: (text: string) => void;
+  onClear?: () => void;
   onSubmit: (payload: MessagePayload) => void;
   hasExternalContent: boolean;
   allowEmptySubmit: boolean;
@@ -2522,6 +2524,14 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             renderedLines,
           )}
           onEnter={enterFullscreen}
+          showClearButton={Boolean(
+            props.onClear &&
+              !readOnly &&
+              !disabled &&
+              !showOverlay &&
+              (hasLiveText || attachments.length > 0),
+          )}
+          onClear={props.onClear}
           overlay={voiceOverlay}
         />
       </View>
