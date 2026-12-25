@@ -1,4 +1,11 @@
-import { planProjectPinReorder, readProjectPinRank } from "./project-workspace-pin";
+import {
+  computeRankBetween,
+  isRankSequenceOrdered,
+  RANK_STEP,
+  readProjectPinRank,
+  type RankedPin,
+  type RankUpdate,
+} from "./project-workspace-pin";
 
 export const WORKSPACE_MANUAL_ORDER_RANK_KEY = "paseo-patch.workspaceOrderRank";
 
@@ -55,15 +62,91 @@ export function seedSharedWorkspaceOrder(
   next: readonly WorkspaceOrderItem[],
   movedKey: string,
   rankFor: ReadRank,
-): ReturnType<typeof planProjectPinReorder> {
+): RankUpdate[] {
   const host = next.find(({ workspaceKey }) => workspaceKey === movedKey)?.serverId;
   if (host === undefined) return [];
   return next
     .filter(({ serverId }) => serverId === host)
     .flatMap(({ workspaceKey }, index) => {
-      const rank = (index + 1) * 1024;
+      const rank = (index + 1) * RANK_STEP;
       return rankFor(workspaceKey) === rank ? [] : [{ workspaceKey, rank }];
     });
+}
+
+/**
+ * Plan minimal rank updates when unranked (newly created) workspaces sort before ranked ones.
+ * Keeps already-ranked rows untouched whenever possible, and emits unranked-prefix updates from
+ * highest rank downward so remote clients see the moved row jump in one step.
+ */
+function planUnrankedFirstReorder(
+  current: readonly RankedPin[],
+  nextKeys: readonly string[],
+  movedKey: string,
+): RankUpdate[] {
+  const from = current.findIndex((item) => item.workspaceKey === movedKey);
+  const to = nextKeys.indexOf(movedKey);
+  if (from < 0 || to < 0 || from === to || current.length !== nextKeys.length) return [];
+  const remaining = current.filter((item) => item.workspaceKey !== movedKey);
+  if (remaining.some((item, i) => item.workspaceKey !== nextKeys[i < to ? i : i + 1])) return [];
+
+  const previous = new Map(current.map((item) => [item.workspaceKey, item.rank]));
+  const firstRanked = remaining.findIndex((item) => item.rank !== undefined);
+
+  if (firstRanked >= 0 && isRankSequenceOrdered(remaining.slice(firstRanked))) {
+    if (to >= firstRanked) {
+      const low = to > firstRanked ? remaining[to - 1]!.rank : undefined;
+      const high = to < remaining.length ? remaining[to]!.rank : undefined;
+      const candidate = computeRankBetween(low, high);
+      if (candidate !== undefined) {
+        return previous.get(movedKey) === candidate
+          ? []
+          : [{ workspaceKey: movedKey, rank: candidate }];
+      }
+    } else {
+      const high = remaining[firstRanked]!.rank!;
+      const keysToRank = [
+        movedKey,
+        ...remaining.slice(to, firstRanked).map((item) => item.workspaceKey),
+      ];
+      const planned: RankUpdate[] = [];
+      let nextRank = high;
+      let valid = true;
+      for (let i = keysToRank.length - 1; i >= 0; i -= 1) {
+        const workspaceKey = keysToRank[i]!;
+        const rank = nextRank - RANK_STEP;
+        if (readProjectPinRank(rank) === undefined || !(rank < nextRank)) {
+          valid = false;
+          break;
+        }
+        nextRank = rank;
+        if (previous.get(workspaceKey) !== rank) {
+          planned.push({ workspaceKey, rank });
+        }
+      }
+      if (valid) return planned;
+    }
+  }
+
+  // First-time migration (no ranked neighbours yet) or exhausted precision between neighbours.
+  const updates: RankUpdate[] = [];
+  if (firstRanked < 0) {
+    for (let i = nextKeys.length - 1; i >= 0; i -= 1) {
+      const workspaceKey = nextKeys[i]!;
+      const rank = (i + 1) * RANK_STEP;
+      if (previous.get(workspaceKey) !== rank) {
+        updates.push({ workspaceKey, rank });
+      }
+    }
+    return updates;
+  }
+  for (let i = 0; i < nextKeys.length; i += 1) {
+    const workspaceKey = nextKeys[i]!;
+    const rank = (i + 1) * RANK_STEP;
+    if (previous.get(workspaceKey) !== rank) {
+      updates.push({ workspaceKey, rank });
+    }
+  }
+  return updates;
 }
 
 export function planSharedWorkspaceReorder(
@@ -71,7 +154,7 @@ export function planSharedWorkspaceReorder(
   reorderedVisible: readonly WorkspaceOrderItem[],
   movedKey: string,
   rankFor: ReadRank,
-): ReturnType<typeof planProjectPinReorder> {
+): RankUpdate[] {
   const host = current.find(({ workspaceKey }) => workspaceKey === movedKey)?.serverId;
   if (host === undefined) return [];
   const sameHost = current.filter(({ serverId }) => serverId === host);
@@ -95,7 +178,7 @@ export function planSharedWorkspaceReorder(
   const insert =
     following === undefined ? keys.indexOf(visible[to - 1]!) + 1 : keys.indexOf(following);
   keys.splice(insert, 0, movedKey);
-  return planProjectPinReorder(
+  return planUnrankedFirstReorder(
     sameHost.map(({ workspaceKey }) => ({ workspaceKey, rank: rankFor(workspaceKey) })),
     keys,
     movedKey,

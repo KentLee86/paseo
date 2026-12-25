@@ -80,4 +80,110 @@ describe("shared manual workspace order", () => {
     expect(planSharedWorkspaceReorder([a, remote, b], [remote, a, b], "a", noRank)).toEqual([]);
     expect(planSharedWorkspaceReorder([b, a, c], [c, a, b], "c", noRank)).toEqual([]);
   });
+
+  it("writes only the moved row when newly created unranked rows sit at the top of a large project", () => {
+    const new1 = workspace("new-1");
+    const new2 = workspace("new-2");
+    const ranked = Array.from({ length: 50 }, (_, index) => workspace(`w-${String(index + 1).padStart(2, "0")}`));
+    const ranks = new Map(ranked.map((item, index) => [item.workspaceKey, (index + 1) * 1024]));
+    const rankFor = (key: string) => ranks.get(key);
+    const current = [new1, new2, ...ranked];
+
+    // Move bottom row between w-10 and w-11: touches only w-50.
+    const movedMiddle = [
+      new1,
+      new2,
+      ...ranked.slice(0, 10),
+      ranked[49]!,
+      ...ranked.slice(10, 49),
+    ];
+    const middleUpdates = planSharedWorkspaceReorder(current, movedMiddle, ranked[49]!.workspaceKey, rankFor);
+    expect(middleUpdates).toEqual([{ workspaceKey: "w-50", rank: 10752 }]);
+    ranks.set(middleUpdates[0]!.workspaceKey, middleUpdates[0]!.rank);
+    expect(applySharedWorkspaceOrder(current, rankFor)).toEqual(movedMiddle);
+
+    // Move newly created row to the bottom: touches only new-1.
+    const movedNewBottom = [...movedMiddle.slice(1), new1];
+    const newBottomUpdates = planSharedWorkspaceReorder(movedMiddle, movedNewBottom, new1.workspaceKey, rankFor);
+    expect(newBottomUpdates).toEqual([{ workspaceKey: "new-1", rank: 51200 }]);
+    ranks.set(newBottomUpdates[0]!.workspaceKey, newBottomUpdates[0]!.rank);
+    expect(applySharedWorkspaceOrder(movedMiddle, rankFor)).toEqual(movedNewBottom);
+  });
+
+  it("ranks only displaced unranked prefix rows from highest rank down when moving a row to the top", () => {
+    const new1 = workspace("new-1");
+    const new2 = workspace("new-2");
+    const ranked = Array.from({ length: 50 }, (_, index) => workspace(`w-${String(index + 1).padStart(2, "0")}`));
+    const ranks = new Map(ranked.map((item, index) => [item.workspaceKey, (index + 1) * 1024]));
+    const rankFor = (key: string) => ranks.get(key);
+    const current = [new1, new2, ...ranked];
+    const target = [ranked[49]!, new1, new2, ...ranked.slice(0, 49)];
+
+    const updates = planSharedWorkspaceReorder(current, target, ranked[49]!.workspaceKey, rankFor);
+    expect(updates).toEqual([
+      { workspaceKey: "new-2", rank: 0 },
+      { workspaceKey: "new-1", rank: -1024 },
+      { workspaceKey: "w-50", rank: -2048 },
+    ]);
+
+    // Step-by-step application keeps existing order until w-50 jumps to index 0 in one step.
+    ranks.set(updates[0]!.workspaceKey, updates[0]!.rank);
+    expect(applySharedWorkspaceOrder(current, rankFor)).toEqual(current);
+    ranks.set(updates[1]!.workspaceKey, updates[1]!.rank);
+    expect(applySharedWorkspaceOrder(current, rankFor)).toEqual(current);
+    ranks.set(updates[2]!.workspaceKey, updates[2]!.rank);
+    expect(applySharedWorkspaceOrder(current, rankFor)).toEqual(target);
+  });
+
+  it("ranks only the displaced unranked row when reordering new rows above ranked ones", () => {
+    const new1 = workspace("new-1");
+    const new2 = workspace("new-2");
+    const ranked = [workspace("w-1"), workspace("w-2")];
+    const ranks = new Map([
+      ["w-1", 1024],
+      ["w-2", 2048],
+    ]);
+    const rankFor = (key: string) => ranks.get(key);
+    const current = [new1, new2, ...ranked];
+    const target = [new2, new1, ...ranked];
+
+    const updates = planSharedWorkspaceReorder(current, target, new2.workspaceKey, rankFor);
+    expect(updates).toEqual([
+      { workspaceKey: "new-1", rank: 0 },
+      { workspaceKey: "new-2", rank: -1024 },
+    ]);
+    ranks.set(updates[0]!.workspaceKey, updates[0]!.rank);
+    expect(applySharedWorkspaceOrder(current, rankFor)).toEqual(target);
+    ranks.set(updates[1]!.workspaceKey, updates[1]!.rank);
+    expect(applySharedWorkspaceOrder(current, rankFor)).toEqual(target);
+  });
+
+  it("emits first-migration downward moves from bottom to top so the first write settles the order", () => {
+    const rows = Array.from({ length: 10 }, (_, index) => workspace(`w-${index + 1}`));
+    const ranks = new Map<string, number>();
+    const rankFor = (key: string) => ranks.get(key);
+    const target = [...rows.slice(1), rows[0]!];
+
+    const updates = planSharedWorkspaceReorder(rows, target, rows[0]!.workspaceKey, rankFor);
+    expect(updates).toHaveLength(10);
+    expect(updates[0]).toEqual({ workspaceKey: "w-1", rank: 10240 });
+    for (const { workspaceKey, rank } of updates) {
+      ranks.set(workspaceKey, rank);
+      expect(applySharedWorkspaceOrder(rows, rankFor)).toEqual(target);
+    }
+  });
+
+  it("re-indexes cleanly when inserting between equal ranks", () => {
+    const ranks = new Map([
+      ["a", 1024],
+      ["b", 1024],
+      ["c", 2048],
+    ]);
+    const rankFor = (key: string) => ranks.get(key);
+    const current = [a, b, c];
+    const target = [a, c, b];
+    const updates = planSharedWorkspaceReorder(current, target, "c", rankFor);
+    for (const { workspaceKey, rank } of updates) ranks.set(workspaceKey, rank);
+    expect(applySharedWorkspaceOrder(current, rankFor)).toEqual(target);
+  });
 });
