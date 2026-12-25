@@ -1,7 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { normalizeNativePastedImages, UnsupportedPastedImageError } from "./native-pasted-image";
+import { createLocalFileAttachmentStore } from "@/attachments/local-file-attachment-store";
+import { createTestAttachmentFileSystem } from "@/attachments/test-attachment-file-system";
 
 describe("normalizeNativePastedImages", () => {
+  it("copies an Android clipboard provider URI into the existing attachment store", async () => {
+    const fileSystem = createTestAttachmentFileSystem();
+    const store = createLocalFileAttachmentStore({
+      storageType: "native-file",
+      baseDirectoryName: "attachments",
+      fileSystem,
+      resolvePreviewUrl: async (attachment) => `file://${attachment.storageKey}`,
+    });
+    const uri = "content://clipboard.example/items/42";
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    fileSystem.setFile(uri, bytes);
+
+    const [picked] = normalizeNativePastedImages([
+      { uri, type: "image/png", fileSize: 0, fileName: "clipboard.png" },
+    ]);
+    const attachment = await store.save({ id: "clipboard", ...picked });
+
+    expect(fileSystem.files.get("file:///cache/attachments/clipboard.png")).toEqual(bytes);
+    expect(attachment).toMatchObject({ mimeType: "image/png", fileName: "clipboard.png" });
+  });
+
   it("turns pasted native image files into the existing picked-image input", () => {
     expect(
       normalizeNativePastedImages([
