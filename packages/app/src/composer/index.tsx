@@ -414,8 +414,7 @@ function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | nu
     labels,
   } = args;
   if (selectedAttachments.length === 0 && pendingFiles.length === 0) return null;
-  return (
-    <>
+  const tray = (
     <ComposerCompactAttachments
       serverId={serverId}
       attachments={selectedAttachments}
@@ -426,11 +425,16 @@ function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | nu
       onRemove={handleRemoveAttachment}
       labels={labels}
     />
-      {isAndroid &&
-      selectedAttachments.some((item) => item.kind === "image" && canReduceImage(item.metadata)) ? (
-        <ImageQualityControl disabled={isComposerLocked} />
-      ) : null}
-    </>
+  );
+  const showQuality =
+    isAndroid &&
+    selectedAttachments.some((item) => item.kind === "image" && canReduceImage(item.metadata));
+  if (!showQuality) return tray;
+  return (
+    <View style={styles.attachmentRow}>
+      <View style={styles.attachmentTrayWithQuality}>{tray}</View>
+      <ImageQualityControl disabled={isComposerLocked} />
+    </View>
   );
 }
 
@@ -2559,6 +2563,8 @@ const styles = StyleSheet.create((theme: Theme) => ({
     backgroundColor: theme.colors.palette.green[600],
     borderColor: theme.colors.palette.green[800],
   },
+  attachmentRow: { flexDirection: "row", alignItems: "flex-start", gap: theme.spacing[2] },
+  attachmentTrayWithQuality: { flex: 1, minWidth: 0 },
   discPressed: {
     opacity: 0.7,
   },
