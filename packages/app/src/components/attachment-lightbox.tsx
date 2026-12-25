@@ -162,7 +162,8 @@ export function AttachmentLightbox({
                       accessibilityRole="button"
                       accessibilityLabel={t("message.attachments.previousImage")}
                       accessibilityState={{ disabled: index === 0 }}
-                      disabled={index === 0}
+                      // Native disabled controls let touches reach the dismiss backdrop.
+                      disabled={isWeb && index === 0}
                       onPress={() => step(-1)}
                       style={[styles.galleryButton, index === 0 && styles.unavailableButton]}
                       testID="attachment-lightbox-previous"
@@ -176,7 +177,7 @@ export function AttachmentLightbox({
                       accessibilityRole="button"
                       accessibilityLabel={t("message.attachments.nextImage")}
                       accessibilityState={{ disabled: index === count - 1 }}
-                      disabled={index === count - 1}
+                      disabled={isWeb && index === count - 1}
                       onPress={() => step(1)}
                       style={[styles.galleryButton, index === count - 1 && styles.unavailableButton]}
                       testID="attachment-lightbox-next"
