@@ -123,11 +123,13 @@ function ScrubNeighborhood({
   index,
   radius,
   width,
+  rowHeight,
 }: {
   prompts: readonly ChatOutlinePrompt[];
   index: number;
   radius: number;
   width: number;
+  rowHeight: number;
 }) {
   const activeDate = formatOutlineTimestamp(prompts[index].timestamp).date;
   return (
@@ -145,11 +147,14 @@ function ScrubNeighborhood({
       {getOutlineNeighborhood(prompts, index, radius).map(({ prompt, position, current }) => {
         const { date, timestamp } = formatOutlineTimestamp(prompt.timestamp);
         const rowDate = date.slice(0, 4) === activeDate.slice(0, 4) ? date.slice(5) : date;
+        const rowTime = date ? timestamp.slice(date.length + 1, date.length + 6) : "";
         return (
           <View
             key={prompt.seq}
-            testID={current ? "mobile-chat-outline-current" : undefined}
-            style={[styles.scrubRow, current && styles.scrubCurrent]}
+            testID={
+              current ? "mobile-chat-outline-current" : `mobile-chat-outline-neighbor-${prompt.seq}`
+            }
+            style={[styles.scrubRow, { height: rowHeight }, current && styles.scrubCurrent]}
           >
             <Text style={[styles.scrubNumber, current && styles.scrubCurrentText]}>{position}</Text>
             <Text
@@ -159,7 +164,16 @@ function ScrubNeighborhood({
             >
               {prompt.preview || timestamp}
             </Text>
-            {rowDate ? <Text style={styles.scrubDate}>{rowDate}</Text> : null}
+            {rowDate ? (
+              <View style={styles.scrubMetadata}>
+                <Text numberOfLines={1} style={styles.scrubDate}>
+                  {rowDate}
+                </Text>
+                <Text numberOfLines={1} style={styles.scrubDate}>
+                  {rowTime}
+                </Text>
+              </View>
+            ) : null}
           </View>
         );
       })}
@@ -325,6 +339,7 @@ export function ChatOutlineRail({
       setSelectedSeq(seq);
     }
   });
+  const showScrubPeek = useCallback(() => setScrubPeeking(true), []);
   const scrubGesture = useMemo(
     () =>
       Gesture.Pan()
@@ -332,11 +347,11 @@ export function ChatOutlineRail({
         .activeOffsetY([-10, 10])
         .failOffsetX([-18, 18])
         .runOnJS(true)
-        .onBegin(() => setScrubPeeking(true))
+        .onBegin(showScrubPeek)
         .onStart(({ translationY }) => startScrub(translationY))
         .onUpdate(({ translationY }) => moveScrub(translationY))
         .onFinalize((_, success) => finishScrub(success)),
-    [finishScrub, moveScrub, startScrub],
+    [finishScrub, moveScrub, showScrubPeek, startScrub],
   );
 
   const listStyle = useMemo(() => {
@@ -358,11 +373,11 @@ export function ChatOutlineRail({
 
   const showBottomOutline = android && bottomOffset !== undefined;
   const previewSpace = height - (bottomOffset ?? 0) - topInset - SCRUB_PREVIEW_BUTTON_CLEARANCE;
+  const previewRowHeight = Math.ceil(SCRUB_PREVIEW_ROW_HEIGHT * Math.max(1, fontScale));
   const maxPreviewRows = Math.floor(
-    (previewSpace - SCRUB_PREVIEW_CHROME_HEIGHT * fontScale) /
-      (SCRUB_PREVIEW_ROW_HEIGHT * fontScale),
+    (previewSpace - SCRUB_PREVIEW_CHROME_HEIGHT * Math.max(1, fontScale)) / previewRowHeight,
   );
-  const previewRadius = Math.min(scrubPeeking ? 3 : 2, Math.floor((maxPreviewRows - 1) / 2));
+  const previewRadius = Math.min(2, Math.floor((maxPreviewRows - 1) / 2));
   const list = open ? (
     <>
       <OutlineDialogHeader title={title} onClose={close} />
@@ -407,18 +422,20 @@ export function ChatOutlineRail({
                 accessibilityState={expandedState}
                 leftIcon={List}
                 onPress={openList}
+                onLongPress={showScrubPeek}
                 style={styles.floatingButton}
                 testID="mobile-chat-outline-scrub"
                 variant="secondary"
               />
             </View>
           </GestureDetector>
-          {open || prompts.length < 2 || previewRadius < 0 ? null : (
+          {!scrubPeeking || open || prompts.length < 2 || previewRadius < 0 ? null : (
             <ScrubNeighborhood
               prompts={scrub?.prompts ?? prompts}
               index={scrub?.index ?? currentIndex}
               radius={previewRadius}
-              width={Math.min(scrubPeeking ? 284 : 262, width - 80)}
+              width={Math.min(284, width - 80)}
+              rowHeight={previewRowHeight}
             />
           )}
         </View>
@@ -529,6 +546,10 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.foregroundMuted,
     fontSize: 12,
     lineHeight: 16,
+  },
+  scrubMetadata: {
+    flexShrink: 0,
+    alignItems: "flex-end",
   },
   scrubDate: {
     color: theme.colors.foregroundMuted,
