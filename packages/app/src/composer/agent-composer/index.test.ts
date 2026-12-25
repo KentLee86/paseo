@@ -155,6 +155,7 @@ function mountedInput(on: { revealed: boolean }) {
       isLive: () => on.revealed,
       setText() {},
       insertText() {},
+      submit: () => true,
       isRevealed: () => on.revealed,
       focus: async (options?: unknown) => {
         focused.push(options);
@@ -355,6 +356,7 @@ describe("agent composer", () => {
       isLive: () => true,
       setText: (text) => mounted.push(`set:${text}`),
       insertText: (text) => mounted.push(`insert:${text}`),
+      submit: () => mounted.push("submit") > 0,
       isRevealed: () => false,
       focus: async () => {},
     });
@@ -375,6 +377,7 @@ describe("agent composer", () => {
       isLive: () => false,
       setText: (text) => mounted.push(`set:${text}`),
       insertText: (text) => mounted.push(`insert:${text}`),
+      submit: () => mounted.push("submit") > 0,
       isRevealed: () => false,
       focus: async () => {},
     });
@@ -385,6 +388,43 @@ describe("agent composer", () => {
     model.setPrompt("replaced");
     expect(model.getState().prompt).toBe("replaced");
     expect(useDraftStore.getState().textReplacementRequestByDraftKey[draftKey]).toBe(2);
+  });
+
+  it("sends through the mounted composer, after the text inserted just before", async () => {
+    openSession(agent());
+    const model = composer();
+    const mounted: string[] = [];
+    model.attachInput({
+      ...mountedInput({ revealed: true }).input,
+      insertText: (text) => mounted.push(`insert:${text}`),
+      submit: () => mounted.push("submit") > 0,
+    });
+    model.insertText("/review ");
+    await model.submit();
+    expect(mounted).toEqual(["insert:/review ", "submit"]);
+  });
+
+  it("rejects a send the mounted composer refuses, and keeps the draft when none is on screen", async () => {
+    openSession(agent());
+    const model = composer();
+    model.insertText("draft");
+    await expect(model.submit()).rejects.toThrow("not on screen");
+
+    const on = { revealed: false };
+    let presses = 0;
+    model.attachInput({
+      ...mountedInput(on).input,
+      submit: () => {
+        presses += 1;
+        return false;
+      },
+    });
+    await expect(model.submit()).rejects.toThrow("not on screen");
+    expect(presses).toBe(0);
+    on.revealed = true;
+    await expect(model.submit()).rejects.toThrow("cannot send now");
+    expect(presses).toBe(1);
+    expect(model.getState().prompt).toBe("draft");
   });
 
   it("notifies subscribers of a stored prompt and returns the same state until something changes", () => {

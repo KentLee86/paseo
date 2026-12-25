@@ -104,7 +104,7 @@ function fakeAgent(context: ComposerAgent["context"], locked = false) {
 
 function fakeInput(initial: UserComposerAttachment[] = [], locked = false) {
   const state = { text: "", attachments: initial };
-  const view = { revealed: true, focused: [] as unknown[] };
+  const view = { revealed: true, focused: [] as unknown[], sendable: true, sent: [] as string[] };
   const input: ComposerInput = {
     locked,
     isLocked: () => locked,
@@ -121,6 +121,10 @@ function fakeInput(initial: UserComposerAttachment[] = [], locked = false) {
     },
     insertText: (text) => {
       state.text += text;
+    },
+    submit: () => {
+      if (view.sendable) view.sent.push(state.text);
+      return view.sendable;
     },
     get attachments() {
       return state.attachments;
@@ -153,6 +157,22 @@ describe("toPluginComposer", () => {
       options: { effort: "high" },
       metadata: { flag: true },
     });
+  });
+
+  it("sends the prompt as it stands, and rejects while the composer cannot send", async () => {
+    const { agent } = fakeAgent("draft");
+    const { input, view } = fakeInput();
+    const composer = compose(agent, input);
+    composer.insertText("/review ");
+    await composer.submit?.();
+    expect(view.sent).toEqual(["/review "]);
+
+    view.sendable = false;
+    await expect(composer.submit?.()).rejects.toThrow("cannot send now");
+    const locked = fakeInput([], true);
+    await expect(compose(agent, locked.input).submit?.()).rejects.toThrow("locked");
+    expect(view.sent).toEqual(["/review "]);
+    expect(locked.view.sent).toEqual([]);
   });
 
   it.each(["agent", "draft"] as const)(

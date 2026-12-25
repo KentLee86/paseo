@@ -126,6 +126,7 @@ function createPluginComposer(input: {
       clearCommandCenterFocusRestoreElement();
       return model.focus(options);
     },
+    submit: () => model.submit(),
     addAttachment({ sourceId, item }) {
       const source = plugin.attachmentSources.find((candidate) => candidate.id === sourceId);
       if (!source) throw new Error(`Unknown attachment source: ${sourceId}`);
