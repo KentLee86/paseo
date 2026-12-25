@@ -159,7 +159,6 @@ class TableContainerView(
     columnWidths = widths
     rowHeights = heights
     totalTableWidth = columnWidths.sum() + tableStyle.borderWidth
-    totalTableHeight = rowHeights.sum() + tableStyle.borderWidth
 
     renderGrid()
   }
@@ -221,13 +220,27 @@ class TableContainerView(
   private fun renderGrid() {
     gridContainer.removeAllViews()
     cellTextViews.clear()
+    // TextView can wrap differently from StaticLayout, especially with fallback fonts.
+    // Measure the actual views before placing backgrounds and accessibility overlays.
+    val cells = rows.map { row -> row.map { createCellTextView(it) } }
+    val measuredRows = cells.mapIndexed { index, row ->
+      val tallest = row.mapIndexed { col, view ->
+        view.measure(
+          MeasureSpec.makeMeasureSpec(cellContentWidth(columnWidths[col]), MeasureSpec.EXACTLY),
+          MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        view.measuredHeight
+      }.maxOrNull() ?: 0
+      resolvedRowHeight(rowHeights[index], tallest, tableStyle.cellPaddingVertical)
+    }
+    totalTableHeight = measuredRows.sum() + tableStyle.borderWidth
     gridContainer.configure(totalTableWidth, totalTableHeight, tableStyle)
 
     var yOffset = 0f
     var bodyRowIndex = 0
 
     rows.forEachIndexed { rowIndex, row ->
-      val rowHeight = rowHeights[rowIndex]
+      val rowHeight = measuredRows[rowIndex]
       val isHeaderRow = row.firstOrNull()?.isHeader == true
       val rowBg =
         when {
@@ -263,7 +276,7 @@ class TableContainerView(
           },
         )
 
-        if (col < row.size) addTextToCell(cellBg, row[col], columnWidth, rowHeight)
+        if (col < row.size) addTextToCell(cellBg, row[col], cells[rowIndex][col], columnWidth, rowHeight)
         if (!isRtl) xOffset += columnWidth
       }
 
@@ -311,16 +324,13 @@ class TableContainerView(
     )
   }
 
-  private fun addTextToCell(
-    container: CellBackgroundView,
-    data: TableCellData,
-    width: Float,
-    height: Float,
-  ) {
-    val cellTextView =
+  private fun cellContentWidth(width: Float): Int =
+    (width - tableStyle.cellPaddingHorizontal * 2).toInt().coerceAtLeast(1)
+
+  private fun createCellTextView(data: TableCellData): CellTextView =
       CellTextView(context).apply {
         text = data.attributedText
-        textSize = tableStyle.fontSize / resources.displayMetrics.scaledDensity
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, tableStyle.fontSize)
         typeface = if (data.isHeader) styleConfig.tableHeaderTypeface else styleConfig.tableTypeface
         setTextColor(if (data.isHeader) tableStyle.headerTextColor else tableStyle.color)
         gravity =
@@ -329,15 +339,22 @@ class TableContainerView(
             Layout.Alignment.ALIGN_OPPOSITE -> Gravity.END
             else -> Gravity.START
           }
-
       }
+
+  private fun addTextToCell(
+    container: CellBackgroundView,
+    data: TableCellData,
+    cellTextView: CellTextView,
+    width: Float,
+    height: Float,
+  ) {
     val horizontalPadding = tableStyle.cellPaddingHorizontal
     val verticalPadding = tableStyle.cellPaddingVertical
     container.addView(
       cellTextView,
       LayoutParams(
-        (width - horizontalPadding * 2).toInt().coerceAtLeast(1),
-        (height - verticalPadding * 2).toInt().coerceAtLeast(1),
+        cellContentWidth(width),
+        ceil(height - verticalPadding * 2).toInt().coerceAtLeast(1),
       ).apply {
         leftMargin = ceil(horizontalPadding).toInt()
         topMargin = ceil(verticalPadding).toInt()
@@ -371,7 +388,6 @@ class TableContainerView(
     columnWidths = widths
     rowHeights = heights
     totalTableWidth = columnWidths.sum() + tableStyle.borderWidth
-    totalTableHeight = rowHeights.sum() + tableStyle.borderWidth
     renderGrid()
     requestLayout()
 
@@ -690,3 +706,6 @@ class TableContainerView(
     val alignment: Layout.Alignment,
   )
 }
+
+internal fun resolvedRowHeight(estimate: Float, tallest: Int, padding: Float): Float =
+  max(estimate, tallest + 2 * ceil(padding))
