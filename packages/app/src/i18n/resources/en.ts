@@ -84,6 +84,10 @@ export const en = {
     unreadable: "Could not read the shared content.",
     disconnected: "Connect to this host and try again.",
     fileFailed: "Could not attach {{name}}. {{error}}",
+    favoriteProject: "Favorite project",
+    unfavoriteProject: "Remove project from favorites",
+    moveFavoriteUp: "Move favorite project up",
+    moveFavoriteDown: "Move favorite project down",
   },
   pluginCombobox: {
     searching: "Searching…",
@@ -4216,10 +4220,13 @@ type ProjectConfirmationPluralKey =
   `${"workspaceCount" | "agentCount" | "runningAgentCount"}_${PluralCategory}`;
 type LabelDeletePluralKey = `deleteMessage_${PluralCategory}`;
 type ProjectSuggestionsPluralKey = `addSelected_${PluralCategory}`;
+type AndroidSharePluralKey = `files_${PluralCategory}`;
 
 // i18next plural categories differ by locale, so locale catalogs may add the
 // explicit v4 suffixes they need while retaining the canonical fallback keys.
 export type TranslationResources = TranslationResourcesBase & {
+  androidShare: TranslationResourcesBase["androidShare"] &
+    Partial<Record<AndroidSharePluralKey, string>>;
   composer: TranslationResourcesBase["composer"] & {
     queue: TranslationResourcesBase["composer"]["queue"] &
       Partial<Record<ComposerQueuePluralKey, string>>;
