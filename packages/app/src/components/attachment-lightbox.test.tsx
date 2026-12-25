@@ -134,6 +134,10 @@ vi.mock("@/attachments/use-daemon-uploaded-image", () => ({
   useDaemonUploadedImage: () => null,
 }));
 
+vi.mock("@/attachments/service", () => ({
+  persistAttachmentFromBytes: vi.fn(),
+}));
+
 let root: Root | null = null;
 let container: HTMLElement | null = null;
 
