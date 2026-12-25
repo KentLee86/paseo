@@ -1619,6 +1619,8 @@ export const ja: TranslationResources = {
         rename: "ワークスペースの名前を変更",
         pin: "上部に固定",
         unpin: "固定解除",
+        moveToTop: "一番上に移動",
+        moveToBottom: "一番下に移動",
         pinInProject: "プロジェクト内で固定",
         unpinInProject: "プロジェクト内の固定を解除",
         select: "選択",

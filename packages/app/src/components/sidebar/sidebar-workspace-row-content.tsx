@@ -158,7 +158,8 @@ export type SidebarWorkspaceRowSubject = Pick<
   | "waitingOn"
   | "heartbeatCount"
   | "prHint"
->;
+> &
+  Partial<Pick<SidebarWorkspaceEntry, "projectPinned" | "pinnedAt">>;
 
 // A selection checkbox while selecting, the project icon on rows that sit outside their project's
 // group, and the workspace status otherwise. A workspace with no project has no icon to show.
