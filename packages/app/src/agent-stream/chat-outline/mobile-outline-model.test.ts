@@ -7,7 +7,7 @@ import {
   layoutOutlineRows,
   restoreOutlineAnchor,
   resolveQuickDirection,
-  quickActionPosition,
+  quickActionInset,
   scrubOutlineIndex,
 } from "./mobile-outline-model";
 
@@ -96,12 +96,7 @@ describe("mobile outline rows", () => {
 });
 
 describe("Android floating chat controls", () => {
-  it.each([280, 288, 320, 384, 600])("keeps the center arrow clear at %i dp", (width) => {
-    const { inset, lift } = quickActionPosition(width);
-    const left = width - 12 - inset - 46;
-    expect(left).toBeGreaterThanOrEqual(0);
-    expect(inset >= 54 || lift >= 54).toBe(true);
-    expect(left >= width / 2 + 24 + 8 || lift >= 48 + 8).toBe(true);
-    if (width >= 288) expect({ inset, lift }).toEqual({ inset: 54, lift: 0 });
+  it("places quick actions one button and gap left of the outline", () => {
+    expect(quickActionInset).toBe(46 + 8);
   });
 });

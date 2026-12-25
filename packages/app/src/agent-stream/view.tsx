@@ -89,7 +89,7 @@ import { resolveStreamRenderStrategy } from "./strategy-resolver";
 import { type StreamSegmentRenderers, type StreamViewportHandle } from "./strategy";
 import { renderStreamRow, type RenderStreamItem } from "./stream-row";
 import { type NearBottom, useIsNearBottom, useNearBottom } from "./near-bottom";
-import { chatTailClearance } from "@/quick-actions/recent-model";
+import { chatTailClearance, scrollArrowPosition } from "@/quick-actions/recent-model";
 import { ChatOutlineRail } from "@/agent-stream/chat-outline/rail";
 import { useChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
 import { ChatImageRowContext, type OpenChatImage } from "./image-gallery/context";
@@ -464,18 +464,20 @@ function ScrollToBottomButton({
   nearBottom,
   isTimelineDetached,
   bottomOffset,
+  rightInset,
   onPress,
 }: {
   nearBottom: NearBottom;
   isTimelineDetached: boolean;
   bottomOffset: number;
+  rightInset: number;
   onPress: () => void;
 }) {
   const { t } = useTranslation();
   const isNearBottom = useIsNearBottom(nearBottom);
   const containerStyle = useMemo(
-    () => [stylesheet.scrollToBottomContainer, { bottom: bottomOffset }],
-    [bottomOffset],
+    () => [stylesheet.scrollToBottomContainer, { bottom: bottomOffset, right: rightInset }],
+    [bottomOffset, rightInset],
   );
   if (isNearBottom && !isTimelineDetached) return null;
   return (
@@ -1243,8 +1245,9 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const [controlsWidth, setControlsWidth] = useState(0);
     const hasBottomControls =
       Platform.OS === "android" && isActive && !historyPagination && !!bottomOverlayControlClearance;
+    const arrow = hasBottomControls ? scrollArrowPosition(controlsWidth) : { right: 0, lift: 0 };
     const tailClearance = hasBottomControls
-      ? chatTailClearance(bottomOverlayTailClearance, scrollToBottomOffset, controlsWidth)
+      ? chatTailClearance(bottomOverlayTailClearance, scrollToBottomOffset)
       : bottomOverlayTailClearance;
     const listEmptyComponent = useMemo(
       () =>
@@ -1462,7 +1465,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             <ScrollToBottomButton
               nearBottom={nearBottom}
               isTimelineDetached={isTimelineDetached}
-              bottomOffset={scrollToBottomOffset}
+              bottomOffset={scrollToBottomOffset + arrow.lift}
+              rightInset={arrow.right}
               onPress={scrollToBottom}
             />
           </AssistantSelectionCopySurface>
