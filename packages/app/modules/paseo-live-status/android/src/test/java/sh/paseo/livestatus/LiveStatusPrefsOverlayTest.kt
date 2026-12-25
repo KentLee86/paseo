@@ -1,5 +1,7 @@
 package sh.paseo.livestatus
 
+import io.github.kentlee86.floatingoverlay.core.OverlayEdge
+import io.github.kentlee86.floatingoverlay.core.OverlayState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,6 +15,7 @@ class LiveStatusPrefsOverlayTest {
     sp.map["pos.compact-port.edge"] = "left"
     sp.map["pos.compact-port.y"] = 0.7f
     assertEquals(0f to 0.7f, LiveStatusPrefs.readPos(sp, "compact-port"))
+    assertEquals(OverlayState(0f, 0.7f, null), LiveStatusPrefs.readOverlayState(sp, "compact-port"))
     sp.map["pos.compact-port.edge"] = "right"
     assertEquals(1f to 0.7f, LiveStatusPrefs.readPos(sp, "compact-port"))
   }
@@ -23,6 +26,24 @@ class LiveStatusPrefsOverlayTest {
     assertEquals(0.42f to 0.1f, LiveStatusPrefs.readPos(sp, "compact-port"))
     assertFalse(sp.contains("pos.compact-port.edge"))
     assertNull(LiveStatusPrefs.readPos(sp, "large-port"))
+  }
+
+  @Test fun overlayStatePersistsStashedEdgeAndClearsOnUnstash() {
+    LiveStatusPrefs.writeOverlayState(sp, "compact-port", OverlayState(1f, 0.45f, OverlayEdge.RIGHT))
+    assertEquals(OverlayState(1f, 0.45f, OverlayEdge.RIGHT), LiveStatusPrefs.readOverlayState(sp, "compact-port"))
+    LiveStatusPrefs.writeOverlayState(sp, "compact-port", OverlayState(0.5f, 0.45f, null))
+    assertEquals(OverlayState(0.5f, 0.45f, null), LiveStatusPrefs.readOverlayState(sp, "compact-port"))
+    assertFalse(sp.contains("pos.compact-port.stash"))
+  }
+
+  @Test fun stashStyleDefaultsToPeekAndIgnoresInvalidValues() {
+    assertEquals("peek", LiveStatusPrefs.read(sp).overlayStashStyle)
+    LiveStatusPrefs.write(sp, mapOf("overlayStashStyle" to "handle"))
+    assertEquals("handle", LiveStatusPrefs.read(sp).overlayStashStyle)
+    LiveStatusPrefs.write(sp, mapOf("overlayStashStyle" to "invalid"))
+    assertEquals("handle", LiveStatusPrefs.read(sp).overlayStashStyle)
+    LiveStatusPrefs.write(sp, mapOf("overlayStashStyle" to "peek"))
+    assertEquals("peek", LiveStatusPrefs.read(sp).overlayStashStyle)
   }
 
   @Test fun opacityDefaultsToOpaqueAndIsLimited() {

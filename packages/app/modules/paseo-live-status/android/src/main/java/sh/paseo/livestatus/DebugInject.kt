@@ -16,7 +16,7 @@ import androidx.core.content.ContextCompat
  * extras:
  *  - `b64=<base64 StatusSnapshot JSON>` [`ageMs=<long>`] [`hold=<bool, 기본 true>`]
  *  - `cmd=enable` 설정 enabled·overlay 를 켜고 서비스 시작 / `cmd=disable` 끄고 중지
- *  - `cmd=config` 와 `--ez enabled|overlay|showInApp|startOnBoot`, `--ei overlayOpacity <20~100>` 일부 저장 후 적용
+ *  - `cmd=config` 와 `--ez enabled|overlay|showInApp|startOnBoot`, `--ei overlayOpacity <20~100>`, `--es overlayStashStyle peek|handle` 일부 저장 후 적용
  *  - `cmd=release` hold 해제 / `cmd=forget` 원천 없음(NO_SOURCE)으로
  *  - `cmd=ignoreKeyguard --ez value <bool>` 알약의 잠금 화면 숨김 조건 끄기(판별용)
  *  - `cmd=status` 결과 문자열로 상태 요약 / `cmd=lockDump` 잠금 화면 진단
@@ -66,9 +66,11 @@ internal object DebugInject {
       "disable" -> { LiveStatusController.applyConfig(ctx, mapOf("enabled" to false)); "disabled" }
       "config" -> {
         val patch = listOf("enabled", "overlay", "showInApp", "startOnBoot")
-          .filter { intent.hasExtra(it) }.associateWith { intent.getBooleanExtra(it, false) as Any? }
+          .filter { intent.hasExtra(it) }.associateWith { intent.getBooleanExtra(it, false) as Any? }.toMutableMap()
         val opacity = intent.getIntExtra("overlayOpacity", -1)
-        LiveStatusController.applyConfig(ctx, if (opacity >= 0) patch + ("overlayOpacity" to opacity) else patch)
+        if (opacity >= 0) patch["overlayOpacity"] = opacity
+        intent.getStringExtra("overlayStashStyle")?.let { patch["overlayStashStyle"] = it }
+        LiveStatusController.applyConfig(ctx, patch)
         LiveStatusPrefs.read(ctx).toString()
       }
       "release" -> { StatusStore.debugRelease(ctx); "released" }

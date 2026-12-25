@@ -8,12 +8,14 @@ import {
   type LiveStatusPushConfigState,
   type LiveStatusStatus,
   type LockscreenState,
+  type OverlayStashStyle,
 } from "../../modules/paseo-live-status";
 import {
   SettingsAction,
   SettingsCard,
   SettingsRow,
   SettingsSection,
+  SettingsSelect,
   SettingsSwitch,
 } from "@/components/settings";
 import { SteppedSlider } from "@/components/ui/stepped-slider";
@@ -106,6 +108,14 @@ export function LiveStatusSection({ native }: { native: LiveStatusNative }) {
     (percent: string) => applyConfig({ overlayOpacity: Number(percent) }),
     [applyConfig],
   );
+  const setOverlayStashStyle = useCallback(
+    (overlayStashStyle: OverlayStashStyle) => applyConfig({ overlayStashStyle }),
+    [applyConfig],
+  );
+  const stashStyleOptions: readonly { value: OverlayStashStyle; label: string }[] = [
+    { value: "peek", label: strings.overlayStashStylePeek },
+    { value: "handle", label: strings.overlayStashStyleHandle },
+  ];
   const setStartOnBoot = useCallback(
     (startOnBoot: boolean) => applyConfig({ startOnBoot }),
     [applyConfig],
@@ -217,6 +227,15 @@ export function LiveStatusSection({ native }: { native: LiveStatusNative }) {
               testID="live-status-opacity-slider"
             />
           </SettingsRow>
+          <SettingsSelect
+            label={strings.overlayStashStyleLabel}
+            hint={strings.overlayStashStyleHint}
+            value={status.overlayStashStyle}
+            options={stashStyleOptions}
+            onValueChange={setOverlayStashStyle}
+            disabled={!overlayAvailable}
+            testID="live-status-stash-style-row"
+          />
           <SettingsSwitch
             label={strings.showInAppLabel}
             value={status.showInApp}

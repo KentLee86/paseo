@@ -1,12 +1,9 @@
 package sh.paseo.livestatus.overlay
 
-import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.app.Service
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.PixelFormat
-import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
@@ -16,15 +13,19 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
-import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.FrameLayout
+import io.github.kentlee86.floatingoverlay.android.EdgeStashAnimator
+import io.github.kentlee86.floatingoverlay.android.EdgeStashContainer
+import io.github.kentlee86.floatingoverlay.android.EdgeStashTouchController
+import io.github.kentlee86.floatingoverlay.android.OverlayWindowSupport
+import io.github.kentlee86.floatingoverlay.core.EdgeStashConfig
+import io.github.kentlee86.floatingoverlay.core.OverlayBounds
+import io.github.kentlee86.floatingoverlay.core.OverlayEdge
+import io.github.kentlee86.floatingoverlay.core.OverlayGeometry as SharedGeometry
+import io.github.kentlee86.floatingoverlay.core.OverlayState
+import io.github.kentlee86.floatingoverlay.core.StashStyle
 import java.io.PrintWriter
 import sh.paseo.livestatus.DebugInject
 import sh.paseo.livestatus.DeepLinks
@@ -49,47 +50,70 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
   private val wm = windowCtx.getSystemService(WindowManager::class.java)
   private val theme = OverlayTheme(windowCtx)
   private val pill = PillView(windowCtx, theme)
-  private val root = object : FrameLayout(windowCtx) {
-    override fun onConfigurationChanged(newConfig: Configuration?) {
-      super.onConfigurationChanged(newConfig)
-      onDisplayChanged()
-    }
-  }
-  private val params = WindowManager.LayoutParams(
-    WindowManager.LayoutParams.WRAP_CONTENT,
-    WindowManager.LayoutParams.WRAP_CONTENT,
-    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-      WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-    PixelFormat.TRANSLUCENT,
-  ).apply {
-    title = "PaseoStatusPill"
-    gravity = Gravity.TOP or Gravity.LEFT
-    windowAnimations = 0
-    if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-  }
+  private val container = EdgeStashContainer(windowCtx, pill, stashConfig())
+  private val animator = EdgeStashAnimator(windowCtx)
+  private val params = OverlayWindowSupport.createOverlayLayoutParams("PaseoStatusPill")
 
   private var panel: PanelController? = null
   private var pillAttached = false
   private var snapshot: StatusSnapshot = StatusStore.current(service)
   private var freshness: Freshness = StatusStore.freshness(service)
-  /** 움직일 수 있는 범위 안의 비율 0~1. */
-  private var xFrac = 1f
-  private var yFrac = 0.3f
+  private var overlayState = OverlayState(xFrac = 1f, yFrac = 0.3f, stashedEdge = null)
+  private var stashStyle = StashStyle.PEEK
   private var touching = false
-  private var dragging = false
   private var lastReason = ""
   private var pulseStarts = 0
   private var lastPulseKey: String? = null
   private var lastPulseDecision = 0
   private var lastPulseAt = 0L
 
+  private val touchController = EdgeStashTouchController(
+    context = windowCtx,
+    animator = animator,
+    readBounds = ::overlayBounds,
+    readConfig = ::stashConfig,
+    readState = { overlayState },
+    readStashStyle = { stashStyle },
+    canStash = { true },
+    getWindowX = { params.x },
+    getWindowY = { params.y },
+    getWindowWidth = { container.measuredWidth },
+    getWindowHeight = { container.measuredHeight },
+    setWindowPosition = { x, y ->
+      params.x = x
+      params.y = y
+      updateWindow()
+    },
+    onStateChanged = { next ->
+      overlayState = next
+      LiveStatusPrefs.writeOverlayState(service, bucket(), next)
+      Log.i(TAG, "pill state x=${next.xFrac} y=${next.yFrac} stashed=${next.stashedEdge?.storageValue ?: "none"}")
+    },
+    onTapUnstashed = ::expand,
+    onVisualModeChanged = { edge, style ->
+      container.setStashVisual(edge, style)
+      measureContainer()
+    },
+    onTouchingChanged = ::setTouching,
+  )
+
   init {
-    root.clipChildren = false
-    root.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    pill.setOnTouchListener(DragTouch())
-    loadPosition()
+    container.onConfigurationChangedCallback = ::onDisplayChanged
+    pill.setOnTouchListener(touchController)
+    container.setOnTouchListener(touchController)
+    container.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyGestureExclusion() }
+    loadState()
   }
+
+  private fun stashConfig(): EdgeStashConfig = EdgeStashConfig.defaults(
+    density = theme.density,
+    verticalMarginDp = OverlayTheme.EDGE_GAP_DP,
+    peekWidthDp = 24f,
+    handleWidthDp = 24f,
+    handleHeightDp = 52f,
+    contentInsetLeftDp = OverlayTheme.WINDOW_MARGIN_DP,
+    contentInsetRightDp = OverlayTheme.WINDOW_MARGIN_DP,
+  )
 
   // ---------- 상태 ----------
 
@@ -102,6 +126,7 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     pill.maxPillWidthPx = maxPillWidth(bounds())
     val m = pillModel(s, freshness, staleMs, PillStrings.KO)
     pill.bind(m)
+    updateHandleColors(m)
     if (m.mode != PillMode.DECISION) {
       pill.stopPulse()
     } else if (prev == null || prev.mode != PillMode.DECISION || m.decision > prev.decision || m.topDecisionKey != prev.topDecisionKey) {
@@ -114,6 +139,21 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     if (pillAttached) relayout()
     panel?.bind(s, freshness)
     scheduleStaleTick(m)
+  }
+
+  private fun updateHandleColors(m: PillModel) {
+    val accent = when (m.mode) {
+      PillMode.DECISION -> theme.decide
+      PillMode.NORMAL -> theme.review
+      PillMode.CLEAR -> if (m.running > 0) theme.running else theme.dim
+      PillMode.STALE -> theme.dim
+    }
+    container.setHandleStyle(
+      accentColor = accent,
+      surfaceColor = theme.panel,
+      borderColor = theme.line,
+      chevronColor = theme.ink,
+    )
   }
 
   private val staleTick = Runnable { onSnapshot(service, StatusStore.current(service)) }
@@ -135,15 +175,19 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
 
   fun sync(reason: String) {
     lastReason = reason
+    stashStyle = StashStyle.fromStorageValue(LiveStatusPrefs.read(service).overlayStashStyle)
     params.alpha = windowAlpha()
     val show = shouldShow()
     if (show && !pillAttached) attachPill()
     else if (!show && pillAttached) detachPill()
     else if (show) {
+      container.setConfig(stashConfig())
+      container.setStashVisual(overlayState.stashedEdge, stashStyle)
+      if (!touchController.isDragging) applyPosition()
       updateWindow()
       if (reason == "screen_on") maybeStartPulse()
     }
-    Log.i(TAG, "pill visible=$pillAttached reason=$reason")
+    Log.i(TAG, "pill visible=$pillAttached reason=$reason stashed=${overlayState.stashedEdge?.storageValue ?: "none"} style=${stashStyle.storageValue}")
   }
 
   private fun animationsOn() = Settings.Global.getFloat(service.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
@@ -163,12 +207,17 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
 
   private fun attachPill() {
     try {
-      pill.bind(pill.model ?: pillModel(snapshot, freshness, 0, PillStrings.KO))
+      stashStyle = StashStyle.fromStorageValue(LiveStatusPrefs.read(service).overlayStashStyle)
+      val m = pill.model ?: pillModel(snapshot, freshness, 0, PillStrings.KO)
+      pill.bind(m)
+      updateHandleColors(m)
+      container.setConfig(stashConfig())
+      container.setStashVisual(overlayState.stashedEdge, stashStyle)
       applyPosition()
-      wm.addView(root, params)
+      wm.addView(container, params)
       pillAttached = true
       maybeStartPulse()
-      scheduleStaleTick(pill.model!!)
+      scheduleStaleTick(m)
     } catch (e: Exception) {
       Log.w(TAG, "pill_attach_failed ${e.javaClass.simpleName}: ${e.message}")
       pillAttached = false
@@ -178,63 +227,55 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
   private fun detachPill() {
     panel?.collapse(animate = false)
     pill.stopPulse()
-    dragging = false
+    touchController.cancelActiveDrag()
     touching = false
     main.removeCallbacks(staleTick)
-    runCatching { wm.removeViewImmediate(root) }
+    runCatching { wm.removeViewImmediate(container) }
     pillAttached = false
   }
 
   fun runAfterFirstDraw(block: () -> Unit) {
     if (!pillAttached) return
-    val vto = root.viewTreeObserver
+    val vto = container.viewTreeObserver
     vto.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
       override fun onPreDraw(): Boolean {
-        root.viewTreeObserver.removeOnPreDrawListener(this)
+        container.viewTreeObserver.removeOnPreDrawListener(this)
         main.post(block)
         return true
       }
     })
-    root.invalidate()
+    container.invalidate()
   }
 
   fun onDisplayChanged() {
     panel?.collapse(animate = false)
-    dragging = false
-    loadPosition()
+    touchController.cancelActiveDrag()
+    loadState()
     if (pillAttached) {
       pill.maxPillWidthPx = maxPillWidth(bounds())
       pill.model?.let { pill.bind(it) }
+      container.setConfig(stashConfig())
+      container.setStashVisual(overlayState.stashedEdge, stashStyle)
       applyPosition()
       updateWindow()
     }
   }
 
   private fun relayout() {
-    if (dragging) measurePill() else applyPosition()
+    if (touchController.isDragging) measureContainer() else applyPosition()
     updateWindow()
   }
 
-  private fun measurePill() {
+  private fun measureContainer() {
     val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-    pill.measure(spec, spec)
+    container.measure(spec, spec)
   }
 
+  private fun overlayBounds(): OverlayBounds = OverlayWindowSupport.readOverlayBounds(wm, windowCtx)
+
   internal fun bounds(): Bounds {
-    if (Build.VERSION.SDK_INT >= 30) {
-      val m = wm.currentWindowMetrics
-      val ins = m.windowInsets.getInsetsIgnoringVisibility(
-        // 홈 제스처 구역에서 시작한 끌기는 시스템이 가로채므로 그 구역도 뺀다.
-        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.mandatorySystemGestures(),
-      )
-      return Bounds(m.bounds.width(), m.bounds.height(), ins.top, ins.bottom, ins.left, ins.right)
-    }
-    @Suppress("DEPRECATION")
-    val size = Point().also { wm.defaultDisplay.getRealSize(it) }
-    val res = service.resources
-    val id = res.getIdentifier("status_bar_height", "dimen", "android")
-    val top = if (id > 0) res.getDimensionPixelSize(id) else 0
-    return Bounds(size.x, size.y, top, 0, 0, 0)
+    val b = overlayBounds()
+    return Bounds(b.width, b.height, b.insetTop, b.insetBottom, b.insetLeft, b.insetRight)
   }
 
   private fun maxPillWidth(b: Bounds) = minOf((b.w * OverlayTheme.MAX_WIDTH_FRAC).toInt(), theme.dpi(OverlayTheme.MAX_WIDTH_DP))
@@ -244,19 +285,18 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     return OverlayGeometry.bucket(cfg.smallestScreenWidthDp, cfg.orientation == Configuration.ORIENTATION_LANDSCAPE)
   }
 
-  private fun loadPosition() {
-    val saved = LiveStatusPrefs.readPos(service, bucket())
-    xFrac = saved?.first ?: 1f
-    yFrac = saved?.second ?: 0.3f
+  private fun loadState() {
+    overlayState = LiveStatusPrefs.readOverlayState(service, bucket()) ?: OverlayState(xFrac = 1f, yFrac = 0.3f, stashedEdge = null)
+    stashStyle = StashStyle.fromStorageValue(LiveStatusPrefs.read(service).overlayStashStyle)
   }
 
-  private fun edgeGap() = theme.dpi(OverlayTheme.EDGE_GAP_DP)
-
   private fun applyPosition() {
-    val b = bounds()
-    measurePill()
-    params.x = OverlayGeometry.xFromFrac(xFrac, b, pill.measuredWidth)
-    params.y = OverlayGeometry.yFromFrac(yFrac, b, pill.measuredHeight, edgeGap())
+    val b = overlayBounds()
+    val cfg = stashConfig()
+    container.setStashVisual(overlayState.stashedEdge, stashStyle)
+    measureContainer()
+    params.x = SharedGeometry.resolveX(overlayState, b, container.measuredWidth, stashStyle, cfg)
+    params.y = SharedGeometry.resolveY(overlayState, b, container.measuredHeight, cfg)
   }
 
   /** 손을 대고 있는 동안은 설정과 관계없이 또렷하게 보인다. */
@@ -268,68 +308,15 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     updateWindow()
   }
 
-  private fun updateWindow() {
-    if (pillAttached) runCatching { wm.updateViewLayout(root, params) }
+  private fun applyGestureExclusion() {
+    if (!pillAttached) return
+    OverlayWindowSupport.applyVisibleGestureExclusion(container, params.x, params.y, overlayBounds())
   }
 
-  private inner class DragTouch : View.OnTouchListener {
-    private val slop = ViewConfiguration.get(windowCtx).scaledTouchSlop
-    private val longPress = ViewConfiguration.getLongPressTimeout().toLong()
-    private var downX = 0f
-    private var downY = 0f
-    private var downAt = 0L
-    private var startLeft = 0
-    private var startTop = 0
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouch(v: View, e: MotionEvent): Boolean {
-      when (e.actionMasked) {
-        MotionEvent.ACTION_DOWN -> {
-          downX = e.rawX; downY = e.rawY; downAt = SystemClock.uptimeMillis()
-          startLeft = params.x; startTop = params.y; dragging = false
-          setTouching(true)
-        }
-        MotionEvent.ACTION_MOVE -> {
-          val dx = e.rawX - downX
-          val dy = e.rawY - downY
-          if (kotlin.math.abs(dx) > slop || kotlin.math.abs(dy) > slop) dragging = true
-          if (dragging) moveTo(e)
-        }
-        MotionEvent.ACTION_UP -> {
-          // MOVE 좌표는 보간된 값이다. 정확한 마지막 자리는 UP 에만 있다.
-          if (dragging) moveTo(e)
-          val tap = !dragging &&
-            OverlayGeometry.isTap(e.rawX - downX, e.rawY - downY, slop, SystemClock.uptimeMillis() - downAt, longPress)
-          finishTouch()
-          if (tap) {
-            v.performClick()
-            expand()
-          }
-        }
-        MotionEvent.ACTION_CANCEL -> finishTouch()
-      }
-      return true
-    }
-
-    private fun moveTo(e: MotionEvent) {
-      val b = bounds()
-      params.x = OverlayGeometry.clampX(startLeft + (e.rawX - downX).toInt(), b, pill.measuredWidth)
-      params.y = OverlayGeometry.clampY(startTop + (e.rawY - downY).toInt(), b, pill.measuredHeight, edgeGap())
-      updateWindow()
-    }
-
-    /** 놓은 자리에 그대로 둔다. */
-    private fun finishTouch() {
-      if (dragging) {
-        dragging = false
-        val b = bounds()
-        xFrac = OverlayGeometry.fracFromX(params.x, b, pill.measuredWidth)
-        yFrac = OverlayGeometry.fracFromY(params.y, b, pill.measuredHeight, edgeGap())
-        LiveStatusPrefs.writePos(service, bucket(), xFrac, yFrac)
-        applyPosition() // 끄는 동안 바뀐 알약 폭을 반영한다.
-        Log.i(TAG, "pill moved x=$xFrac y=$yFrac")
-      }
-      setTouching(false)
+  private fun updateWindow() {
+    if (pillAttached) {
+      runCatching { wm.updateViewLayout(container, params) }
+      applyGestureExclusion()
     }
   }
 
@@ -342,7 +329,7 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     }
     val p = panel ?: PanelController(windowCtx, wm, theme, ::openItem, ::openApp, ::onPanelClosed).also { panel = it }
     val b = bounds()
-    val side = OverlayGeometry.sideOf(params.x + pill.measuredWidth / 2, b)
+    val side = OverlayGeometry.sideOf(params.x + container.measuredWidth / 2, b)
     pill.visibility = View.INVISIBLE
     p.expand(snapshot, freshness, b, pill.pillFrame(), side, windowCtx.resources.configuration.smallestScreenWidthDp)
   }
@@ -369,9 +356,15 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     pw.println("ls.pill.reason=$lastReason")
     pw.println("ls.pill.mode=${pill.model?.mode}")
     if (pillAttached) pw.println("ls.pill.frame=${pill.pillFrame().joinToString(",")}")
-    pw.println("ls.pill.xFrac=$xFrac")
+    pw.println("ls.pill.x=${params.x}")
+    pw.println("ls.pill.y=${params.y}")
+    pw.println("ls.pill.w=${container.measuredWidth}")
+    pw.println("ls.pill.h=${container.measuredHeight}")
+    pw.println("ls.pill.xFrac=${overlayState.xFrac}")
     pw.println("ls.pill.alpha=${params.alpha}")
-    pw.println("ls.pill.yFrac=$yFrac")
+    pw.println("ls.pill.yFrac=${overlayState.yFrac}")
+    pw.println("ls.pill.stashed=${overlayState.stashedEdge?.storageValue ?: "none"}")
+    pw.println("ls.pill.stashStyle=${stashStyle.storageValue}")
     pw.println("ls.pill.pulse=${pill.pulsing}")
     pw.println("ls.pill.pulseStarts=$pulseStarts")
     pw.println("ls.pill.desc=${pill.contentDescription}")

@@ -1,76 +1,63 @@
 package sh.paseo.livestatus.overlay
 
-import kotlin.math.abs
+import io.github.kentlee86.floatingoverlay.core.OverlayBounds
+import io.github.kentlee86.floatingoverlay.core.OverlayEdge
+import io.github.kentlee86.floatingoverlay.core.OverlayGeometry as SharedGeometry
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** 화면 px 크기와 시스템 바·컷아웃 inset. */
-data class Bounds(val w: Int, val h: Int, val top: Int, val bottom: Int, val left: Int, val right: Int)
+data class Bounds(val w: Int, val h: Int, val top: Int, val bottom: Int, val left: Int, val right: Int) {
+  fun toOverlayBounds(): OverlayBounds = OverlayBounds(w, h, top, bottom, left, right)
+}
 
-enum class Edge { LEFT, RIGHT }
+enum class Edge {
+  LEFT,
+  RIGHT;
+
+  fun toOverlayEdge(): OverlayEdge = if (this == LEFT) OverlayEdge.LEFT else OverlayEdge.RIGHT
+}
 
 data class Rect4(val left: Int, val top: Int, val right: Int, val bottom: Int) {
   val width: Int get() = right - left
   val height: Int get() = bottom - top
 }
 
-/** 알약 위치·패널 위치 계산. Android 의존 없음(JVM 테스트 대상). */
+/** 알약 위치·패널 위치 계산. 공통 좌표 계산은 `android-floating-overlay` 에 위임한다. */
 object OverlayGeometry {
   fun bucket(smallestWidthDp: Int, landscape: Boolean): String =
-    (if (smallestWidthDp >= 600) "large" else "compact") + (if (landscape) "-land" else "-port")
+    SharedGeometry.bucket(smallestWidthDp, landscape)
 
-  /** 알약 창 top 의 허용 범위. 화면이 창보다 작아도 뒤집히지 않는다(first <= last). */
-  fun yRange(b: Bounds, windowH: Int, margin: Int): IntRange {
-    val lo = b.top + margin
-    val hi = b.h - b.bottom - windowH - margin
-    return lo..max(lo, hi)
-  }
+  fun yRange(b: Bounds, windowH: Int, margin: Int): IntRange =
+    SharedGeometry.yRange(b.toOverlayBounds(), windowH, margin)
 
-  fun clampY(y: Int, b: Bounds, windowH: Int, margin: Int): Int {
-    val r = yRange(b, windowH, margin)
-    return y.coerceIn(r.first, r.last)
-  }
+  fun clampY(y: Int, b: Bounds, windowH: Int, margin: Int): Int =
+    SharedGeometry.clampY(y, b.toOverlayBounds(), windowH, margin)
 
-  fun yFromFrac(frac: Float, b: Bounds, windowH: Int, margin: Int): Int {
-    val r = yRange(b, windowH, margin)
-    return r.first + ((r.last - r.first) * frac.coerceIn(0f, 1f)).roundToInt()
-  }
+  fun yFromFrac(frac: Float, b: Bounds, windowH: Int, margin: Int): Int =
+    SharedGeometry.yFromFrac(frac, b.toOverlayBounds(), windowH, margin)
 
-  fun fracFromY(y: Int, b: Bounds, windowH: Int, margin: Int): Float {
-    val r = yRange(b, windowH, margin)
-    if (r.last == r.first) return 0f
-    return ((y.coerceIn(r.first, r.last) - r.first).toFloat() / (r.last - r.first)).coerceIn(0f, 1f)
-  }
+  fun fracFromY(y: Int, b: Bounds, windowH: Int, margin: Int): Float =
+    SharedGeometry.fracFromY(y, b.toOverlayBounds(), windowH, margin)
 
-  /** 알약 창 left 의 허용 범위. 알약이 화면보다 넓어도 뒤집히지 않는다(first <= last). */
-  fun xRange(b: Bounds, windowW: Int): IntRange = b.left..max(b.left, b.w - b.right - windowW)
+  fun xRange(b: Bounds, windowW: Int): IntRange =
+    SharedGeometry.xRange(b.toOverlayBounds(), windowW)
 
-  fun clampX(x: Int, b: Bounds, windowW: Int): Int {
-    val r = xRange(b, windowW)
-    return x.coerceIn(r.first, r.last)
-  }
+  fun clampX(x: Int, b: Bounds, windowW: Int): Int =
+    SharedGeometry.clampFreeX(x, b.toOverlayBounds(), windowW)
 
-  /**
-   * 0 은 왼쪽 끝, 1 은 오른쪽 끝. 비율로 두면 건수가 바뀌어 알약 폭이 달라져도 화면 밖으로 나가지 않고,
-   * 끝에 둔 알약은 그 끝에 붙은 채 안쪽으로만 늘어난다.
-   */
-  fun xFromFrac(frac: Float, b: Bounds, windowW: Int): Int {
-    val r = xRange(b, windowW)
-    return r.first + ((r.last - r.first) * frac.coerceIn(0f, 1f)).roundToInt()
-  }
+  fun xFromFrac(frac: Float, b: Bounds, windowW: Int): Int =
+    SharedGeometry.xFromFrac(frac, b.toOverlayBounds(), windowW)
 
-  fun fracFromX(x: Int, b: Bounds, windowW: Int): Float {
-    val r = xRange(b, windowW)
-    if (r.last == r.first) return 0f
-    return (x.coerceIn(r.first, r.last) - r.first).toFloat() / (r.last - r.first)
-  }
+  fun fracFromX(x: Int, b: Bounds, windowW: Int): Float =
+    SharedGeometry.fracFromX(x, b.toOverlayBounds(), windowW)
 
-  /** 알약이 어느 쪽 절반에 있는지. 중심이 정확히 절반이면 RIGHT. */
-  fun sideOf(centerX: Int, b: Bounds): Edge = if (centerX * 2 < b.w) Edge.LEFT else Edge.RIGHT
+  fun sideOf(centerX: Int, b: Bounds): Edge =
+    if (SharedGeometry.sideOf(centerX, b.toOverlayBounds()) == OverlayEdge.LEFT) Edge.LEFT else Edge.RIGHT
 
   fun isTap(dx: Float, dy: Float, slop: Int, heldMs: Long, longPressMs: Long): Boolean =
-    abs(dx) <= slop && abs(dy) <= slop && heldMs < longPressMs
+    SharedGeometry.isTap(dx, dy, slop, heldMs, longPressMs)
 
   /**
    * 행 둘째 줄에서 프로젝트 이름이 쓸 수 있는 최대 폭(px). [free] 는 상태 글과 프로젝트가 나눠 쓰는 폭이다.

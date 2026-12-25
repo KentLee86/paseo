@@ -12,6 +12,10 @@ export interface LiveStatusSettingsStrings {
   overlayLabel: string;
   overlayHint: string;
   overlayOpacityLabel: string;
+  overlayStashStyleLabel: string;
+  overlayStashStyleHint: string;
+  overlayStashStylePeek: string;
+  overlayStashStyleHandle: string;
   overlayPermissionLabel: string;
   overlayPermissionHint: string;
   overlayPermissionAction: string;
@@ -66,6 +70,10 @@ const KO: LiveStatusCopy = {
     overlayLabel: "플로팅 창",
     overlayHint: "다른 앱을 쓰는 동안 작은 창으로 표시합니다. 끌어서 원하는 자리에 둡니다",
     overlayOpacityLabel: "플로팅 창 불투명도",
+    overlayStashStyleLabel: "가장자리 숨김 모양",
+    overlayStashStyleHint: "창을 좌우 화면 끝으로 밀어 숨겼을 때 보이는 형태",
+    overlayStashStylePeek: "본체 살짝 보이기 (PiP)",
+    overlayStashStyleHandle: "얇은 손잡이 탭",
     overlayPermissionLabel: "다른 앱 위에 표시",
     overlayPermissionHint:
       "스위치가 회색이거나 '제한된 설정' 안내가 뜨면: 앱 정보 → 오른쪽 위 ⋮ → '제한된 설정 허용'을 누른 뒤 다시 시도하세요",
@@ -119,6 +127,10 @@ const EN: LiveStatusCopy = {
     overlayLabel: "Floating window",
     overlayHint: "Show a small window while you use other apps. Drag it anywhere",
     overlayOpacityLabel: "Floating window opacity",
+    overlayStashStyleLabel: "Edge hide style",
+    overlayStashStyleHint: "How the window looks when tucked past the left or right edge",
+    overlayStashStylePeek: "Peek original (PiP)",
+    overlayStashStyleHandle: "Slim handle tab",
     overlayPermissionLabel: "Display over other apps",
     overlayPermissionHint:
       "If the switch is grey or a 'Restricted setting' notice appears: App info → ⋮ (top right) → 'Allow restricted settings', then try again",

@@ -23,6 +23,7 @@ android {
 dependencies {
   implementation "com.facebook.react:react-android"
   implementation "androidx.core:core-ktx:1.15.0"
+  implementation "com.github.KentLee86:android-floating-overlay:0.1.0"
   // ntfy WebSocket. 앱 의존성 그래프가 이미 4.12.0 으로 푼다(RN 카탈로그는 4.9.2).
   implementation "com.squareup.okhttp3:okhttp:4.12.0"
   testImplementation "junit:junit:4.13.2"
