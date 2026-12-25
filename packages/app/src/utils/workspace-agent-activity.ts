@@ -1,4 +1,8 @@
-import { getWorkspaceStateBucketPriority } from "@getpaseo/protocol/agent-state-bucket";
+import {
+  countedBackgroundWork,
+  getAgentWaitingOn,
+  getWorkspaceStateBucketPriority,
+} from "@getpaseo/protocol/agent-state-bucket";
 import type { Agent, WorkspaceDescriptor } from "@/stores/session-store";
 import { isWorkspaceRootAgent } from "@/subagents/policies";
 import { deriveSidebarStateBucket } from "./sidebar-agent-state";
@@ -32,10 +36,13 @@ export function buildWorkspaceAgentActivityIndex(
     }
 
     const enteredAt = agent.attentionTimestamp ?? agent.updatedAt;
+    const awaitedCount = Math.max(
+      0,
+      getAgentWaitingOn(agent) - countedBackgroundWork(agent.backgroundWork),
+    );
     const status = deriveSidebarStateBucket({
       status: workspaceAgentStatus(agent),
-      backgroundWork: agent.backgroundWork,
-      waitingOn: agent.waitingOn,
+      waitingOn: awaitedCount,
       pendingPermissionCount: agent.pendingPermissions.length,
       requiresAttention: agent.requiresAttention,
       attentionReason: agent.attentionReason,

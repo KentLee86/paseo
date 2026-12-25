@@ -5,7 +5,7 @@ import { useProviderIcon } from "@/components/provider-icons";
 import type { PanelDescriptor } from "@/panels/panel-registry";
 import { resolveAgentLabel } from "@/panels/tab-labels";
 import { useSessionStore, selectAgentTurnPresentation, type Agent } from "@/stores/session-store";
-import { countedBackgroundWork } from "@getpaseo/protocol/agent-state-bucket";
+import { countedBackgroundWork, getAgentWaitingOn } from "@getpaseo/protocol/agent-state-bucket";
 import { deriveSidebarStateBucket } from "@/utils/sidebar-agent-state";
 
 export { resolveAgentLabel };
@@ -53,16 +53,6 @@ export function useAgentDescriptor(
   return buildAgentDescriptor({ ...descriptorState, icon });
 }
 
-/**
- * What a waiting agent waits on. It counts its own running background work plus the agents it
- * awaits, so with none of the first running, it is waiting on agents.
- */
-function describeWaiting(backgroundWork: Agent["backgroundWork"]): string {
-  return countedBackgroundWork(backgroundWork) > 0
-    ? i18n.t("message.backgroundWork.running")
-    : i18n.t("message.waitingOnAgents");
-}
-
 export function buildAgentDescriptor(input: {
   provider: Agent["provider"];
   title: string | null;
@@ -77,23 +67,49 @@ export function buildAgentDescriptor(input: {
 }): PanelDescriptor {
   const provider = input.provider;
   const label = resolveAgentLabel(input.title);
-  const statusBucket = input.status
+  let status = input.status;
+  if (input.isTurnActive) {
+    status = "running";
+  } else if (status === "running") {
+    status = "idle";
+  }
+  const backgroundWorkCount = countedBackgroundWork(input.backgroundWork);
+  const awaitedCount = Math.max(
+    0,
+    getAgentWaitingOn({
+      backgroundWork: input.backgroundWork,
+      waitingOn: input.waitingOn,
+    }) - backgroundWorkCount,
+  );
+  const statusBucket = status
     ? deriveSidebarStateBucket({
-        status: input.isTurnActive ? "running" : input.status,
-        backgroundWork: input.backgroundWork,
-        waitingOn: input.waitingOn,
+        status,
+        waitingOn: awaitedCount,
         pendingPermissionCount: input.pendingPermissionCount,
         requiresAttention: input.requiresAttention,
         attentionReason: input.attentionReason,
       })
     : null;
 
+  const backgroundWorkLabel =
+    backgroundWorkCount === 1
+      ? i18n.t("message.backgroundWork.pillOne")
+      : i18n.t("message.backgroundWork.pillMany", { count: backgroundWorkCount });
+
+  let subtitle = `${formatProviderLabel(provider)} agent`;
+  if (statusBucket === "waiting") {
+    subtitle = i18n.t("message.waitingOnAgents");
+  } else if (backgroundWorkCount > 0) {
+    subtitle = backgroundWorkLabel;
+  }
+
   return {
     label: label ?? "",
-    subtitle:
-      statusBucket === "waiting"
-        ? describeWaiting(input.backgroundWork)
-        : `${formatProviderLabel(provider)} agent`,
+    subtitle,
+    backgroundWork:
+      backgroundWorkCount > 0
+        ? { count: backgroundWorkCount, label: backgroundWorkLabel }
+        : undefined,
     tooltip: label ?? `${formatProviderLabel(provider)} agent`,
     titleState: label ? "ready" : "loading",
     icon: input.icon,
