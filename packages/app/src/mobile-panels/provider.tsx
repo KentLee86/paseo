@@ -24,6 +24,7 @@ import {
   useIsMobilePanelActive,
   useSettledMobilePanel,
 } from "./settled-panel";
+import { createPanelAtRestStore, PanelAtRestContext } from "./panel-cover";
 import { AppState, Keyboard } from "react-native";
 import type { GestureType } from "react-native-gesture-handler";
 import {
@@ -47,11 +48,13 @@ import {
   canBeginMobilePanelGesture,
   createMobilePanelMotionState,
   getMobilePanelAnchor,
+  getMobilePanelAtRest,
   isMobilePanelGestureCurrent,
   transitionMobilePanel,
   type MobilePanelCommit,
   type MobilePanelMotionState,
   type MobilePanelTransition,
+  type MobileSidePanel,
 } from "./model";
 
 const ANIMATION_DURATION = 220;
@@ -143,6 +146,19 @@ export function MobilePanelsProvider({ children }: { children: ReactNode }) {
       scheduleOnRN(publishActivePanel, settled.state.settledTarget, settled.state.revision);
     },
     [motionState, position, publishActivePanel],
+  );
+
+  const [panelAtRest] = useState(createPanelAtRestStore);
+  const publishPanelAtRest = useCallback(
+    (panel: MobileSidePanel | null) => panelAtRest.setState({ panel }),
+    [panelAtRest],
+  );
+  useAnimatedReaction(
+    () => getMobilePanelAtRest(motionState.value, position.value),
+    (panel, previous) => {
+      if (panel !== previous) scheduleOnRN(publishPanelAtRest, panel);
+    },
+    [motionState, position, publishPanelAtRest],
   );
 
   const animateTransition = useCallback(
@@ -384,7 +400,9 @@ export function MobilePanelsProvider({ children }: { children: ReactNode }) {
   return (
     <MobilePanelsContext.Provider value={value}>
       <SettledPanelContext.Provider value={settledPanel}>
-        {isWeb ? children : <WorkspaceSwitchProvider>{children}</WorkspaceSwitchProvider>}
+        <PanelAtRestContext.Provider value={panelAtRest}>
+          {isWeb ? children : <WorkspaceSwitchProvider>{children}</WorkspaceSwitchProvider>}
+        </PanelAtRestContext.Provider>
       </SettledPanelContext.Provider>
     </MobilePanelsContext.Provider>
   );

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import type { View } from "react-native";
+import { CALM_TICK_MS } from "./pace";
 import { INDICATOR_STEP_MS } from "./steps";
 
 // Where the step grid starts on the document timeline. Browsers stamp a frame at a whole number of
@@ -22,6 +23,11 @@ export interface IndicatorLoop {
    * over with every other; see `steps.ts`.
    */
   phase: "shared" | "own";
+}
+
+/** How long a loop of `steps` steps takes at the calm pace. */
+export function calmDurationMs(steps: number): number {
+  return steps * CALM_TICK_MS;
 }
 
 // The start of the step of the indicator step grid the document timeline is in now.

@@ -1,6 +1,11 @@
 import { View, type ViewStyle } from "react-native";
 import { useIndicatorMotion } from "@/components/indicator-motion";
-import { type IndicatorLoop, useIndicatorLoop } from "@/components/indicator-motion/loop.web";
+import {
+  calmDurationMs,
+  type IndicatorLoop,
+  useIndicatorLoop,
+} from "@/components/indicator-motion/loop.web";
+import { useIndicatorsCalm } from "@/components/indicator-motion/pace";
 import { type SyncedLoaderProps, useSyncedLoaderLayout } from "./layout";
 import {
   SYNCED_LOADER_DOT_COUNT,
@@ -26,6 +31,10 @@ const BLINKING: IndicatorLoop[] = DOTS.map((dot) => ({
   phase: "shared",
 }));
 
+const BLINKING_CALMLY = BLINKING.map(
+  (loop): IndicatorLoop => ({ ...loop, durationMs: calmDurationMs(SYNCED_LOADER_DOT_COUNT) }),
+);
+
 const RESTING = DOTS.map(
   (dot): ViewStyle => ({ opacity: getSyncedLoaderDotOpacity(SYNCED_LOADER_RESTING_STEP, dot) }),
 );
@@ -37,19 +46,20 @@ const RESTING = DOTS.map(
 export function SyncedLoader(props: SyncedLoaderProps) {
   const layout = useSyncedLoaderLayout(props);
   const moving = useIndicatorMotion() === "moving";
+  const loops = useIndicatorsCalm() ? BLINKING_CALMLY : BLINKING;
 
   return (
     <View style={layout.container} testID="synced-loader">
       <View style={layout.grid}>
         {DOTS.map((dot) => (
-          <Dot key={dot} dot={dot} style={layout.dots[dot]} moving={moving} />
+          <Dot key={dot} dot={dot} style={layout.dots[dot]} loop={moving ? loops[dot] : null} />
         ))}
       </View>
     </View>
   );
 }
 
-function Dot({ dot, style, moving }: { dot: number; style: ViewStyle; moving: boolean }) {
-  const dotRef = useIndicatorLoop(moving ? BLINKING[dot] : null);
+function Dot({ dot, style, loop }: { dot: number; style: ViewStyle; loop: IndicatorLoop | null }) {
+  const dotRef = useIndicatorLoop(loop);
   return <View ref={dotRef} style={[style, RESTING[dot]]} testID="synced-loader-dot" />;
 }

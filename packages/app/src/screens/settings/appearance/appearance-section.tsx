@@ -1,5 +1,5 @@
 import { AppearanceText as Text } from "@/appearance/text";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -11,7 +11,8 @@ import {
 } from "@getpaseo/highlight/themes";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { DropdownTrigger } from "@/components/ui/dropdown-trigger";
-import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
+import { SettingsCard, SettingsRow, SettingsSection, SettingsSwitch } from "@/components/settings";
+import { indicatorPace } from "@/components/indicator-motion/pace";
 import { ThemePicker } from "@/appearance/theme-picker";
 import { FormTextInput } from "@/components/ui/form-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -33,6 +34,7 @@ import { DEFAULT_MONO_FONT_STACK, DEFAULT_UI_FONT_STACK } from "@/styles/theme";
 import { isNative } from "@/constants/platform";
 import { settingsStyles } from "@/styles/settings";
 import { AppearancePreview } from "./appearance-preview";
+import { motionCopyFor } from "./motion-copy";
 
 // Platform default stacks can be the bare native tokens ("normal"/"monospace");
 // those read as a bug, so show a human label in the placeholder instead.
@@ -253,6 +255,39 @@ function SyntaxRow({ value, onChange }: SyntaxRowProps) {
 }
 
 // ---------------------------------------------------------------------------
+// Motion: running rings and loading placeholders (commits immediately)
+// ---------------------------------------------------------------------------
+
+function isPowerSaveCalm(): boolean {
+  return indicatorPace.has("powerSave");
+}
+
+function MotionSection({
+  value,
+  onChange,
+}: {
+  value: boolean;
+  onChange: (indicatorsAtRest: boolean) => void;
+}) {
+  const { i18n } = useTranslation();
+  const copy = motionCopyFor(i18n.resolvedLanguage ?? i18n.language);
+  const powerSave = useSyncExternalStore(indicatorPace.subscribe, isPowerSaveCalm, isPowerSaveCalm);
+  return (
+    <SettingsSection title={copy.title} testID="motion-section">
+      <SettingsCard>
+        <SettingsSwitch
+          label={copy.label}
+          hint={powerSave && !value ? copy.powerSaveHint : copy.hint}
+          value={value}
+          onValueChange={onChange}
+          testID="indicators-at-rest-row"
+        />
+      </SettingsCard>
+    </SettingsSection>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
@@ -283,6 +318,13 @@ export function AppearanceSection() {
   const handleContentWidthChange = useCallback(
     (contentWidth: ContentWidthPreset) => {
       void updateSettings({ contentWidth });
+    },
+    [updateSettings],
+  );
+
+  const handleIndicatorsAtRestChange = useCallback(
+    (indicatorsAtRest: boolean) => {
+      void updateSettings({ indicatorsAtRest });
     },
     [updateSettings],
   );
@@ -396,6 +438,7 @@ export function AppearanceSection() {
           <ThemePicker />
         </View>
       </SettingsSection>
+      <MotionSection value={settings.indicatorsAtRest} onChange={handleIndicatorsAtRestChange} />
       <SettingsSection title={t("settings.appearance.fonts.title")}>
         <SettingsCard>
           {showInterfaceFontFamilyRow ? (

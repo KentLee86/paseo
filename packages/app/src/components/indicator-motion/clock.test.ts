@@ -1,6 +1,7 @@
 import { Animated } from "react-native";
-import { describe, expect, test } from "vitest";
-import { type ClockDriver, createIndicatorClock } from "./clock";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { CALM_ADVANCE_MS, type ClockDriver, countTicks, createIndicatorClock } from "./clock";
+import { CALM_TICK_MS } from "./pace";
 
 const PERIOD_MS = 900;
 const STEPS = 27;
@@ -266,5 +267,101 @@ describe("indicator clock", () => {
     stop();
 
     expect(read(shimmer)).toBeLessThan(STEP_MS);
+  });
+});
+
+describe("the calm pace", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 10_200 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("ticks on the wall clock's half seconds and nowhere between", () => {
+    const elapsedMs = new Animated.Value(0);
+    const ticks = countTicks(elapsedMs, 300);
+    ticks.start(() => {});
+
+    vi.advanceTimersByTime(299);
+    expect(read(elapsedMs)).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(read(elapsedMs)).toBeCloseTo(300 + CALM_ADVANCE_MS);
+    vi.advanceTimersByTime(CALM_TICK_MS - 1);
+    expect(read(elapsedMs)).toBeCloseTo(300 + CALM_ADVANCE_MS);
+    vi.advanceTimersByTime(1);
+    expect(read(elapsedMs)).toBeCloseTo(300 + 2 * CALM_ADVANCE_MS);
+
+    let held = 0;
+    ticks.stop((ms) => (held = ms));
+    vi.advanceTimersByTime(CALM_TICK_MS * 4);
+    expect(held).toBeCloseTo(300 + 2 * CALM_ADVANCE_MS);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test("a tick moves a ring by the same ninth of a turn, all the way round", () => {
+    const elapsedMs = new Animated.Value(0);
+    const clock = createIndicatorClock(elapsedMs, () => 0, heldDriver().drive);
+    clock.setCalm(true);
+    const ring = clock.cycle(PERIOD_MS, { steps: STEPS });
+    const stop = clock.run();
+    const positions = Array.from({ length: 10 }, () => {
+      vi.advanceTimersByTime(CALM_TICK_MS);
+      return Math.round(read(ring));
+    });
+    stop();
+    expect(positions).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 0, 100]);
+  });
+
+  test("changing the pace goes on from where the clock stood", async () => {
+    let nowMs = 0;
+    const elapsedMs = new Animated.Value(0);
+    const driver = heldDriver();
+    const clock = createIndicatorClock(elapsedMs, () => nowMs, driver.drive);
+    const stop = clock.run();
+
+    nowMs = 5000;
+    clock.setCalm(true);
+    expect(driver.running()).toBe(false);
+    // Nothing counts until the native driver has said where it stopped.
+    expect(vi.getTimerCount()).toBe(0);
+    driver.reportHeld(4983);
+    vi.advanceTimersByTime(300);
+    expect(read(elapsedMs)).toBeCloseTo(4983 + CALM_ADVANCE_MS);
+
+    clock.setCalm(false);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(driver.spansFromMs[0]).toBe(0);
+    expect(driver.spansFromMs[1]).toBeCloseTo(4983 + CALM_ADVANCE_MS);
+
+    stop();
+    await commit();
+    expect(driver.running()).toBe(false);
+  });
+
+  test("asking again for the pace it has leaves the count alone", () => {
+    const driver = heldDriver();
+    const clock = createIndicatorClock(new Animated.Value(0), () => 0, driver.drive);
+    const stop = clock.run();
+    clock.setCalm(false);
+    expect(driver.running()).toBe(true);
+    expect(driver.spansFromMs).toEqual([0]);
+    stop();
+  });
+
+  test("changing the pace starts nothing while no indicator runs", async () => {
+    const driver = heldDriver();
+    const clock = createIndicatorClock(new Animated.Value(0), () => 0, driver.drive);
+    clock.setCalm(true);
+    expect(vi.getTimerCount()).toBe(0);
+
+    // The last indicator leaves between the stop and the driver's answer.
+    clock.setCalm(false);
+    const stop = clock.run();
+    clock.setCalm(true);
+    stop();
+    driver.reportHeld(16);
+    await commit();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

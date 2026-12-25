@@ -1,42 +1,46 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { Animated, type StyleProp, type ViewStyle } from "react-native";
+import { type IndicatorMotion, useIndicatorMotion } from "@/components/indicator-motion";
+import { sharedIndicatorClock, useRunningClock } from "@/components/indicator-motion/clock";
+import { getIndicatorSteps } from "@/components/indicator-motion/steps";
+
+const PULSE_MS = 2000;
+
+// Same 0.4 <-> 0.8 pulse as `skeleton.web.tsx`. It rides the indicators' shared clock and step grid,
+// so a placeholder and a ring on screen together cost the frames of one of them.
+const pulsing = {
+  opacity: sharedIndicatorClock
+    .cycle(PULSE_MS, { steps: getIndicatorSteps(PULSE_MS) })
+    .interpolate({ inputRange: [0, PULSE_MS / 2, PULSE_MS], outputRange: [0.4, 0.8, 0.4] }),
+};
+const resting = { opacity: 0.4 };
 
 /** Opaque handle shared by a skeleton's shapes so they animate in lockstep. */
 class SkeletonPulseHandle {
-  readonly #value: Animated.Value;
+  readonly #motion: IndicatorMotion;
 
-  constructor(value: Animated.Value) {
-    this.#value = value;
+  constructor(motion: IndicatorMotion) {
+    this.#motion = motion;
   }
 
-  static valueOf(handle: SkeletonPulseHandle): Animated.Value {
-    return handle.#value;
+  static styleOf(handle: SkeletonPulseHandle): typeof pulsing | typeof resting {
+    return handle.#motion === "resting" ? resting : pulsing;
   }
 }
 
 export type { SkeletonPulseHandle };
 
-/** One looping value per skeleton, shared by its shapes so they pulse together. */
+const HANDLES: Record<IndicatorMotion, SkeletonPulseHandle> = {
+  moving: new SkeletonPulseHandle("moving"),
+  held: new SkeletonPulseHandle("held"),
+  resting: new SkeletonPulseHandle("resting"),
+};
+
+/** The skeleton's motion, shared by its shapes. It runs only while the skeleton can be seen. */
 export function useSkeletonPulse(): SkeletonPulseHandle {
-  const handleRef = useRef<SkeletonPulseHandle | null>(null);
-  if (!handleRef.current) {
-    handleRef.current = new SkeletonPulseHandle(new Animated.Value(0));
-  }
-  const handle = handleRef.current;
-
-  useEffect(() => {
-    const value = SkeletonPulseHandle.valueOf(handle);
-    const animation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(value, { toValue: 1, duration: 1000, useNativeDriver: true }),
-        Animated.timing(value, { toValue: 0, duration: 1000, useNativeDriver: true }),
-      ]),
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [handle]);
-
-  return handle;
+  const motion = useIndicatorMotion();
+  useRunningClock(sharedIndicatorClock, motion === "moving");
+  return HANDLES[motion];
 }
 
 /** A placeholder shape; `style` sets its size, radius and color. */
@@ -49,12 +53,6 @@ export function SkeletonPulse({
   style: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const pulseStyle = useMemo(() => {
-    const opacity = SkeletonPulseHandle.valueOf(pulse).interpolate({
-      inputRange: [0, 1],
-      outputRange: [0.4, 0.8],
-    });
-    return [style, { opacity }];
-  }, [pulse, style]);
+  const pulseStyle = useMemo(() => [style, SkeletonPulseHandle.styleOf(pulse)], [pulse, style]);
   return <Animated.View style={pulseStyle} testID={testID} />;
 }

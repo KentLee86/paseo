@@ -1,5 +1,8 @@
 import type { MobilePanelSelection, MobilePanelView } from "@/stores/panel-store";
 
+/** The panels that slide over the workspace. */
+export type MobileSidePanel = Exclude<MobilePanelView, "agent">;
+
 interface MobilePanelGesture {
   startedRevision: number;
 }
@@ -340,9 +343,20 @@ export function isMobilePanelActive(
   return state.settledTarget === panel;
 }
 
+/** The side panel that stands fully open with nothing moving it. Null from the first frame of a close. */
+export function getMobilePanelAtRest(
+  state: MobilePanelMotionState,
+  position: number,
+): MobileSidePanel | null {
+  "worklet";
+  const panel = state.motionTarget;
+  if (panel === "agent" || state.gesture) return null;
+  return Math.abs(position - getMobilePanelAnchor(panel)) <= ANCHOR_EPSILON ? panel : null;
+}
+
 export function isMobilePanelOverlayInteractive(
   state: MobilePanelMotionState,
-  panel: Exclude<MobilePanelView, "agent">,
+  panel: MobileSidePanel,
   position: number,
 ): boolean {
   "worklet";

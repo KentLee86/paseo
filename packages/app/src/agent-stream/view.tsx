@@ -22,6 +22,7 @@ import {
   type PressableStateCallbackType,
   type StyleProp,
   type ViewStyle,
+  type LayoutChangeEvent,
 } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -497,6 +498,48 @@ function ScrollToBottomButton({
   );
 }
 
+const NO_ARROW_SHIFT = { right: 0, lift: 0 };
+const WIDTH_PROBE_STYLE = { position: "absolute", left: 0, right: 0, height: 1 } as const;
+
+/** Android's chat controls sit over the bottom of the stream, so its tail and arrow clear them. */
+function useBottomControlsClearance({
+  isActive,
+  isHistorical,
+  controlClearance,
+  tailClearance,
+  scrollToBottomOffset,
+}: {
+  isActive: boolean;
+  isHistorical: boolean;
+  controlClearance: number | undefined;
+  tailClearance: number;
+  scrollToBottomOffset: number;
+}) {
+  const [width, setWidth] = useState(0);
+  const measure = useCallback(
+    (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width),
+    [],
+  );
+  if (Platform.OS !== "android" || !isActive || isHistorical || !controlClearance) {
+    return { tailClearance, arrow: NO_ARROW_SHIFT, measureControls: null };
+  }
+  return {
+    tailClearance: chatTailClearance(tailClearance, scrollToBottomOffset),
+    arrow: scrollArrowPosition(width),
+    measureControls: measure,
+  };
+}
+
+function BottomControlsWidthProbe({
+  onLayout,
+}: {
+  onLayout: ((event: LayoutChangeEvent) => void) | null;
+}) {
+  return onLayout ? (
+    <View pointerEvents="none" style={WIDTH_PROBE_STYLE} onLayout={onLayout} />
+  ) : null;
+}
+
 const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamViewProps>(
   function AgentStreamView(
     {
@@ -560,8 +603,10 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     );
     const [openedImage, setOpenedImage] = useState<OpenChatImage | null>(null);
     const closeImageGallery = useCallback(() => setOpenedImage(null), []);
+    const isActive = useRetainedPanelActive();
+    // Like the tail, the live head schedules no React work while the panel is hidden.
     const sessionStreamHead = useSessionStore((state) =>
-      state.sessions[resolvedServerId]?.agentStreamHead?.get(agentId),
+      isActive ? state.sessions[resolvedServerId]?.agentStreamHead?.get(agentId) : undefined,
     );
     const streamHead = providedStreamHead ?? sessionStreamHead;
     const forkAgent = useForkAgent({ serverId: resolvedServerId, toast, readOnly });
@@ -600,7 +645,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         }
       : agentHistoryPagination;
 
-    const isActive = useRetainedPanelActive();
     const openInlineFile = useStableEvent(
       (location: WorkspaceFileLocation, disposition: OpenFileDisposition) => {
         if (onOpenWorkspaceFile) {
@@ -1242,13 +1286,13 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
 
     const emptyStateStyle = useMemo(() => [stylesheet.emptyState, stylesheet.contentWrapper], []);
     const scrollToBottomOffset = resolveBottomOverlayControlOffset(bottomOverlayControlClearance);
-    const [controlsWidth, setControlsWidth] = useState(0);
-    const hasBottomControls =
-      Platform.OS === "android" && isActive && !historyPagination && !!bottomOverlayControlClearance;
-    const arrow = hasBottomControls ? scrollArrowPosition(controlsWidth) : { right: 0, lift: 0 };
-    const tailClearance = hasBottomControls
-      ? chatTailClearance(bottomOverlayTailClearance, scrollToBottomOffset)
-      : bottomOverlayTailClearance;
+    const { tailClearance, arrow, measureControls } = useBottomControlsClearance({
+      isActive,
+      isHistorical: Boolean(historyPagination),
+      controlClearance: bottomOverlayControlClearance,
+      tailClearance: bottomOverlayTailClearance,
+      scrollToBottomOffset,
+    });
     const listEmptyComponent = useMemo(
       () =>
         renderListEmptyComponent({
@@ -1437,13 +1481,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                 </UserMessageExpansionContext.Provider>
               </ToolCallExpansionContext.Provider>
             </MessageOuterSpacingProvider>
-            {hasBottomControls ? (
-              <View
-                pointerEvents="none"
-                style={{ position: "absolute", left: 0, right: 0, height: 1 }}
-                onLayout={(event) => setControlsWidth(event.nativeEvent.layout.width)}
-              />
-            ) : null}
+            <BottomControlsWidthProbe onLayout={measureControls} />
             <OutlineOverlay
               native={showNativeControls(showNativeOutline, isActive, Boolean(historyPagination))}
               inset={outlineInset}

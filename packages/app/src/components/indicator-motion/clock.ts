@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { Animated, Easing } from "react-native";
+import { CALM_TICK_MS, indicatorPace } from "./pace";
+import { INDICATOR_STEP_MS } from "./steps";
 
 // The clock counts time in spans this long: a linear timing of one unit per millisecond, which the
 // native driver reads off the frame's timestamp. Only the end of a span comes back to the JS
@@ -18,6 +20,12 @@ const SPAN_MS = 10 * 60 * 1000;
 // decide frame by frame which side of the step it fell on. Turning each step over this fraction of
 // a step early puts the turn between two frames at all three rates.
 const STEP_LEAD = 1 / 8;
+
+/**
+ * How far one calm tick moves the clock: three steps, a ninth of a ring's turn. Every indicator on
+ * the clock takes the same tick, so a screen full of them still draws once.
+ */
+export const CALM_ADVANCE_MS = 3 * INDICATOR_STEP_MS;
 
 /**
  * Milliseconds for which the clock has run, counted on the UI thread by React Native's native
@@ -49,6 +57,8 @@ export interface IndicatorClock {
    * counts on from it when it runs again, so a view bound to it stays where it stopped.
    */
   run(): () => void;
+  /** Counts in ticks of `CALM_TICK_MS` instead of on every frame, from where the clock stands. */
+  setCalm(calm: boolean): void;
 }
 
 /** What advances the clock's value through one span, or until it is stopped. */
@@ -72,8 +82,35 @@ function countSpan(elapsedMs: Animated.Value, fromMs: number): ClockDriver {
 }
 
 /**
- * The native driver owns the clock's time: the JS thread never sets it, only starts and stops the
- * counting. `now` lets the JS thread follow along. The native driver starts counting a frame or two
+ * Counts at the calm pace: a timer on the JS thread sets the time twice a second, and no frame
+ * callback runs in between. Ticks fall on the wall clock's half seconds, so they do not drift.
+ */
+export function countTicks(elapsedMs: Animated.Value, fromMs: number): ClockDriver {
+  let atMs = fromMs;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  function wait() {
+    timer = setTimeout(
+      () => {
+        atMs += CALM_ADVANCE_MS;
+        elapsedMs.setValue(atMs);
+        wait();
+      },
+      CALM_TICK_MS - (Date.now() % CALM_TICK_MS),
+    );
+  }
+  return {
+    start: wait,
+    stop(onHeld) {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      onHeld(atMs);
+    },
+  };
+}
+
+/**
+ * At the full pace the native driver owns the clock's time: the JS thread never sets it, only starts
+ * and stops the counting. `now` lets the JS thread follow along. The native driver starts counting a frame or two
  * after it is asked, so a cycle with its own phase can start a step into its pass, or a step
  * before it; the run-in before the first position hides either.
  */
@@ -81,8 +118,10 @@ export function createIndicatorClock(
   elapsedMs = new Animated.Value(0, { useNativeDriver: true }),
   now: () => number = () => performance.now(),
   drive: (elapsedMs: Animated.Value, fromMs: number) => ClockDriver = countSpan,
+  driveCalm: typeof drive = countTicks,
 ): IndicatorClock {
   let runners = 0;
+  let calm = false;
   let ticking: ClockDriver | null = null;
   // While the clock counts: when, on the JS thread, it read zero.
   let zeroAtMs = 0;
@@ -97,15 +136,15 @@ export function createIndicatorClock(
 
   function count(fromMs: number) {
     zeroAtMs = now() - fromMs;
-    const driver = drive(elapsedMs, fromMs);
+    const driver = (calm ? driveCalm : drive)(elapsedMs, fromMs);
     ticking = driver;
     driver.start(({ finished }) => {
       if (finished && ticking === driver) count(fromMs + SPAN_MS);
     });
   }
 
-  function hold() {
-    if (runners > 0 || !ticking) return;
+  function stopCounting(onHeld?: () => void) {
+    if (!ticking) return;
     const stopped = ticking;
     ticking = null;
     lastStopped = stopped;
@@ -113,7 +152,12 @@ export function createIndicatorClock(
     heldMs = now() - zeroAtMs;
     stopped.stop((reportedMs) => {
       if (!ticking && lastStopped === stopped) heldMs = reportedMs;
+      onHeld?.();
     });
+  }
+
+  function hold() {
+    if (runners === 0) stopCounting();
   }
 
   return {
@@ -140,11 +184,22 @@ export function createIndicatorClock(
         if (runners === 0) queueMicrotask(hold);
       };
     },
+    setCalm(next) {
+      if (calm === next) return;
+      calm = next;
+      // The time it stopped at decides where the other pace goes on from, or a ring would jump.
+      stopCounting(() => {
+        if (runners > 0 && !ticking) count(heldMs);
+      });
+    },
   };
 }
 
 /** One clock for indicators that must move as one, wherever they are on screen. */
 export const sharedIndicatorClock = createIndicatorClock();
+
+sharedIndicatorClock.setCalm(indicatorPace.calm());
+indicatorPace.subscribe(() => sharedIndicatorClock.setCalm(indicatorPace.calm()));
 
 /** Runs the clock for as long as an indicator bound to it is moving. */
 export function useRunningClock(clock: IndicatorClock, moving: boolean): void {
