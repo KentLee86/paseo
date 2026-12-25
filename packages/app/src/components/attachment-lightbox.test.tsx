@@ -100,6 +100,7 @@ vi.mock("@/components/zoomable-viewport/image", () => ({
         "data-testid": `${String(props.testID)}-image`,
         "data-source": props.uri,
         "data-min-scale": props.minScale,
+        "data-pan-mode": props.panMode,
         role: "img",
       },
       actions.map((action) =>
@@ -227,6 +228,7 @@ describe("AttachmentLightbox", () => {
     const image = queryByTestId("attachment-lightbox-image")!;
     const filmstrip = queryByTestId("test-filmstrip")!;
     expect(Number(image.getAttribute("data-min-scale"))).toBeLessThan(1);
+    expect(image.getAttribute("data-pan-mode")).toBe("free");
     expect(stage.contains(image)).toBe(true);
     expect(stage.contains(filmstrip)).toBe(false);
     expect(stage.parentElement).toBe(filmstrip.parentElement);
