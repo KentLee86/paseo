@@ -117,8 +117,8 @@ describe("native chat outline entry point", () => {
     platform.OS = "android";
     selectionAsync.mockClear();
     const activePrompt = createActivePromptPublisher();
-    activePrompt.publish(3);
-    const entries = Array.from({ length: 5 }, (_, i) => ({
+    activePrompt.publish(4);
+    const entries = Array.from({ length: 7 }, (_, i) => ({
       ...prompts[0],
       seq: i + 1,
       preview: `Prompt ${i + 1}`,
@@ -134,13 +134,15 @@ describe("native chat outline entry point", () => {
     );
     const current = () => within(screen.getByTestId("mobile-chat-outline-current"));
     expect(screen.getByText("Prompt 2")).toBeTruthy();
-    expect(current().getByText("Prompt 3")).toBeTruthy();
-    expect(screen.getByText("Prompt 4")).toBeTruthy();
-    expect(screen.queryByText("Prompt 5")).toBeNull();
+    expect(current().getByText("Prompt 4")).toBeTruthy();
+    expect(screen.getByText("Prompt 6")).toBeTruthy();
+    expect(screen.queryByText("Prompt 7")).toBeNull();
+    expect(screen.getByText("2026-12-05")).toBeTruthy();
+    expect(current().getByText("12-05")).toBeTruthy();
 
     act(() => gestures.begin());
     expect(screen.getByText("Prompt 1")).toBeTruthy();
-    expect(screen.getByText("Prompt 5")).toBeTruthy();
+    expect(screen.getByText("Prompt 7")).toBeTruthy();
     expect(selectionAsync).not.toHaveBeenCalled();
 
     act(() => {
@@ -154,21 +156,21 @@ describe("native chat outline entry point", () => {
       gestures.update({ translationY: -40 });
       gestures.update({ translationY: -71 });
     });
-    expect(jump.mock.calls).toEqual([[2]]);
+    expect(jump.mock.calls).toEqual([[3]]);
     expect(selectionAsync).toHaveBeenCalledTimes(1);
-    expect(current().getByText("Prompt 2")).toBeTruthy();
+    expect(current().getByText("Prompt 3")).toBeTruthy();
 
     act(() => {
-      gestures.update({ translationY: -72 });
+      gestures.update({ translationY: -108 });
       gestures.update({ translationY: -300 });
       gestures.finalize(null, true);
     });
-    expect(jump.mock.calls).toEqual([[2], [1]]);
+    expect(jump.mock.calls).toEqual([[3], [1]]);
     expect(selectionAsync).toHaveBeenCalledTimes(2);
     expect(current().getByText("Prompt 1")).toBeTruthy();
-    expect(screen.getByTestId("mobile-chat-outline-position").textContent).toBe("1 / 5");
-    act(() => activePrompt.publish(4));
-    expect(current().getByText("Prompt 4")).toBeTruthy();
+    expect(screen.getByTestId("mobile-chat-outline-position").textContent).toBe("1 / 7");
+    act(() => activePrompt.publish(5));
+    expect(current().getByText("Prompt 5")).toBeTruthy();
   });
 
   it.each([
