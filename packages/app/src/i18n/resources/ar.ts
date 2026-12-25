@@ -377,6 +377,9 @@ export const ar: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
+    quickDirections: en.agentStream.quickDirections,
+    quickActions: "إجراءات سريعة",
     empty: "ابدأ الدردشة مع هذا الوكيل...",
     scrollToBottom: "قم بالتمرير إلى الأسفل",
     historyLoadFailed: "تعذر تحميل سجل الوكيل",

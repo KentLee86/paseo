@@ -1,3 +1,4 @@
+import { useChatNavigation } from "@/quick-actions/use-chat-navigation";
 import {
   AdaptiveWorkspaceChrome,
   type WorkspaceCompactHeaderTabs,
@@ -2392,6 +2393,14 @@ function WorkspaceScreenContent({
   );
 
   // Shared by every handler below: these actions only exist on a focused workspace route.
+  useChatNavigation({
+    serverId: normalizedServerId,
+    workspaceId: normalizedWorkspaceId,
+    active: activeTab?.descriptor,
+    tabs,
+    enabled: isRouteFocused,
+    navigateToTabId: (tabId) => commands.tabs.reveal(tabId),
+  });
   const workspaceHandlerOptions = { enabled: isRouteFocused };
   useActionHandler(
     [
