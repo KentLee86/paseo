@@ -5,8 +5,10 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -168,6 +170,12 @@ internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     setMeasuredDimension((pillW + 2 * margin + 0.5f).toInt(), (pillH + 2 * margin + 0.5f).toInt())
+  }
+
+  /** 좌우 끝에 둔 알약을 끌 때 뒤로 가기 제스처가 먼저 잡지 않게 한다. */
+  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+    super.onLayout(changed, l, t, r, b)
+    if (Build.VERSION.SDK_INT >= 29) systemGestureExclusionRects = listOf(Rect(0, 0, r - l, b - t))
   }
 
   /** 화면 좌표의 알약(여백 제외) 경계. dump 용. */

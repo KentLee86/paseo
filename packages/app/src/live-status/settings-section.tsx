@@ -16,11 +16,18 @@ import {
   SettingsSection,
   SettingsSwitch,
 } from "@/components/settings";
+import { SteppedSlider } from "@/components/ui/stepped-slider";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { setLiveStatusActive } from "./index";
 import { askNotificationPermission } from "./notification-permission";
 import { pushConfigHint } from "./push-config-status";
 import { liveStatusCopyFor, type LiveStatusSettingsStrings } from "./strings";
+
+const OPACITY_OPTIONS = [20, 30, 40, 50, 60, 70, 80, 90, 100].map((percent) => ({
+  value: String(percent),
+  label: `${percent}%`,
+  testID: `live-status-opacity-${percent}`,
+}));
 
 interface NativeState {
   status: LiveStatusStatus;
@@ -93,6 +100,10 @@ export function LiveStatusSection({ native }: { native: LiveStatusNative }) {
   const setOverlay = useCallback((overlay: boolean) => applyConfig({ overlay }), [applyConfig]);
   const setShowInApp = useCallback(
     (showInApp: boolean) => applyConfig({ showInApp }),
+    [applyConfig],
+  );
+  const setOverlayOpacity = useCallback(
+    (percent: string) => applyConfig({ overlayOpacity: Number(percent) }),
     [applyConfig],
   );
   const setStartOnBoot = useCallback(
@@ -191,6 +202,21 @@ export function LiveStatusSection({ native }: { native: LiveStatusNative }) {
               testID="live-status-battery-row"
             />
           ) : null}
+          <SettingsRow
+            label={strings.overlayOpacityLabel}
+            hint={`${status.overlayOpacity}%`}
+            controlLayout="fill"
+            testID="live-status-opacity-row"
+          >
+            <SteppedSlider
+              options={OPACITY_OPTIONS}
+              value={String(status.overlayOpacity)}
+              onValueChange={setOverlayOpacity}
+              disabled={!overlayAvailable}
+              accessibilityLabel={strings.overlayOpacityLabel}
+              testID="live-status-opacity-slider"
+            />
+          </SettingsRow>
           <SettingsSwitch
             label={strings.showInAppLabel}
             value={status.showInApp}
