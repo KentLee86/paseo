@@ -177,6 +177,48 @@ describe("DictationStreamManager (provider-agnostic provider)", () => {
     return sttProvider;
   }
 
+  it("reads language on each recording, prompts in Korean by default, and preserves explicit overrides", async () => {
+    const provider = new FakeSttProvider(new FakeRealtimeSession());
+    let language: string | undefined = "en";
+    const manager = new DictationStreamManager({
+      logger: pino({ level: "silent" }),
+      emit: () => {},
+      sessionId: "same-connection",
+      stt: provider,
+      language: () => language,
+    });
+    try {
+      vi.stubEnv("PASEO_DICTATION_TRANSCRIPTION_PROMPT", undefined);
+      for (const code of ["en", "ko", "ko-KR", "fr", undefined]) {
+        language = code;
+        const id = code ?? "auto";
+        await manager.handleStart(id, "audio/pcm;rate=24000;bits=16");
+        expect(provider.lastLanguage).toBe(code);
+        if (code === "ko" || code === "ko-KR") {
+          expect(provider.lastPrompt).toContain("번역하지");
+        } else {
+          expect(provider.lastPrompt).toBeUndefined();
+        }
+        manager.handleCancel(id);
+      }
+      vi.stubEnv("PASEO_DICTATION_TRANSCRIPTION_PROMPT", "  custom  ");
+      language = "ko";
+      await manager.handleStart("custom", "audio/pcm;rate=24000;bits=16");
+      expect(provider.lastPrompt).toBe("custom");
+      manager.handleCancel("custom");
+
+      for (const blank of ["", "   "]) {
+        vi.stubEnv("PASEO_DICTATION_TRANSCRIPTION_PROMPT", blank);
+        language = "ko";
+        await manager.handleStart(`blank-${blank.length}`, "audio/pcm;rate=24000;bits=16");
+        expect(provider.lastPrompt).toBeUndefined();
+        manager.handleCancel(`blank-${blank.length}`);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("lets the provider detect the language when dictation language is unset", async () => {
     const sttProvider = await startWithResolvedDictationLanguage({});
 
