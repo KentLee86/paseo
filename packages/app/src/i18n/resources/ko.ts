@@ -2060,6 +2060,7 @@ export const ko: TranslationResources = {
     failed: "이전 기록을 불러올 수 없습니다",
   },
   imageAttachmentPicker: {
+    preparing: "사진 준비 중…",
     permissionTitle: "권한 필요",
     permissionMessage: "이미지를 첨부하려면 사진 라이브러리 접근을 허용해 주세요.",
     errorTitle: "오류",

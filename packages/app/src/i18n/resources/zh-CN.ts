@@ -2029,6 +2029,7 @@ export const zhCN: TranslationResources = {
     failed: "无法加载更早历史",
   },
   imageAttachmentPicker: {
+    preparing: "正在准备照片…",
     permissionTitle: "需要权限",
     permissionMessage: "请允许访问照片图库以附加图片。",
     errorTitle: "错误",

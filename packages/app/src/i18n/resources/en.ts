@@ -2063,6 +2063,7 @@ export const en = {
     failed: "Couldn't load older history",
   },
   imageAttachmentPicker: {
+    preparing: "Preparing photos…",
     permissionTitle: "Permission required",
     permissionMessage: "Please allow access to your photo library to attach images.",
     errorTitle: "Error",
