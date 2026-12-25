@@ -253,6 +253,7 @@ export const ar: TranslationResources = {
       accessibilityLabel: "وكيل الرسائل...",
       terminalAccessibilityLabel: "Terminal prompt",
       fullscreen: "ملء الشاشة",
+      imageQuality: { low: "صغيرة", standard: "عادية", original: "أصلية" },
       clearText: "مسح نص الرسالة",
       exitFullscreen: "الخروج من ملء الشاشة",
       focusHint: "{{shortcut}}للتركيز",

@@ -13,6 +13,7 @@ import type {
 import { defaultWorkspaceFileCache } from "@/attachments/workspace-file-cache";
 import { isRasterImageMimeType } from "@/attachments/file-types";
 import { attachmentBytesToBase64 } from "@/attachments/utils";
+import { canReduceImage } from "./image-quality";
 import { isAndroid } from "@/constants/platform";
 import { FILE_UPLOAD_MAX_BYTES } from "@/attachments/upload-limit";
 import { i18n } from "@/i18n/i18next";
@@ -299,6 +300,25 @@ export async function prepareImageAttachmentsForSend(input: {
     return {};
   }
 
+  const { images, client } = input;
+  if (isAndroid && images.some(canReduceImage)) {
+    return withRetainedAttachments(images, async () => {
+      const { imageQuality } = await import("./image-quality-preference");
+      const mode = await imageQuality.current();
+      if (mode === "original") return sendPreparedImages({ client, images });
+      const { withReducedImages } = await import("./reduce-image");
+      return withReducedImages(images, mode, (prepared) =>
+        sendPreparedImages({ client, images: prepared }),
+      );
+    });
+  }
+  return sendPreparedImages({ client, images });
+}
+
+async function sendPreparedImages(input: {
+  client: ImageSendClient;
+  images: readonly AttachmentMetadata[];
+}): Promise<PreparedImagePayload> {
   // COMPAT(uploadedImageAttachments): added in v0.18.2, remove gate after 2027-06-01.
   if (input.client.getLastServerInfoMessage()?.features?.uploadedImageAttachments === true) {
     const attachments = await uploadImageAttachments({
