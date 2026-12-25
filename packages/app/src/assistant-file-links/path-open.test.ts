@@ -247,3 +247,18 @@ it("keeps resolved file paths and independent terminal clicks until cancellation
   await last;
   expect(opened).toHaveLength(2);
 });
+
+it("opens known image paths without asking the daemon to list a directory", async () => {
+  await expect(
+    resolveInlinePathOpen({
+      file: "results/preview.JPG",
+      directory: "results",
+      workspaceRoot: "/repo",
+      client: {
+        async listDirectory() {
+          return {};
+        },
+      },
+    }),
+  ).resolves.toEqual({ kind: "file" });
+});
