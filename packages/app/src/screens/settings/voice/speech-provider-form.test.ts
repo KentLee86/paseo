@@ -1,3 +1,4 @@
+import { buildOpenAiModelOptions } from "./voice-settings";
 import { describe, expect, it } from "vitest";
 import type { SpeechSettingsPatch } from "@getpaseo/protocol/speech/rpc-schemas";
 import { openSpeechProviderForm, type SpeechProviderFormSnapshot } from "./speech-provider-form";
@@ -171,4 +172,12 @@ describe("speech provider form", () => {
       voiceMode: { tts: { provider: "openai", apiKey: "sk-test", voice: "nova" } },
     });
   });
+});
+
+it("offers gpt-transcribe only for speech input", () => {
+  const ids = buildOpenAiModelOptions("stt", "whisper-1").map((item) => item.value);
+  expect(ids).toContain("gpt-transcribe");
+  expect(ids).toContain("whisper-1");
+  expect(buildOpenAiModelOptions("tts", "tts-1").map((item) => item.value))
+    .not.toContain("gpt-transcribe");
 });
