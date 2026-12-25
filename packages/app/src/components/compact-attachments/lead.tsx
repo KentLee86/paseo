@@ -1,9 +1,12 @@
-import { useMemo } from "react";
+import { Image as Thumbnail, type ImageRef } from "expo-image";
+import { useMemo, useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { isAndroid } from "@/constants/platform";
 import type { AttachmentMetadata } from "@/attachments/types";
 import { useAttachmentPreviewUrl } from "@/attachments/use-attachment-preview-url";
+import { pathToFileUri } from "@/attachments/utils";
+import { requestThumbnail } from "./thumbnail";
 import type { AttachmentLead } from "./types";
 
 /** An attachment's leading glyph or image, in a square of `size`. */
@@ -21,6 +24,13 @@ export function AttachmentLeadView({
   }
   if (lead.metadata === null) {
     return <ImageLeadPlaceholder size={size} radius={radius} />;
+  }
+  if (isAndroid && lead.metadata.storageType === "native-file") {
+    // The general Android preview converts the whole file to Base64. Bypass it before mounting ImageLead.
+    const uri = pathToFileUri(lead.metadata.storageKey);
+    if (uri.startsWith("file://")) {
+      return <LocalThumbnail key={uri} uri={uri} size={size} radius={radius} />;
+    }
   }
   return <ImageLead metadata={lead.metadata} size={size} radius={radius} />;
 }
@@ -42,13 +52,19 @@ function ImageLead({
   if (!source) {
     return <ImageLeadPlaceholder size={size} radius={radius} />;
   }
-  const localAndroid =
-    isAndroid && metadata.storageType === "native-file" && source.uri.startsWith("file://");
+  return <Image source={source} style={{ width: size, height: size, borderRadius: radius }} />;
+}
+
+function LocalThumbnail({ uri, size, radius }: { uri: string; size: number; radius: number }) {
+  const [image, setImage] = useState<ImageRef | null>(null);
+  useEffect(() => requestThumbnail(uri, setImage), [uri]);
+  if (!image) return <ImageLeadPlaceholder size={size} radius={radius} />;
   return (
-    <Image
-      source={source}
-      fadeDuration={localAndroid ? 0 : undefined}
-      style={[{ width: size, height: size, borderRadius: radius }]}
+    <Thumbnail
+      source={image}
+      contentFit="cover"
+      transition={0}
+      style={{ width: size, height: size, borderRadius: radius }}
     />
   );
 }

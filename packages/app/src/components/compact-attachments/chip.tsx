@@ -39,7 +39,11 @@ export function AttachmentChip({
         accessibilityRole="button"
         accessibilityLabel={hidden ? undefined : entry.openLabel}
       >
-        <AttachmentLeadView lead={entry.lead} size={CHIP_LEAD_SIZE} radius={3} />
+        {hidden && entry.lead.type === "image" ? (
+          <View style={{ width: CHIP_LEAD_SIZE, height: CHIP_LEAD_SIZE }} />
+        ) : (
+          <AttachmentLeadView lead={entry.lead} size={CHIP_LEAD_SIZE} radius={3} />
+        )}
         <Text style={styles.title} numberOfLines={1} ellipsizeMode="middle">
           {entry.title}
         </Text>
