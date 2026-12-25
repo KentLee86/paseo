@@ -58,7 +58,7 @@ vi.mock("react-native-unistyles", () => ({
   useUnistyles: () => ({ theme }),
 }));
 
-const platform = vi.hoisted(() => ({ isWeb: true, isNative: false }));
+const platform = vi.hoisted(() => ({ isWeb: true, isNative: false, isAndroid: false }));
 vi.mock("@/constants/platform", () => platform);
 
 vi.mock("react-i18next", () => ({
@@ -240,6 +240,24 @@ describe("AttachmentLightbox", () => {
     expect(image?.getAttribute("data-source")).toBe("blob:preview");
   });
 
+  it("opens an Android photo from the managed file without a Base64 preview", () => {
+    platform.isAndroid = true;
+    try {
+      const metadata = {
+        ...imageMetadata,
+        storageType: "native-file" as const,
+        storageKey: "/cache/photo.jpg",
+      };
+      render(<AttachmentLightbox source={{ type: "attachment", metadata }} onClose={vi.fn()} />);
+      expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe(
+        "file:///cache/photo.jpg",
+      );
+      expect(useAttachmentPreviewUrlMock).toHaveBeenLastCalledWith(null);
+    } finally {
+      platform.isAndroid = false;
+    }
+  });
+
   it("renders a direct timeline image without resolving attachment storage", () => {
     render(<AttachmentLightbox source={assistantImageSource} onClose={vi.fn()} />);
 
@@ -274,7 +292,11 @@ describe("AttachmentLightbox", () => {
       const source: ImageLightboxSource =
         index === 1 ? attachmentSource : { type: "uri", uri: `blob:image-${index}` };
       return (
-        <AttachmentLightbox source={source} onClose={onClose} gallery={{ index, count: 3, select }} />
+        <AttachmentLightbox
+          source={source}
+          onClose={onClose}
+          gallery={{ index, count: 3, select }}
+        />
       );
     }
     const previous = () => queryByTestId("attachment-lightbox-previous")!;
@@ -290,7 +312,9 @@ describe("AttachmentLightbox", () => {
     click(next());
     expect(position()).toBe("3 / 3");
     expect(next().getAttribute("aria-disabled")).toBe("true");
-    expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe("blob:image-2");
+    expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe(
+      "blob:image-2",
+    );
     click(previous());
     expect(position()).toBe("2 / 3");
     expect(onClose).not.toHaveBeenCalled();

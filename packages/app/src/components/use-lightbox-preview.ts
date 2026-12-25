@@ -1,3 +1,5 @@
+import { isAndroid } from "@/constants/platform";
+import { pathToFileUri } from "@/attachments/utils";
 import { useEffect, useMemo, useState } from "react";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createAssistantImageAcquisitionCache } from "@/assistant-image/acquisition-cache";
@@ -63,9 +65,13 @@ export function useLightboxPreview(source: ImageLightboxSource | null): Attachme
     return () => { current = false; retained.release(); };
   }, [acquisition]);
   const fileResult = result?.key === acquisition?.key ? result : null;
-  const preview = useAttachmentPreviewUrl(
-    source?.type === "attachment" ? source.metadata : uploaded ?? fileResult?.metadata ?? null,
-  );
+  const metadata = source?.type === "attachment" ? source.metadata : uploaded ?? fileResult?.metadata ?? null;
+  // Local user photos can be decoded by Android directly, without a Base64 copy in Hermes.
+  const local = isAndroid && (source?.type === "attachment" || source?.type === "upload") &&
+    metadata?.storageType === "native-file" ? pathToFileUri(metadata.storageKey) : null;
+  const direct = local?.startsWith("file://") ? local : null;
+  const preview = useAttachmentPreviewUrl(direct ? null : metadata);
+  if (direct) return { status: "ready", url: direct };
   if (source?.type === "uri") return { status: "ready", url: source.uri };
   if (source?.type === "unavailable" || fileResult?.metadata === null) return unavailable;
   return preview;
