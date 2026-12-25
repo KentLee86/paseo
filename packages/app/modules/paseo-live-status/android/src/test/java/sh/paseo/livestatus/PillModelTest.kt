@@ -17,7 +17,7 @@ class PillModelTest {
     assertEquals(PillMode.CLEAR, pillModel(Fixtures.snapshot("empty"), Freshness.REFRESHING, 0, s).mode)
     val d = pillModel(Fixtures.snapshot("decision"), Freshness.LIVE, 0, s)
     assertEquals(PillMode.DECISION, d.mode)
-    assertEquals("권한 요청 · paseo-patch", d.headline)
+    assertEquals("플로팅 창 POC · 권한 요청", d.headline)
     assertEquals("srv-gtr9|agent-paseo-patch", d.topDecisionKey)
   }
 

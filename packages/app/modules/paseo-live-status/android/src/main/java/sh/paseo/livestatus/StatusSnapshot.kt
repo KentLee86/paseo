@@ -23,6 +23,16 @@ data class StatusItem(
   val since: Long,
 )
 
+/**
+ * 행의 보조 글: 프로젝트. 컴퓨터는 같은 이름의 프로젝트가 다른 컴퓨터에도 있어 구별이 안 될 때만 붙인다.
+ * 프로젝트가 비면 컴퓨터를 쓴다.
+ */
+fun placeLabel(item: StatusItem, all: List<StatusItem>): String {
+  val ambiguous = all.any { it.project == item.project && it.serverId != item.serverId }
+  return listOf(item.project, if (ambiguous || item.project.isBlank()) item.host else "")
+    .filter { it.isNotBlank() }.joinToString(" · ")
+}
+
 data class HostsSummary(val total: Int, val online: Int)
 
 data class StatusCounts(val decision: Int, val review: Int, val running: Int) {

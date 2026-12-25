@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 다크 팔레트. 값은 packages/app/src/styles/theme.ts 의 darkTheme 토큰(주석의 이름)과 같아야 한다.
+     어긋나면 src/live-status/native-colors.test.ts 가 실패한다. 짝: res/values/livestatus_colors.xml -->
+<resources>
+  <!-- Paseo 채팅 상태 점(src/utils/status-dot-color.ts): 결정·실패·완료(검토)·실행/대기 -->
+  <color name="livestatus_decide">#FFDB932E</color> <!-- statusDotWarning -->
+  <color name="livestatus_error">#FFF7796D</color> <!-- statusDotDanger -->
+  <color name="livestatus_review">#FF35C264</color> <!-- statusDotSuccess -->
+  <color name="livestatus_running">#FF5CAAF6</color> <!-- statusDotRunning -->
+  <!-- 같은 상태의 작은 글자. 라이트의 점 색은 글자 대비(4.5:1)에 못 미쳐 status* 를 쓴다 -->
+  <color name="livestatus_decide_text">#FFDB932E</color> <!-- statusDotWarning -->
+  <color name="livestatus_error_text">#FFF7796D</color> <!-- statusDotDanger -->
+  <color name="livestatus_review_text">#FF35C264</color> <!-- statusDotSuccess -->
+  <!-- 글자와 바탕 -->
+  <color name="livestatus_ink">#FFFAFAFA</color> <!-- foreground -->
+  <color name="livestatus_muted">#FFA1A5A4</color> <!-- foregroundMuted -->
+  <color name="livestatus_dim">#FF717574</color> <!-- foregroundExtraMuted -->
+  <color name="livestatus_on_mark">#FF181B1A</color> <!-- surface0 -->
+  <color name="livestatus_panel_solid">#FF1E2120</color> <!-- surface1 -->
+  <color name="livestatus_panel2">#FF272A29</color> <!-- surface2 -->
+  <color name="livestatus_line">#FF434645</color> <!-- surface3 -->
+  <!-- 위젯 전용 반투명 -->
+  <color name="livestatus_panel">#D71E2120</color> <!-- surface1 84% -->
+  <color name="livestatus_tile">#10FAFAFA</color> <!-- foreground 6% -->
+  <color name="livestatus_tile_alert">#33DB932E</color> <!-- statusDotWarning 20% -->
+</resources>

@@ -47,9 +47,9 @@
       android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
       android:orientation="vertical" android:layout_marginTop="6dp">
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="3dp"
-        android:text="paseo-patch · 플로팅 창 POC" android:textColor="@color/livestatus_ink" android:textSize="12.5sp" android:textStyle="bold" android:maxLines="1" />
+        android:text="플로팅 창 POC" android:textColor="@color/livestatus_ink" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" />
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="권한 요청: adb install · gtr9" android:textColor="@color/livestatus_muted" android:textSize="11.5sp" android:maxLines="1" />
+        android:text="권한 요청: adb install · paseo-patch" android:textColor="@color/livestatus_muted" android:textSize="12sp" android:maxLines="1" />
   </LinearLayout>
   <TextView android:id="@+id/ls_footer"
       android:layout_width="match_parent" android:layout_height="wrap_content"
