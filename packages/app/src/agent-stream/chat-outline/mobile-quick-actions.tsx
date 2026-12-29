@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, ArrowUp, Copy, MessageSquarePlus, Plus, X } from "lucide-react-native";
@@ -9,7 +9,11 @@ import { Button } from "@/components/ui/button";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import type { Theme } from "@/styles/theme";
-import { resolveQuickDirection, type QuickDirection } from "./mobile-outline-model";
+import {
+  quickActionPosition,
+  resolveQuickDirection,
+  type QuickDirection,
+} from "./mobile-outline-model";
 
 const glyphColor = (theme: Theme) => ({ color: theme.colors.foreground });
 const entries = [
@@ -73,6 +77,11 @@ export function MobileQuickActions({
   onCopyAgentId: () => void;
 }) {
   const { t } = useTranslation();
+  const [paneWidth, setPaneWidth] = useState(0);
+  const measurePane = useStableEvent((event: LayoutChangeEvent) =>
+    setPaneWidth(event.nativeEvent.layout.width),
+  );
+  const { inset, lift } = quickActionPosition(paneWidth);
   const [open, setOpen] = useState(false);
   const [aimed, setAimed] = useState<QuickDirection | null>(null);
   const direction = useRef<QuickDirection | null>(null);
@@ -121,7 +130,7 @@ export function MobileQuickActions({
   );
   const title = t("agentStream.quickActions");
   return (
-    <View pointerEvents="box-none" style={styles.root}>
+    <View pointerEvents="box-none" style={styles.root} onLayout={measurePane}>
       {open ? (
         <>
           <PressHighlight
@@ -131,7 +140,7 @@ export function MobileQuickActions({
             style={styles.backdrop}
           />
           <View
-            style={[styles.card, { bottom: bottom + 55 }]}
+            style={[styles.card, { bottom: bottom + lift + 55 }]}
             testID="mobile-chat-quick-actions-menu"
           >
             <Text style={styles.title}>{title}</Text>
@@ -146,7 +155,12 @@ export function MobileQuickActions({
           </View>
         </>
       ) : null}
-      <View style={[styles.trigger, { bottom }]}>
+      <View
+        style={[
+          styles.trigger,
+          { bottom: bottom + lift, marginRight: inset, opacity: open ? 1 : 0.72 },
+        ]}
+      >
         <GestureDetector gesture={pan}>
           <View collapsable={false}>
             <Button
@@ -180,6 +194,7 @@ const styles = StyleSheet.create((theme) => ({
     position: "absolute",
     right: theme.spacing[3],
     width: 250,
+    maxWidth: "92%",
     padding: theme.spacing[2],
     backgroundColor: theme.colors.surface2,
     borderRadius: theme.borderRadius.xl,
