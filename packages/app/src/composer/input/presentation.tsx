@@ -1,5 +1,5 @@
 import { useCallback, useMemo, type ReactNode, type Ref } from "react";
-import { View, type ViewProps } from "react-native";
+import { Pressable, View, type ViewProps } from "react-native";
 import Maximize2 from "lucide-react-native/icons/maximize-2";
 import Minimize2 from "lucide-react-native/icons/minimize-2";
 import X from "lucide-react-native/icons/x";
@@ -14,7 +14,7 @@ import {
   TOOLBAR_CONTROL_SIZES,
   type ControlSizing,
 } from "@/components/ui/control-geometry";
-import { StyleSheet } from "react-native-unistyles";
+import { StyleSheet, useUnistyles } from "react-native-unistyles";
 import { useComposerFullscreenExit } from "./fullscreen-exit";
 import { resolveGlyphRailOffset } from "./state";
 
@@ -66,6 +66,7 @@ export function ComposerInputPresentation({
   overlay: ReactNode;
 }) {
   const { t } = useTranslation();
+  const { theme } = useUnistyles();
   // A retained tab keeps its fullscreen editor mounted while hidden; the global exit
   // action (Escape, hardware back) belongs only to the pane the user is in.
   const { isActiveComposer } = useComposerKeyboardScope();
@@ -83,11 +84,27 @@ export function ComposerInputPresentation({
     (color: string) => <Minimize2 color={color} size={glyphSize} />,
     [glyphSize],
   );
-  const clearIcon = useCallback((color: string) => <X color={color} size={glyphSize} />, [glyphSize]);
   // Fullscreen and clear controls share the text rail; the toolbar disc owns its separate corner inset.
-  const actionRailStyle = useMemo(() => [styles.actionRail, { right: railOffset }], [railOffset]);
+  const actionRailStyle = useMemo(
+    () => [styles.actionRail, { right: railOffset }],
+    [railOffset],
+  );
   const exitStyle = useMemo(() => [styles.iconButton, { marginRight: railOffset }], [railOffset]);
   const hasInlineRailActions = (showFullscreenButton || (showClearButton && onClear)) && !fullscreen;
+  const clearButtonNode =
+    showClearButton && onClear ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("providerCatalog.clearSearch")}
+        testID="composer-clear-button"
+        onPointerDown={keepEditorFocused}
+        onPress={onClear}
+        hitSlop={6}
+        style={({ pressed }) => [styles.clearButton, pressed && styles.clearButtonPressed]}
+      >
+        <X color={theme.colors.foregroundMuted} size={14} strokeWidth={2.25} />
+      </Pressable>
+    ) : null;
   return (
     <View
       ref={exitScopeRef}
@@ -96,21 +113,7 @@ export function ComposerInputPresentation({
     >
       {fullscreen ? (
         <View style={styles.exitRow}>
-          {showClearButton && onClear ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              accessibilityLabel={t("settings.keyboardShortcuts.actions.clear")}
-              testID="composer-clear-button"
-              onPointerDown={keepEditorFocused}
-              onPress={onClear}
-              style={styles.iconButton}
-              leftIcon={clearIcon}
-              hitSlop={4}
-            >
-              {null}
-            </Button>
-          ) : null}
+          {clearButtonNode}
           <Button
             variant="ghost"
             size="sm"
@@ -152,21 +155,7 @@ export function ComposerInputPresentation({
                     {null}
                   </Button>
                 ) : null}
-                {showClearButton && onClear ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    accessibilityLabel={t("settings.keyboardShortcuts.actions.clear")}
-                    testID="composer-clear-button"
-                    leftIcon={clearIcon}
-                    onPointerDown={keepEditorFocused}
-                    onPress={onClear}
-                    style={styles.iconButton}
-                    hitSlop={4}
-                  >
-                    {null}
-                  </Button>
-                ) : null}
+                {clearButtonNode}
               </View>
             ) : null}
           </View>
@@ -198,9 +187,21 @@ const styles = StyleSheet.create((theme) => ({
   actionRail: {
     position: "absolute",
     top: 0,
+    width: TOOLBAR_CONTROL_HEIGHT,
     flexDirection: "column",
     alignItems: "center",
     gap: 8,
+  },
+  clearButton: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: theme.colors.surface2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  clearButtonPressed: {
+    backgroundColor: theme.colors.surface3,
   },
   fullscreen: {
     flex: 1,
