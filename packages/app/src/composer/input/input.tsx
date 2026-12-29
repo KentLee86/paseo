@@ -53,6 +53,8 @@ import {
   resolveComposerLeadingEdge,
 } from "@/composer/input/toolbar-rails";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
+import X from "lucide-react-native/icons/x";
+import { Button } from "@/components/ui/button";
 import Mic from "lucide-react-native/icons/mic";
 import MicOff from "lucide-react-native/icons/mic-off";
 import CornerDownLeft from "lucide-react-native/icons/corner-down-left";
@@ -115,6 +117,7 @@ import {
   resolveVoiceTooltipText,
 } from "./labels";
 import {
+  shouldShowClearText,
   applyDictationTranscript,
   computeCanStartDictation,
   resolveAlternateSendAction,
@@ -2210,6 +2213,23 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       ],
       [controlSizing, leadingEdge, trailingEdge],
     );
+    const showClearText = shouldShowClearText({
+      android: Platform.OS === "android",
+      chat: inputMode === "chat",
+      hasLiveText,
+      readOnly,
+      disabled,
+      isSubmitLoading,
+      showOverlay,
+      isDictating,
+      isRealtimeVoiceForCurrentAgent,
+      isFullscreen,
+    });
+    const clearIcon = useCallback((color: string) => <X color={color} size={20} />, []);
+    const clearText = useCallback(() => {
+      replaceText("");
+      setRenderedLines(1);
+    }, [replaceText, setRenderedLines]);
     const toolbar = useMemo(
       () => (
         <>
@@ -2239,6 +2259,17 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             {!isFullscreen && (
               <View style={styles.rightButtonGroup}>
                 {beforeVoiceContent}
+                {showClearText ? (
+                  <Button
+                    testID="composer-clear-text"
+                    accessibilityLabel={t("composer.input.clearText")}
+                    variant="ghost"
+                    size="sm"
+                    style={styles.clearButton}
+                    leftIcon={clearIcon}
+                    onPress={clearText}
+                  />
+                ) : null}
                 <VoiceButtonTooltip
                   visible={mode.showVoice}
                   onVoicePress={handleVoicePress}
@@ -2269,6 +2300,9 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         t,
         leftContent,
         beforeVoiceContent,
+        showClearText,
+        clearIcon,
+        clearText,
         mode.showVoice,
         showOverlay,
         dictationStartError,
@@ -2368,11 +2402,12 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
           )}
           onEnter={enterFullscreen}
           showClearButton={Boolean(
+            Platform.OS !== "android" &&
             props.onClear &&
-              !readOnly &&
-              !disabled &&
-              !showOverlay &&
-              (hasLiveText || attachments.length > 0),
+            !readOnly &&
+            !disabled &&
+            !showOverlay &&
+            (hasLiveText || attachments.length > 0),
           )}
           onClear={props.onClear}
           overlay={voiceOverlay}
@@ -2502,6 +2537,12 @@ const styles = StyleSheet.create((theme: Theme) => ({
     height: TOOLBAR_DISC_SIZE,
     alignItems: "center",
     justifyContent: "center",
+  },
+  clearButton: {
+    ...toolbarSlot(),
+    marginHorizontal: theme.spacing[1],
+    padding: 0,
+    borderRadius: theme.borderRadius.full,
   },
   voiceButton: {
     ...toolbarSlot(),
