@@ -2,6 +2,9 @@ package sh.paseo.livestatus
 
 import android.content.Context
 import android.content.SharedPreferences
+import io.github.kentlee86.floatingoverlay.android.EdgeStashPrefs
+import io.github.kentlee86.floatingoverlay.core.OverlayState
+import io.github.kentlee86.floatingoverlay.core.StashStyle
 import java.net.URI
 import sh.paseo.livestatus.push.WatchConfig
 
@@ -13,6 +16,8 @@ data class LiveStatusConfig(
   val startOnBoot: Boolean,
   /** 플로팅 창 불투명도(%). */
   val overlayOpacity: Int = 100,
+  /** 가장자리 숨김 모양("peek" | "handle"). */
+  val overlayStashStyle: String = StashStyle.PEEK.storageValue,
 )
 
 /**
@@ -36,6 +41,7 @@ internal object LiveStatusPrefs {
   const val FILE = "paseo_live_status"
   private val CONFIG_KEYS = setOf("enabled", "overlay", "showInApp", "startOnBoot")
   private val OPACITY = 20..100
+  private val STASH_STYLES = setOf(StashStyle.PEEK.storageValue, StashStyle.HANDLE.storageValue)
   private val DEFAULTS = LiveStatusConfig(enabled = false, overlay = true, showInApp = false, startOnBoot = true)
 
   fun sp(ctx: Context): SharedPreferences = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -49,6 +55,8 @@ internal object LiveStatusPrefs {
       showInApp = sp.getBoolean("showInApp", DEFAULTS.showInApp),
       startOnBoot = sp.getBoolean("startOnBoot", DEFAULTS.startOnBoot),
       overlayOpacity = sp.getInt("overlayOpacity", DEFAULTS.overlayOpacity).coerceIn(OPACITY),
+      overlayStashStyle = sp.getString("overlayStashStyle", DEFAULTS.overlayStashStyle)
+        ?.takeIf { it in STASH_STYLES } ?: DEFAULTS.overlayStashStyle,
     )
   }
 
@@ -60,6 +68,7 @@ internal object LiveStatusPrefs {
     for ((k, v) in patch) {
       if (k in CONFIG_KEYS && v is Boolean) e.putBoolean(k, v)
       if (k == "overlayOpacity" && v is Number && !v.toDouble().isNaN()) e.putInt(k, v.toInt().coerceIn(OPACITY))
+      if (k == "overlayStashStyle" && v is String && v in STASH_STYLES) e.putString(k, v)
     }
     e.commit()
   }
@@ -83,20 +92,41 @@ internal object LiveStatusPrefs {
     return ok
   }
 
+  fun readOverlayState(ctx: Context, bucket: String): OverlayState? = readOverlayState(sp(ctx), bucket)
+
+  /** 알약 위치와 가장자리 숨김 상태. 가장자리에만 붙던 버전의 `edge` 값도 읽는다. */
+  fun readOverlayState(sp: SharedPreferences, bucket: String): OverlayState? = EdgeStashPrefs.readState(
+    prefs = sp,
+    xKey = "pos.$bucket.x",
+    yKey = "pos.$bucket.y",
+    stashKey = "pos.$bucket.stash",
+    legacyEdgeKey = "pos.$bucket.edge",
+    defaultX = 1f,
+    defaultY = 0.3f,
+  )
+
+  fun writeOverlayState(ctx: Context, bucket: String, state: OverlayState) = writeOverlayState(sp(ctx), bucket, state)
+
+  fun writeOverlayState(sp: SharedPreferences, bucket: String, state: OverlayState) {
+    EdgeStashPrefs.writeState(
+      prefs = sp,
+      xKey = "pos.$bucket.x",
+      yKey = "pos.$bucket.y",
+      stashKey = "pos.$bucket.stash",
+      state = state,
+      legacyEdgeKey = "pos.$bucket.edge",
+    )
+  }
+
   fun readPos(ctx: Context, bucket: String): Pair<Float, Float>? = readPos(sp(ctx), bucket)
 
-  /** 알약 위치(x, y). 움직일 수 있는 범위 안의 비율 0~1. 가장자리에만 붙던 버전의 `edge` 값도 읽는다. */
-  fun readPos(sp: SharedPreferences, bucket: String): Pair<Float, Float>? {
-    val y = sp.getFloat("pos.$bucket.y", 0.3f)
-    if (sp.contains("pos.$bucket.x")) return sp.getFloat("pos.$bucket.x", 1f) to y
-    val edge = sp.getString("pos.$bucket.edge", null) ?: return null
-    return (if (edge == "left") 0f else 1f) to y
-  }
+  fun readPos(sp: SharedPreferences, bucket: String): Pair<Float, Float>? =
+    readOverlayState(sp, bucket)?.let { it.xFrac to it.yFrac }
 
   fun writePos(ctx: Context, bucket: String, xFrac: Float, yFrac: Float) = writePos(sp(ctx), bucket, xFrac, yFrac)
 
   fun writePos(sp: SharedPreferences, bucket: String, xFrac: Float, yFrac: Float) {
-    sp.edit().putFloat("pos.$bucket.x", xFrac).putFloat("pos.$bucket.y", yFrac).remove("pos.$bucket.edge").apply()
+    writeOverlayState(sp, bucket, OverlayState(xFrac, yFrac, stashedEdge = null))
   }
 
   // ---------- push(2단계). 운영 빌드는 JS 의 setPushConfig(플러그인 RPC 응답)로만 켠다 ----------
