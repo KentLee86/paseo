@@ -57,6 +57,12 @@ class OverlayGeometryTest {
     assertEquals(24, r.left)
   }
 
+  @Test fun statusTextKeepsItsWidthBeforeProject() {
+    assertEquals(120, OverlayGeometry.placeMaxWidth(free = 200, detailWidth = 80))
+    assertEquals(60, OverlayGeometry.placeMaxWidth(free = 200, detailWidth = 190)) // 긴 상태 글: 30% 는 남긴다
+    assertEquals(0, OverlayGeometry.placeMaxWidth(free = -10, detailWidth = 50))
+  }
+
   @Test fun bucketNames() {
     assertEquals("compact-port", OverlayGeometry.bucket(411, false))
     assertEquals("large-land", OverlayGeometry.bucket(673, true))

@@ -55,7 +55,13 @@ export interface HostPublisherDeps {
   send(body: string): Promise<void>;
   clock: PublisherClock;
   log?(event: PublisherLogEvent): void;
+  /** How long a change waits for others before it is sent. */
   batchMs?: number;
+  /**
+   * The same wait for a change that asks nothing of the user: a chat started, moved on or finished.
+   * A new or settled decision or failure keeps `batchMs`. Defaults to `batchMs`.
+   */
+  calmBatchMs?: number;
   heartbeatMs?: number;
   retryMs?: readonly number[];
   authHoldMs?: number;
@@ -94,6 +100,12 @@ export function fnv1a32(text: string): string {
   return hash.toString(16).padStart(8, "0");
 }
 
+/** What must reach the phone soon: which chats wait for a decision or failed. */
+function urgentKeyOf(summary: Pick<HostSummaryV1, "c" | "i">): string {
+  const urgent = summary.i.filter((item) => item.g === "d" || item.k === "error");
+  return JSON.stringify([summary.c[0], urgent.map((item) => [item.a, item.k])]);
+}
+
 interface Hold {
   reason: "auth" | "rate-limit";
   delayMs: number;
@@ -121,6 +133,7 @@ function emptySnapshot(now: number): StatusSnapshot {
 export function createHostPublisher(deps: HostPublisherDeps): HostPublisher {
   const { clock } = deps;
   const batchMs = deps.batchMs ?? DEFAULT_BATCH_MS;
+  const calmBatchMs = Math.max(deps.calmBatchMs ?? batchMs, batchMs);
   const heartbeatMs = deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
   const retryMs = deps.retryMs ?? DEFAULT_RETRY_MS;
   const authHoldMs = deps.authHoldMs ?? DEFAULT_AUTH_HOLD_MS;
@@ -135,7 +148,11 @@ export function createHostPublisher(deps: HostPublisherDeps): HostPublisher {
   // Content of the last message ntfy accepted. Null before the first one and after the source
   // dropped out, so the next attempt publishes even if the content looks the same.
   let lastKey: string | null = null;
+  let lastUrgentKey: string | null = null;
   let batchTimer: unknown = null;
+  // The timer ends in a look at the state; false while it only waits for `calmDueAt`.
+  let batchLooks = false;
+  let calmDueAt = 0;
   let heartbeatTimer: unknown = null;
   let retryTimer: unknown = null;
   let retryReason: Reason | null = null;
@@ -213,6 +230,7 @@ export function createHostPublisher(deps: HostPublisherDeps): HostPublisher {
       return failure;
     }
     lastKey = key;
+    lastUrgentKey = urgentKeyOf(summary);
     published += 1;
     lastPublishedAt = summary.at;
     log({
@@ -231,6 +249,7 @@ export function createHostPublisher(deps: HostPublisherDeps): HostPublisher {
     const draft = build(now, false);
     if (!draft) {
       lastKey = null;
+      lastUrgentKey = null;
       log({ ev: "skip", seq, at: now, reason: "not-ready" });
       return;
     }
@@ -292,13 +311,41 @@ export function createHostPublisher(deps: HostPublisherDeps): HostPublisher {
     request("start");
   }
 
+  /** Unknown counts as urgent: before the first accepted message, or while the source is away. */
+  function isUrgentNow(now: number): boolean {
+    if (lastUrgentKey === null) return true;
+    const draft = build(now, false);
+    return draft === null || urgentKeyOf(draft) !== lastUrgentKey;
+  }
+
+  function armBatch(at: number, looks: boolean): void {
+    batchTimer = clearTimer(batchTimer);
+    batchLooks = looks;
+    batchTimer = clock.setTimeout(endBatch, at - clock.now());
+  }
+
+  // Reading the state walks every chat on the host, so a batch looks at most once per `batchMs`,
+  // however many changes come in.
+  function endBatch(): void {
+    batchTimer = null;
+    const now = clock.now();
+    if (now < calmDueAt && !isUrgentNow(now)) {
+      armBatch(calmDueAt, false);
+      return;
+    }
+    request("change");
+  }
+
   function notifyChange(): void {
-    if (!started || stopped || batchTimer !== null) return;
-    log({ ev: "change", seq, at: clock.now() });
-    batchTimer = clock.setTimeout(() => {
-      batchTimer = null;
-      request("change");
-    }, batchMs);
+    if (!started || stopped) return;
+    const now = clock.now();
+    if (batchTimer === null) {
+      calmDueAt = now + calmBatchMs;
+      log({ ev: "change", seq, at: now });
+    } else if (batchLooks) {
+      return;
+    }
+    armBatch(Math.min(now + batchMs, calmDueAt), true);
   }
 
   async function sendOff(): Promise<void> {

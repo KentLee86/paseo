@@ -19,10 +19,11 @@
           android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
           android:value="User-enabled always-on status of the user's own coding agent chats" />
     </service>
-    <!-- BOOT_COMPLETED 는 system UID 가 보내므로 비공개 수신기에도 온다(WorkManager RescheduleReceiver 와 같은 구성). -->
+    <!-- 둘 다 system 이 보내므로 비공개 수신기에도 온다(WorkManager RescheduleReceiver 와 같은 구성). -->
     <receiver android:name="sh.paseo.livestatus.BootReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
       </intent-filter>
     </receiver>
     <!-- 화면 꺼짐 감시 알람(setAndAllowWhileIdle, 앱 자신만 보낸다). -->

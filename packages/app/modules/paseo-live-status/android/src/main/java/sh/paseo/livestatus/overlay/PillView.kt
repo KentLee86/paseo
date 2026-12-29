@@ -24,8 +24,9 @@ import kotlin.math.min
 @SuppressLint("ViewConstructor")
 internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
   private sealed class Seg(val w: Float) {
+    /** 끊김 표시(회색 점). */
     class Dot(val color: Int, val size: Float) : Seg(size)
-    class Arc(val color: Int, val size: Float) : Seg(size)
+    class Status(val mark: Mark, val tint: Int?, w: Float) : Seg(w)
     class Text(val text: String, val paint: TextPaint, w: Float) : Seg(w)
     class Divider(val color: Int, w: Float) : Seg(w)
     class Gap(w: Float) : Seg(w)
@@ -55,7 +56,7 @@ internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
   private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
   private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
   private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+  private val marks = StatusMarkPainter(t)
   private val rect = RectF()
 
   private val handler = Handler(Looper.getMainLooper())
@@ -111,24 +112,20 @@ internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
       val s = n.toString()
       return Seg.Text(s, p, p.measureText(s))
     }
-    fun chipDot(color: Int, n: Int, numColor: Int, sizeDp: Float, dot: Float) {
+    fun chip(mark: Mark, n: Int, numColor: Int, sizeDp: Float, tint: Int? = null) {
       if (segs.isNotEmpty()) segs += Seg.Gap(gapChip)
-      segs += Seg.Dot(color, t.dp(dot)); segs += Seg.Gap(gapDot); segs += num(n, sizeDp, numColor)
-    }
-    fun chipArc(color: Int, n: Int, numColor: Int, sizeDp: Float) {
-      if (segs.isNotEmpty()) segs += Seg.Gap(gapChip)
-      segs += Seg.Arc(color, t.dp(9f)); segs += Seg.Gap(gapDot); segs += num(n, sizeDp, numColor)
+      segs += Seg.Status(mark, tint, t.dp(MARK_WIDTH.getValue(mark) * MARK_SCALE)); segs += Seg.Gap(gapDot); segs += num(n, sizeDp, numColor)
     }
     fun divider() { segs += Seg.Gap(t.dp(8f)); segs += Seg.Divider(t.line, t.dp(1f)); segs += Seg.Gap(t.dp(8f)) }
 
     when (m.mode) {
       PillMode.DECISION -> {
         pillH = t.dp(40f); padH = t.dp(14f); bgAlpha = 0.96f; contentAlpha = 1f
-        segs += Seg.Dot(t.decide, t.dp(9f)); segs += Seg.Gap(gapDot); segs += num(m.decision, 14f, t.decide)
+        chip(Mark.DECISION, m.decision, t.decideText, 14f)
         val tail = ArrayList<Seg>()
         val saved = ArrayList(segs); segs.clear()
-        if (m.review > 0) chipDot(t.review, m.review, t.ink, 13f, 8f)
-        if (m.running > 0) chipArc(t.running, m.running, t.runningText, 13f)
+        if (m.review > 0) chip(Mark.REVIEW, m.review, t.ink, 13f)
+        if (m.running > 0) chip(Mark.RUNNING, m.running, t.muted, 13f)
         tail += segs; segs.clear(); segs += saved
         val head = m.headline
         if (!head.isNullOrBlank()) {
@@ -145,12 +142,12 @@ internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
       }
       PillMode.NORMAL -> {
         pillH = t.dp(38f); padH = t.dp(14f); bgAlpha = 0.94f; contentAlpha = 1f
-        chipDot(t.review, m.review, t.ink, 14f, 8f)
-        if (m.running > 0) chipArc(t.running, m.running, t.runningText, 14f)
+        chip(Mark.REVIEW, m.review, t.ink, 14f)
+        if (m.running > 0) chip(Mark.RUNNING, m.running, t.muted, 14f)
       }
       PillMode.CLEAR -> {
         pillH = t.dp(36f); padH = t.dp(12f); bgAlpha = 0.80f; contentAlpha = 0.85f
-        chipArc(t.muted, m.running, t.muted, 14f)
+        chip(Mark.RUNNING, m.running, t.muted, 14f, tint = if (m.running == 0) t.dim else null)
       }
       PillMode.STALE -> {
         pillH = t.dp(36f); padH = t.dp(12f); bgAlpha = 0.80f; contentAlpha = 0.85f
@@ -188,17 +185,17 @@ internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
     val r = pillH / 2
     if (m.mode == PillMode.DECISION) {
       val p = pulse
-      val glowColor = blend(t.decide, t.pulse, p)
+      // 맥동은 굵기와 광채로만 한다. 색을 붉게 옮기면 Paseo 의 "실패" 색과 섞인다.
       glow.strokeWidth = t.dp(2f + p)
-      glow.color = glowColor
-      glow.setShadowLayer(t.dp(4f + 6f * p), 0f, 0f, withAlpha(glowColor, 0.35f + 0.4f * p))
+      glow.color = t.decide
+      glow.setShadowLayer(t.dp(4f + 6f * p), 0f, 0f, withAlpha(t.decide, 0.35f + 0.4f * p))
       canvas.drawRoundRect(rect, r, r, glow)
     }
     bg.color = withAlpha(t.panel, bgAlpha)
     canvas.drawRoundRect(rect, r, r, bg)
     if (m.mode == PillMode.DECISION) {
       border.strokeWidth = t.dp(2f + pulse)
-      border.color = blend(t.decide, t.pulse, pulse)
+      border.color = t.decide
     } else {
       border.strokeWidth = t.dp(1f)
       border.color = t.line
@@ -212,12 +209,7 @@ internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
     for (s in segs) {
       when (s) {
         is Seg.Dot -> { fill.color = withAlpha(s.color, contentAlpha); canvas.drawCircle(x + s.size / 2, cy, s.size / 2, fill) }
-        is Seg.Arc -> {
-          arcPaint.strokeWidth = t.dp(2f); arcPaint.color = withAlpha(s.color, contentAlpha)
-          val rr = s.size / 2 - arcPaint.strokeWidth / 2
-          rect.set(x + s.size / 2 - rr, cy - rr, x + s.size / 2 + rr, cy + rr)
-          canvas.drawArc(rect, -90f, 270f, false, arcPaint)
-        }
+        is Seg.Status -> marks.draw(canvas, s.mark, x + s.w / 2, cy, MARK_SCALE, contentAlpha, s.tint)
         is Seg.Text -> {
           val base = s.paint.color
           s.paint.color = withAlpha(base, contentAlpha)
@@ -244,10 +236,9 @@ internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
 
   private fun withAlpha(c: Int, a: Float) = Color.argb((Color.alpha(c) * a.coerceIn(0f, 1f)).toInt(), Color.red(c), Color.green(c), Color.blue(c))
 
-  private fun blend(a: Int, b: Int, p: Float): Int = Color.argb(
-    255,
-    (Color.red(a) + (Color.red(b) - Color.red(a)) * p).toInt(),
-    (Color.green(a) + (Color.green(b) - Color.green(a)) * p).toInt(),
-    (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * p).toInt(),
-  )
+  private companion object {
+    const val MARK_SCALE = 1.2f
+    /** 표시별 실제 폭(dp, 배율 전). 숫자와의 간격이 표시마다 같게 보이도록 한다. */
+    val MARK_WIDTH = mapOf(Mark.DECISION to 9f, Mark.REVIEW to 6f, Mark.RUNNING to StatusMarkPainter.RING)
+  }
 }

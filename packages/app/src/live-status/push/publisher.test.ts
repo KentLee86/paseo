@@ -446,3 +446,117 @@ describe("fnv1a32", () => {
     expect(fnv1a32("foobar")).toBe("bf9cf968");
   });
 });
+
+function sentAt(sent: readonly Sent[]): number[] {
+  return sent.map((entry) => entry.at);
+}
+
+describe("createHostPublisher with a longer wait for calm changes", () => {
+  const TIMING = { batchMs: 5000, calmBatchMs: 30_000 };
+  const decision = (id: string) => item(id, { group: "decision", kind: "question" });
+  const withDecision = (items: StatusItem[]): StatusSnapshot => ({
+    ...snapshotOf(items),
+    counts: {
+      decision: items.filter((entry) => entry.group === "decision").length,
+      review: 0,
+      running: items.filter((entry) => entry.group === "running").length,
+    },
+  });
+
+  async function started() {
+    const run = setup(TIMING);
+    run.publisher.start();
+    await run.clock.advanceTo(0);
+    return run;
+  }
+
+  it("collects starts and progress for the longer wait", async () => {
+    const { clock, sent, publisher, setState } = await started();
+    for (const at of [1000, 9000, 20_000]) {
+      await clock.advanceTo(at);
+      setState(snapshotOf([item("a1"), item("a2", { detail: `step ${at}` })]));
+      publisher.notifyChange();
+    }
+    await clock.advanceTo(60_000);
+    expect(sentAt(sent)).toEqual([0, 31_000]);
+    expect(sent[1].summary.i[1].d).toBe("step 20000");
+  });
+
+  it("sends a new decision after the short wait, taking the pending calm change along", async () => {
+    const { clock, sent, publisher, setState } = await started();
+    await clock.advanceTo(1000);
+    setState(withDecision([item("a1"), item("a2")]));
+    publisher.notifyChange();
+    await clock.advanceTo(10_000);
+    setState(withDecision([decision("a3"), item("a1"), item("a2")]));
+    publisher.notifyChange();
+    await clock.advanceTo(60_000);
+    expect(sentAt(sent)).toEqual([0, 15_000]);
+    expect(sent[1].summary.c).toEqual([1, 0, 2]);
+  });
+
+  it("sends a settled decision and a failure after the short wait", async () => {
+    const { clock, sent, publisher, setState } = await started();
+    setState(withDecision([decision("a1")]));
+    publisher.notifyChange();
+    await clock.advanceTo(10_000);
+    setState(withDecision([item("a1")]));
+    publisher.notifyChange();
+    await clock.advanceTo(20_000);
+    setState(withDecision([item("a1", { group: "review", kind: "error" })]));
+    publisher.notifyChange();
+    await clock.advanceTo(60_000);
+    expect(sentAt(sent)).toEqual([0, 5000, 15_000, 25_000]);
+  });
+
+  it("never pushes a calm batch back when an urgent change comes near its end", async () => {
+    const { clock, sent, publisher, setState } = await started();
+    setState(withDecision([item("a1"), item("a2")]));
+    publisher.notifyChange();
+    await clock.advanceTo(27_000);
+    setState(withDecision([decision("a1"), item("a2")]));
+    publisher.notifyChange();
+    await clock.advanceTo(60_000);
+    expect(sentAt(sent)).toEqual([0, 30_000]);
+  });
+
+  it("does not let a steady stream of changes hold a decision back", async () => {
+    const { clock, sent, publisher, setState } = await started();
+    setState(withDecision([decision("a1")]));
+    for (let at = 0; at <= 8000; at += 500) {
+      await clock.advanceTo(at);
+      publisher.notifyChange();
+    }
+    expect(sentAt(sent)).toEqual([0, 5000]);
+  });
+
+  it("reads the state at most once per short wait, however many changes come in", async () => {
+    let reads = 0;
+    const { clock, publisher } = setup({
+      ...TIMING,
+      collect: () => {
+        reads += 1;
+        return snapshotOf([item("a1")]);
+      },
+    });
+    publisher.start();
+    await clock.advanceTo(0);
+    reads = 0;
+    for (let at = 100; at <= 20_000; at += 100) {
+      await clock.advanceTo(at);
+      publisher.notifyChange();
+    }
+    expect(reads).toBeLessThanOrEqual(4);
+  });
+
+  it("uses the short wait after the source was away", async () => {
+    const { clock, sent, publisher, setState } = await started();
+    setState(null);
+    publisher.notifyChange();
+    await clock.advanceTo(10_000);
+    setState(snapshotOf([item("a1")]));
+    publisher.notifyChange();
+    await clock.advanceTo(60_000);
+    expect(sentAt(sent)).toEqual([0, 15_000]);
+  });
+});

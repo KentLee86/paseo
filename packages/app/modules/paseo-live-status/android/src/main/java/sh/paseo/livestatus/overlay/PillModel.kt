@@ -11,7 +11,7 @@ data class PillModel(
   val decision: Int,
   val review: Int,
   val running: Int,
-  /** DECISION 의 한 줄("권한 요청 · paseo-patch"). */
+  /** DECISION 의 한 줄("플로팅 창 POC · 권한 요청"). 폭이 모자라면 뒤(요청 종류)부터 잘린다. */
   val headline: String?,
   /** STALE 의 꼬리("12분" 또는 "열기"). */
   val tail: String?,
@@ -80,8 +80,8 @@ fun pillModel(s: StatusSnapshot, f: Freshness, staleMs: Long, strings: PillStrin
     )
     c.decision > 0 -> {
       val headline = topDecision?.let { item ->
-        val label = item.detail.substringBefore(':').trim().ifEmpty { item.title }
-        listOf(label, item.project).filter { it.isNotBlank() }.joinToString(" · ")
+        val request = item.detail.substringBefore(':').trim()
+        listOf(item.title.ifBlank { item.project }, request).filter { it.isNotBlank() }.joinToString(" · ")
       }
       PillModel(PillMode.DECISION, c.decision, c.review, c.running, headline, null, topKey, baseDesc)
     }

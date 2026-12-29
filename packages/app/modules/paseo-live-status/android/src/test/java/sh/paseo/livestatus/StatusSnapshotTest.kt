@@ -85,4 +85,16 @@ class StatusSnapshotTest {
     now += 200
     assertEquals(0, t.delayMs())
   }
+
+  @Test fun placeShowsHostOnlyWhenProjectIsAmbiguous() {
+    fun item(server: String, project: String) = StatusItem(server, "a-$server-$project", Group.RUNNING, "running", "t", project, "", "host-$server", 1)
+    val jobs1 = item("1", "jobs")
+    val jobs2 = item("2", "jobs")
+    val other = item("2", "codecad")
+    val all = listOf(jobs1, jobs2, other)
+    assertEquals("jobs · host-1", placeLabel(jobs1, all))
+    assertEquals("codecad", placeLabel(other, all))
+    assertEquals("jobs", placeLabel(jobs1, listOf(jobs1, other, item("1", "jobs"))))
+    assertEquals("host-2", placeLabel(item("2", ""), all))
+  }
 }

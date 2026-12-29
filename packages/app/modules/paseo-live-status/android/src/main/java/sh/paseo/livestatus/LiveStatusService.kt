@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
@@ -47,6 +48,8 @@ class LiveStatusService : Service() {
   private val lockSurfaces: List<StatusSurface> = listOf(NotificationSurface, WidgetSurface)
   private val throttle = FanoutThrottle(minIntervalMs = 300) { SystemClock.elapsedRealtime() }
   private var fgStarted = false
+  private var lastNight = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+  private var lastFontScale = Resources.getSystem().configuration.fontScale
   private var fgDeniedReason: String? = null
   private var lastLockContent: StatusSnapshot? = null
   private var fanouts = 0
@@ -261,6 +264,11 @@ class LiveStatusService : Service() {
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     overlay.onDisplayChanged()
+    // 위젯에 넘긴 색과 항목 줄 수는 그릴 때의 다크·라이트, 글꼴 배율로 정해진다. 둘 중 하나가 바뀌면 다시 그린다.
+    val night = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    if (night != lastNight || newConfig.fontScale != lastFontScale) WidgetSurface.renderNow(this, null)
+    lastNight = night
+    lastFontScale = newConfig.fontScale
   }
 
   override fun onDestroy() {

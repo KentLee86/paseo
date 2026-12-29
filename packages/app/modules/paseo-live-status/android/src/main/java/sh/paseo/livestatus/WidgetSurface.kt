@@ -80,52 +80,42 @@ object WidgetSurface : StatusSurface {
   }
 }
 
-/** 표시 모델 → RemoteViews. 크기별 고정 줄(0·2·5줄), 컬렉션 없음. */
+/** 표시 모델 → RemoteViews. 건수만(0줄)부터 [LockPresentation.MAX_LINES] 줄까지, 높이와 글꼴 배율에 맞는 줄 수를 고른다. 컬렉션 없음. */
 internal object WidgetRenderer {
-  enum class Size(val layout: Int, val maxRows: Int) {
-    SMALL(R.layout.livestatus_widget_small, 0),
-    MEDIUM(R.layout.livestatus_widget_medium, 2),
-    LARGE(R.layout.livestatus_widget_large, 5),
+  private const val SMALL_W = 100f
+  private const val SMALL_H = 40f
+  private const val ROWS_W = 180f
+
+  fun render(ctx: Context, p: LockPresentation, options: Bundle?): RemoteViews {
+    val fontScale = ctx.resources.configuration.fontScale
+    fun minHeight(rows: Int) = LockPresentation.widgetMinHeightDp(rows, fontScale)
+    val rowCounts = 1..LockPresentation.MAX_LINES
+    if (Build.VERSION.SDK_INT >= 31) {
+      return RemoteViews(rowCounts.associate { SizeF(ROWS_W, minHeight(it)) to one(ctx, p, it) } + (SizeF(SMALL_W, SMALL_H) to one(ctx, p, 0)))
+    }
+    val w = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 250
+    val h = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 110
+    return one(ctx, p, if (w >= ROWS_W) rowCounts.lastOrNull { h >= minHeight(it) } ?: 0 else 0)
   }
 
-  // dp. 줄 하나가 약 41dp, 숫자 타일 머리가 약 86dp. 2줄은 높이 180dp, 5줄은 300dp 부터 들어간다(API 34 VM 4×2 = 224dp).
-  private val SMALL_MIN = SizeF(100f, 40f)
-  private val MEDIUM_MIN = SizeF(180f, 180f)
-  private val LARGE_MIN = SizeF(180f, 300f)
-
-  fun render(ctx: Context, p: LockPresentation, options: Bundle?): RemoteViews =
-    if (Build.VERSION.SDK_INT >= 31) {
-      RemoteViews(mapOf(SMALL_MIN to one(ctx, p, Size.SMALL), MEDIUM_MIN to one(ctx, p, Size.MEDIUM), LARGE_MIN to one(ctx, p, Size.LARGE)))
-    } else {
-      val w = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 250
-      val h = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 110
-      one(
-        ctx, p,
-        when {
-          w >= LARGE_MIN.width && h >= LARGE_MIN.height -> Size.LARGE
-          w >= MEDIUM_MIN.width && h >= MEDIUM_MIN.height -> Size.MEDIUM
-          else -> Size.SMALL
-        },
-      )
-    }
-
-  private fun one(ctx: Context, p: LockPresentation, size: Size): RemoteViews {
-    val rv = RemoteViews(ctx.packageName, size.layout)
+  private fun one(ctx: Context, p: LockPresentation, maxRows: Int): RemoteViews {
+    val small = maxRows == 0
+    val rv = RemoteViews(ctx.packageName, if (small) R.layout.livestatus_widget_small else R.layout.livestatus_widget_medium)
     val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     rv.setOnClickPendingIntent(R.id.ls_root, PendingIntent.getActivity(ctx, 199, DeepLinks.appIntent(ctx), flags))
     val live = p.state == LockState.NORMAL
     val dim = ctx.getColor(R.color.livestatus_dim)
     fun numColor(n: Int, color: Int) = if (!live || n == 0) dim else ctx.getColor(color)
     val groups = listOf(
-      Triple(R.id.ls_decision_count, p.decision, R.color.livestatus_decide) to R.string.livestatus_label_decision,
-      Triple(R.id.ls_review_count, p.review, R.color.livestatus_review) to R.string.livestatus_label_review,
+      Triple(R.id.ls_decision_count, p.decision, R.color.livestatus_decide_text) to R.string.livestatus_label_decision,
+      Triple(R.id.ls_review_count, p.review, R.color.livestatus_review_text) to R.string.livestatus_label_review,
       Triple(R.id.ls_running_count, p.running, R.color.livestatus_ink) to R.string.livestatus_label_running,
     )
     val dotColors = listOf(R.color.livestatus_decide, R.color.livestatus_review, R.color.livestatus_running)
     groups.forEachIndexed { i, (g, labelRes) ->
       val (id, n, color) = g
       val label = ctx.getString(labelRes)
-      if (size == Size.SMALL) {
+      if (small) {
         val text = SpannableString("$label $n")
         text.setSpan(ForegroundColorSpan(if (live) ctx.getColor(dotColors[i]) else dim), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         text.setSpan(LocaleSpan(Locale.ENGLISH), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) // ● 가 CJK 전각 글꼴로 커지지 않게
@@ -136,7 +126,7 @@ internal object WidgetRenderer {
         rv.setTextColor(id, numColor(n, color))
       }
     }
-    if (size != Size.SMALL) {
+    if (!small) {
       listOf(R.id.ls_decision_label, R.id.ls_review_label, R.id.ls_running_label).forEachIndexed { i, id ->
         val label = SpannableString(ctx.getString(listOf(R.string.livestatus_label_decision, R.string.livestatus_label_review, R.string.livestatus_label_running)[i]))
         label.setSpan(ForegroundColorSpan(if (live) ctx.getColor(dotColors[i]) else dim), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -148,9 +138,9 @@ internal object WidgetRenderer {
         if (live && p.decision > 0) R.drawable.livestatus_tile_bg_alert else R.drawable.livestatus_tile_bg,
       )
     }
-    if (size.maxRows > 0) {
+    if (!small) {
       rv.removeAllViews(R.id.ls_rows)
-      val rows = if (p.detailFull && p.state != LockState.NO_SOURCE) p.rows.take(size.maxRows) else emptyList()
+      val rows = if (p.detailFull && p.state != LockState.NO_SOURCE) p.rows.take(maxRows) else emptyList()
       rows.forEachIndexed { i, r ->
         val row = RemoteViews(ctx.packageName, R.layout.livestatus_widget_row)
         val barColor = when {
@@ -161,7 +151,7 @@ internal object WidgetRenderer {
           else -> R.color.livestatus_running
         }
         row.setInt(R.id.ls_row_bar, "setBackgroundColor", ctx.getColor(barColor))
-        row.setTextViewText(R.id.ls_row_line1, r.line1)
+        row.setTextViewText(R.id.ls_row_line1, r.title)
         row.setTextViewText(R.id.ls_row_line2, r.line2)
         row.setOnClickPendingIntent(
           R.id.ls_row,

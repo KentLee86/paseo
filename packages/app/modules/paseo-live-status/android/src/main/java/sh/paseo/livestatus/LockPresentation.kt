@@ -1,7 +1,6 @@
 package sh.paseo.livestatus
 
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -20,19 +19,20 @@ enum class LockState { NORMAL, STALE, NO_SOURCE }
 
 data class Target(val serverId: String, val agentId: String)
 
+/** 알림 펼침 목록의 한 줄. 색 점 → 제목(굵게) → 보조 글(작게). */
+data class NotifLine(val dot: String, val title: String, val extra: String) {
+  val plain: String get() = "$dot $title" + (if (extra.isEmpty()) "" else "  $extra")
+}
+
 data class RowModel(
   val target: Target,
   val group: String,
   val isError: Boolean,
-  /** 알림 줄: "{detail} · {project}" (자른 뒤). */
-  val notifLine: String,
-  /** "14:30" | "12/20" | null(진행). */
-  val timeLabel: String?,
-  /** 위젯 1줄: "{project} · {title}". */
-  val line1: String,
-  /** 위젯 2줄: "{detail} · {host}". */
+  val notifLine: NotifLine,
+  /** 제목. 위젯 1줄·알림 버튼. */
+  val title: String,
+  /** 위젯 2줄: "{detail} · {프로젝트}". */
   val line2: String,
-  val project: String,
 )
 
 /** 스냅샷 → 알림·위젯 표시 모델. 순수 Kotlin(JVM 단위 테스트 대상). */
@@ -42,7 +42,10 @@ data class LockPresentation(
   val running: Int,
   val title: String,
   val text: String,
-  val bigText: String?,
+  /** 알림 펼침 목록. null 이면 목록 없음. */
+  val lines: List<NotifLine>?,
+  /** 목록에 못 들어간 건수 줄("외 2건"). */
+  val moreLine: String?,
   val subText: String?,
   val chip: String?,
   val accent: Accent,
@@ -59,6 +62,7 @@ data class LockPresentation(
   val signature: String,
 ) {
   val total: Int get() = decision + review + running
+  val bigText: String? get() = lines?.let { l -> (l.map { it.plain } + listOfNotNull(moreLine)).joinToString("\n") }
 
   /** 위젯 꼬리줄. 없으면 null. */
   fun widgetFooter(shownRows: Int): String? {
@@ -75,6 +79,12 @@ data class LockPresentation(
 
   companion object {
     const val MAX_LINES = 5
+    /**
+     * 위젯에 항목 [rows] 줄이 잘리지 않고 들어가는 최소 높이(dp). livestatus_widget_medium·row 의 치수에서 나온다:
+     * 고정 여백 40 + 타일·꼬리줄 글 67sp + 줄마다 여백 6 + 글 40sp. 글 높이는 한글 글꼴의 줄 높이를 잰 값에서 올림했다.
+     */
+    fun widgetMinHeightDp(rows: Int, fontScale: Float): Float = 40f + 67f * fontScale + rows * (6f + 40f * fontScale)
+
     const val WAITING_TITLE = "Paseo 연결 대기 중"
     const val WAITING_TEXT = "앱을 열면 진행 상황이 표시됩니다"
     const val WAITING_SHORT = "앱을 열면 표시됩니다"
@@ -100,11 +110,58 @@ data class LockPresentation(
       else -> kind
     }
 
+    /** Paseo 의 상태 색(호박·빨강·녹색·파랑)에 가장 가까운 이모지. 알림 제목은 글자색을 잃는 화면이 있어 이모지를 쓴다. */
     fun dot(group: String, isError: Boolean): String = when {
       isError -> "🔴"
       group == Group.DECISION -> "🟠"
-      group == Group.REVIEW -> "🔵"
-      else -> "🟢"
+      group == Group.REVIEW -> "🟢"
+      else -> "🔵"
+    }
+
+    /** 알림 한 줄에 들어가는 폭(한글 한 글자 = 1). 384dp 폭 화면·글꼴 1.0 기준. */
+    const val LINE_UNITS = 20f
+    private const val EXTRA_SCALE = 0.86f
+
+    /** 어림 글자 폭. 한글·한자·이모지 1, 공백 0.3, 그 밖(영문·숫자·기호) 0.58. */
+    internal fun widthUnits(s: String): Float =
+      s.codePoints().toArray().fold(0f) { w, cp -> w + charUnits(cp) }
+
+    private fun charUnits(cp: Int) = when {
+      cp == ' '.code -> 0.3f
+      cp >= 0x1100 -> 1f
+      else -> 0.58f
+    }
+
+    /** 폭 [max] 를 넘으면 뒤를 자르고 "…" 를 붙인다. */
+    internal fun clipUnits(s: String, max: Float): String {
+      if (widthUnits(s) <= max) return s
+      var used = charUnits('…'.code)
+      val out = StringBuilder()
+      for (cp in s.codePoints().toArray()) {
+        used += charUnits(cp)
+        if (used > max) break
+        out.appendCodePoint(cp)
+      }
+      return out.toString().trimEnd() + "…"
+    }
+
+    /**
+     * 알림 목록의 한 줄. 줄바꿈이 생기지 않게 [units] 안에서 자른다.
+     * 결정의 요청 종류와 "오류"는 1차 정보라 제목을 줄여서라도 남기고, 프로젝트는 제목이 다 들어가고 남을 때만 붙인다.
+     */
+    internal fun notifLine(item: StatusItem, project: String, units: Float): NotifLine {
+      val dot = dot(item.group, item.kind == "error")
+      val title = item.title.ifBlank { item.project }
+      val free = units - 1f - 0.3f
+      fun cost(extra: String) = 0.6f + widthUnits(extra) * EXTRA_SCALE
+      val state = when {
+        item.group == Group.DECISION -> kindLabel(item.kind)
+        item.kind == "error" -> "오류"
+        else -> ""
+      }
+      if (state.isNotEmpty()) return NotifLine(dot, clipUnits(title, free - cost(state)), state)
+      val fits = project.isNotBlank() && project != title && widthUnits(title) + cost(project) <= free
+      return NotifLine(dot, clipUnits(title, free), if (fits) project else "")
     }
 
     private fun n(x: Int) = if (x > 99) "99+" else "$x"
@@ -125,6 +182,8 @@ data class LockPresentation(
       enabled: Boolean = true,
       /** 마지막으로 LIVE 였던 벽시계 시각. STALE 의 "HH:mm 기준" 은 알약 꼬리와 같은 기준을 쓴다. 0 이면 updatedAt. */
       lastLiveMs: Long = 0L,
+      /** 시스템 글꼴 배율. 클수록 알림 한 줄에 들어가는 글자가 준다. */
+      fontScale: Float = 1f,
     ): LockPresentation {
       val state = if (s.updatedAt <= 0L) LockState.NO_SOURCE else stateOf(freshness)
       val d = s.counts.decision
@@ -132,35 +191,26 @@ data class LockPresentation(
       val g = s.counts.running
       val total = d + r + g
       val hhmm = SimpleDateFormat("HH:mm", Locale.KOREA).apply { timeZone = zone }
-      val md = SimpleDateFormat("M/d", Locale.KOREA).apply { timeZone = zone }
-      val today = Calendar.getInstance(zone).apply { timeInMillis = nowMs }
-      fun timeOf(ms: Long): String {
-        val c = Calendar.getInstance(zone).apply { timeInMillis = ms }
-        val same = c.get(Calendar.YEAR) == today.get(Calendar.YEAR) && c.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
-        return (if (same) hhmm else md).format(Date(ms))
-      }
 
       val sorted = s.items.sortedBy { Group.ORDER.indexOf(it.group) }
       fun rowOf(it: StatusItem): RowModel {
         val detail = it.detail.ifBlank { kindLabel(it.kind) }
-        val isError = it.kind == "error"
+        val place = placeLabel(it, s.items)
         return RowModel(
           target = Target(it.serverId, it.agentId),
           group = it.group,
-          isError = isError,
-          notifLine = "${clip(detail, 24)} · ${clip(it.project, 14)}",
-          timeLabel = if (it.group == Group.RUNNING || it.since <= 0L) null else timeOf(it.since),
-          line1 = listOf(it.project, it.title).filter { p -> p.isNotBlank() }.joinToString(" · "),
-          line2 = listOf(detail, it.host).filter { p -> p.isNotBlank() }.joinToString(" · "),
-          project = it.project,
+          isError = it.kind == "error",
+          notifLine = notifLine(it, it.project, LINE_UNITS / fontScale),
+          title = it.title.ifBlank { it.project },
+          line2 = listOf(detail, place).filter { p -> p.isNotBlank() }.joinToString(" · "),
         )
       }
       val rows = sorted.take(MAX_LINES).map(::rowOf)
 
       val countsTitle = listOfNotNull(
         if (d > 0) "🟠 결정 $d" else null,
-        if (r > 0) "🔵 리뷰 $r" else null,
-        if (g > 0) "🟢 진행 $g" else null,
+        if (r > 0) "🟢 리뷰 $r" else null,
+        if (g > 0) "🔵 진행 $g" else null,
       ).joinToString(" · ")
 
       val title = when {
@@ -172,23 +222,17 @@ data class LockPresentation(
         state == LockState.NO_SOURCE -> WAITING_TEXT
         total == 0 -> ALL_CLEAR_TEXT
         !prefs.detailFull -> COUNTS_ONLY_TEXT
-        rows.isNotEmpty() -> rows.first().notifLine
+        // 접힌 알림의 한 줄은 시스템이 화면 폭에 맞춰 자른다. 제목이 앞에 온다.
+        rows.isNotEmpty() -> sorted.first().let { listOf(it.title.ifBlank { it.project }, it.detail.ifBlank { kindLabel(it.kind) }).joinToString(" · ") }
         else -> countsTitle
       }
-      val bigText = if (state != LockState.NO_SOURCE && prefs.detailFull && rows.isNotEmpty()) {
-        buildList {
-          rows.forEach { row -> add("${dot(row.group, row.isError)} ${row.notifLine}" + (row.timeLabel?.let { "  $it" } ?: "")) }
-          if (total > rows.size) add("외 ${total - rows.size}건")
-        }.joinToString("\n")
-      } else null
+      val lines = if (state != LockState.NO_SOURCE && prefs.detailFull && rows.isNotEmpty()) rows.map { it.notifLine } else null
+      val moreLine = if (lines != null && total > rows.size) "외 ${total - rows.size}건" else null
 
       val staleBase = if (lastLiveMs > 0L) lastLiveMs else s.updatedAt
       val staleLabel = if (state == LockState.STALE && staleBase > 0L) "연결 끊김 · ${hhmm.format(Date(staleBase))} 기준" else null
-      val subText = when (state) {
-        LockState.STALE -> staleLabel
-        LockState.NO_SOURCE -> null
-        LockState.NORMAL -> if (s.hosts.total > 0 && s.hosts.online < s.hosts.total) "연결 ${s.hosts.online}/${s.hosts.total}" else null
-      }
+      // 컴퓨터 대수(3차)는 넣지 않는다. Android 17 의 승격 알림은 이 글에 목록 위 한 줄을 통째로 쓴다. 패널 머리에 있다.
+      val subText = if (state == LockState.STALE) staleLabel else null
       val accent = when {
         state != LockState.NORMAL -> Accent.IDLE
         d > 0 -> Accent.DECISION
@@ -218,13 +262,13 @@ data class LockPresentation(
       val primary = primaryItem?.let { Target(it.serverId, it.agentId) }
 
       val signature = listOf(
-        d, r, g, title, text, bigText, subText, chip, accent, promote, primary, secondary?.target,
-        rows.map { it.line1 + "\u0002" + it.line2 + "\u0002" + it.isError }, state, staleLabel, prefs.detailFull, enabled,
+        d, r, g, title, text, lines, moreLine, subText, chip, accent, promote, primary, secondary?.target,
+        rows.map { it.title + "\u0002" + it.line2 + "\u0002" + it.isError }, state, staleLabel, prefs.detailFull, enabled,
       ).joinToString("\u0001")
 
       return LockPresentation(
         decision = d, review = r, running = g,
-        title = title, text = text, bigText = bigText, subText = subText, chip = chip, accent = accent,
+        title = title, text = text, lines = lines, moreLine = moreLine, subText = subText, chip = chip, accent = accent,
         whenMs = whenMs, promote = promote, primary = primary, secondary = secondary, rows = rows,
         state = state, staleLabel = staleLabel, detailFull = prefs.detailFull, enabled = enabled,
         decisionKeys = decisionKeys, signature = signature,
