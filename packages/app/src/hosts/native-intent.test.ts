@@ -3,7 +3,8 @@ import { redirectSystemPath } from "./native-intent";
 
 // Expo Router would treat these as routes and replace the whole app, and the
 // pairing sheet with it, with its unmatched-route screen.
-const connectionLinks = [
+const interceptedLinks = [
+  "paseo://expo-sharing",
   "paseo://pair#offer=abc",
   "paseo://pair#connect=abc",
   "paseo:///#offer=abc",
@@ -11,11 +12,11 @@ const connectionLinks = [
 ];
 
 describe("redirectSystemPath", () => {
-  it.each(connectionLinks)("starts the app at its root for %s", (path) => {
+  it.each(interceptedLinks)("starts the app at its root for %s", (path) => {
     expect(redirectSystemPath({ path, initial: true })).toBe("/");
   });
 
-  it.each(connectionLinks)("leaves a running app where it is for %s", (path) => {
+  it.each(interceptedLinks)("leaves a running app where it is for %s", (path) => {
     expect(redirectSystemPath({ path, initial: false })).toBeNull();
   });
 

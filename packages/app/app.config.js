@@ -198,6 +198,16 @@ module.exports = ({ config } = {}) => {
     plugins: [
       "./modules/paseo-hardware-keyboard/app.plugin",
       "expo-router",
+      [
+        "expo-sharing",
+        {
+          android: {
+            enabled: true,
+            singleShareMimeTypes: ["*/*"],
+            multipleShareMimeTypes: ["*/*"],
+          },
+        },
+      ],
       withPasteInput,
       withAndroidScroll,
       withAndroidDisplayMetrics,
