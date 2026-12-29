@@ -15,6 +15,7 @@ import {
   insertPhraseAction,
 } from "@/quick-actions/model";
 import { useQuickBindings } from "@/quick-actions/preferences";
+import { RecentChats } from "@/quick-actions/recent-chats";
 import { useQuickCatalog } from "@/quick-actions/catalog";
 import { StyleSheet } from "react-native-unistyles";
 import { AppearanceText as Text } from "@/appearance/text";
@@ -160,6 +161,7 @@ export function MobileQuickActions({
   const cardBottom = bottom + lift + 55;
   return (
     <View pointerEvents="box-none" style={styles.root} onLayout={measurePane}>
+      <RecentChats bottom={bottom} width={paneWidth} height={paneHeight} />
       {open ? (
         <>
           <PressHighlight

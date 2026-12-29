@@ -56,6 +56,7 @@ vi.mock("react-native", async (importOriginal) => {
   };
 });
 const dispatch = vi.hoisted(() => vi.fn(() => true));
+vi.mock("@/quick-actions/recent-chats", () => ({ RecentChats: () => null }));
 vi.mock("@/quick-actions/catalog", () => ({
   useQuickCatalog: () => ({ actions: { dispatch }, describe: (id: string) => ({ label: id }) }),
 }));

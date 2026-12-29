@@ -412,6 +412,7 @@ export const ru: TranslationResources = {
     },
   },
   agentStream: {
+    recentChats: en.agentStream.recentChats,
     quickDirections: en.agentStream.quickDirections,
     quickActions: "Быстрые действия",
     empty: "Начните общаться с этим агентом...",
