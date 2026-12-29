@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Image, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
+import { isAndroid } from "@/constants/platform";
 import type { AttachmentMetadata } from "@/attachments/types";
 import { useAttachmentPreviewUrl } from "@/attachments/use-attachment-preview-url";
 import type { AttachmentLead } from "./types";
@@ -41,11 +42,13 @@ function ImageLead({
   if (!source) {
     return <ImageLeadPlaceholder size={size} radius={radius} />;
   }
+  const localAndroid =
+    isAndroid && metadata.storageType === "native-file" && source.uri.startsWith("file://");
   return (
     <Image
       source={source}
-      resizeMode="cover"
-      style={[styles.image, { width: size, height: size, borderRadius: radius }]}
+      fadeDuration={localAndroid ? 0 : undefined}
+      style={[{ width: size, height: size, borderRadius: radius }]}
     />
   );
 }
