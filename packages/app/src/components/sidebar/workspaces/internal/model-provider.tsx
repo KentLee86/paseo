@@ -472,6 +472,7 @@ function useSidebarFilteredData(options: {
 
   const needsEntries =
     options.entriesEnabled ||
+    options.demandEnabled ||
     groupMode !== "project" ||
     hasActiveSidebarLabelFilter(labelFilter) ||
     !showBackground;

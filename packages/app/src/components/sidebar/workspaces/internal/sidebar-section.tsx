@@ -76,7 +76,7 @@ function useResolvedSectionRows(rows: SectionRowVisibility | null): ResolvedSect
 export interface SidebarSectionCallbacks {
   onToggleFold: (fold: Fold) => void;
   onToggleMore: (expandKey: string) => void;
-  onReorderRows: (order: RowOrder, reorderedVisibleKeys: string[]) => void;
+  onReorderRows: (order: RowOrder, reorderedVisibleKeys: string[], movedKey: string, current: readonly SidebarRowPlacement[]) => void;
   onReorderSections: (order: SectionOrder, reorderedVisibleKeys: string[]) => void;
   onToggleWorkspacePin: ToggleSidebarWorkspacePin;
   onBeforeCreateNavigate?: () => void;
@@ -343,6 +343,14 @@ function GroupSectionView({
           isDragging={isDragging}
         />
       ) : null}
+      {section.projectPins && section.orderKey ? (
+        <DraggableRowsBlock
+          items={section.projectPins}
+          order={{ kind: "projectPins", viewKey: section.orderKey }}
+          testID={`sidebar-project-pinned-${section.orderKey}`}
+          callbacks={callbacks}
+        />
+      ) : null}
       {content}
     </View>
   );
@@ -437,10 +445,10 @@ function DraggableRowsBlock({
   );
 
   const handleReorderKeys = useCallback(
-    (keys: string[]) => {
-      onReorderRows(order, keys);
+    (keys: string[], movedKey: string) => {
+      onReorderRows(order, keys, movedKey, items);
     },
-    [onReorderRows, order],
+    [onReorderRows, order, items],
   );
 
   return (
