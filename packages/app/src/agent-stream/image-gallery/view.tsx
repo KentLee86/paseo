@@ -14,9 +14,9 @@ import type { TimelineSyncCursor } from "@/timeline/timeline-sync-plan";
 import { loadChatImageHistory, type ChatImageEntry } from "./history";
 import type { OpenChatImage } from "./context";
 
-interface GalleryImage extends OpenChatImage {
-  key: string;
-}
+import { advance, initialRange } from "./batch";
+
+type GalleryImage = (OpenChatImage | ChatImageEntry) & { key: string };
 
 interface ChatImageGalleryProps {
   client: DaemonClient | null;
@@ -78,20 +78,42 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
 
   const items = useMemo(() => {
     const images: GalleryImage[] = entries.map((entry) => ({
-      ...entry, key: imageKey(entry), preview: entryPreview(entry, client, serverId, agentId, workspaceRoot),
+      ...entry, key: imageKey(entry),
     }));
     const current = images.findIndex((entry) => entry.key === initialKey);
-    if (current >= 0) return images;
+    if (current >= 0) {
+      images[current] = { ...opened, key: initialKey };
+      return images;
+    }
     // An optimistic, streamed, or locally stored image can precede its server index entry.
     const insertion = images.findIndex((entry) => entry.cursor.seq > opened.cursor.seq);
     images.splice(insertion < 0 ? images.length : insertion, 0, { ...opened, key: initialKey });
     return images;
-  }, [agentId, client, entries, initialKey, opened, serverId, workspaceRoot]);
+  }, [entries, initialKey, opened]);
   const index = Math.max(0, items.findIndex((entry) => entry.key === selectedKey));
   const selected = items[index]!;
+  const count = items.length;
+  const [batch, setBatch] = useState(() => ({ count, range: initialRange(index, count) }));
+  const range = batch.count === count ? batch.range : initialRange(index, count);
+  const drag = useRef<number | null>(null);
+  useEffect(() => {
+    drag.current = null;
+    setBatch({ count, range: initialRange(index, count) });
+  }, [items]);
+  const previewFor = (item: GalleryImage) =>
+    "preview" in item ? item.preview : entryPreview(item, client, serverId, agentId, workspaceRoot);
+  const move = useStableEvent((from: number, to: number) => {
+    setBatch((prior) => {
+      if (prior.count !== count) return { count, range: initialRange(to, count) };
+      const next = advance(prior.range, from, to, count);
+      return next === prior.range ? prior : { count, range: next };
+    });
+  });
   const select = useStableEvent((next: number) => {
     const destination = items[next];
     if (!destination || destination.key === selectedKey) return;
+    drag.current = null;
+    move(index, next);
     setSelectedKey(destination.key);
     if (destination.cursor.seq !== selected.cursor.seq) onJump(destination.cursor);
   });
@@ -109,7 +131,7 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
 
   return (
     <AttachmentLightbox
-      source={selected.preview}
+      source={previewFor(selected)}
       onClose={onClose}
       selectionKey={selected.key}
       gallery={{ index, count: items.length, select }}
@@ -126,7 +148,20 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
             horizontal
             style={styles.thumbnailList}
             data={items}
-            extraData={selectedKey}
+            extraData={{ selectedKey, range }}
+            onScrollBeginDrag={(event) => { drag.current = event.nativeEvent.contentOffset.x; }}
+            scrollEventThrottle={32}
+            onScroll={(event) => {
+              const previous = drag.current;
+              if (previous === null) return;
+              const offset = event.nativeEvent.contentOffset.x;
+              const width = event.nativeEvent.layoutMeasurement.width;
+              const middle = (x: number) =>
+                Math.min(count - 1, Math.max(0, Math.floor((x + width / 2) / THUMB_STEP)));
+              if (middle(previous) === middle(offset)) return;
+              drag.current = offset;
+              move(middle(previous), middle(offset));
+            }}
             keyExtractor={(entry) => entry.key}
             initialNumToRender={8}
             maxToRenderPerBatch={6}
@@ -135,7 +170,9 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
             onLayout={(event) => { layoutWidth.current = event.nativeEvent.layout.width; center(); }}
             getItemLayout={(_, position) => ({ length: THUMB_STEP, offset: THUMB_STEP * position, index: position })}
             renderItem={({ item, index: position }) => (
-              <Thumbnail image={item} index={position} selected={item.key === selectedKey} onPress={() => select(position)} />
+              <Thumbnail image={item}
+                source={position >= range.start && position < range.end ? previewFor(item) : null}
+                index={position} selected={item.key === selectedKey} onPress={() => select(position)} />
             )}
           />
         </View>
@@ -144,9 +181,9 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
   );
 }
 
-function Thumbnail({ image, index, selected, onPress }: { image: GalleryImage; index: number; selected: boolean; onPress: () => void }) {
+function Thumbnail({ image, source, index, selected, onPress }: { image: GalleryImage; source: ImageLightboxSource | null; index: number; selected: boolean; onPress: () => void }) {
   const { t } = useTranslation();
-  const preview = useLightboxPreview(image.preview);
+  const preview = useLightboxPreview(source);
   return (
     <Pressable
       testID={`chat-image-thumb-${index}`}
@@ -157,7 +194,7 @@ function Thumbnail({ image, index, selected, onPress }: { image: GalleryImage; i
       style={styles.thumbSlot}
     >
       <View style={[styles.thumbnail, selected && styles.selected]}>
-        {preview.status === "ready" ? (
+        {source && preview.status === "ready" ? (
           <Image
             source={preview.url}
             recyclingKey={image.key}
