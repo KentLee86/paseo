@@ -404,7 +404,7 @@ function withoutOne(items: readonly string[], item: string): string[] {
 
 interface PendingFileAttachment {
   id: number;
-  file: SelectedFile;
+  file: Pick<SelectedFile, "fileName">;
   /** The composer target that started the upload; only its tray shows it. */
   targetKey: string;
 }
@@ -1819,12 +1819,24 @@ function ComposerContentImpl({
     async (
       pickSource: Parameters<typeof pickAndPersistImages>[0]["pickImages"],
       failureMessage: string,
+      fromGallery = false,
     ) => {
+      const pending = fromGallery && isAndroid
+        ? {
+            id: nextPendingFileId.current++,
+            targetKey,
+            file: { fileName: t("imageAttachmentPicker.preparing") },
+          }
+        : null;
+      if (pending) setUploads((files) => [...files, pending]);
       setAttachingImageTargets((targets) => [...targets, targetKey]);
       try {
         const newImages = await pickAndPersistImages({
           pickImages: pickSource,
-          persister: composerImageAttachmentPersister,
+          persister: pending ? {
+            ...composerImageAttachmentPersister,
+            persistFromFileUri: (input) => persistAttachmentFromFileUri({ ...input, pickerTemporary: true }),
+          } : composerImageAttachmentPersister,
         });
         if (newImages.length > 0) {
           addImages(newImages);
@@ -1833,14 +1845,15 @@ function ComposerContentImpl({
         console.error("[Composer] Failed to attach images:", error);
         toastErrorRef.current(failureMessage);
       } finally {
+        if (pending) setUploads((files) => files.filter((file) => file !== pending));
         setAttachingImageTargets((targets) => withoutOne(targets, targetKey));
       }
     },
-    [addImages, targetKey],
+    [addImages, targetKey, t],
   );
 
   const handlePickImage = useCallback(() => {
-    void attachImages(pickImages, t("imageAttachmentPicker.failedToSelect"));
+    void attachImages(pickImages, t("imageAttachmentPicker.failedToSelect"), true);
   }, [attachImages, pickImages, t]);
 
   const handleTakePhoto = useCallback(() => {
@@ -1890,7 +1903,7 @@ function ComposerContentImpl({
         return;
       }
 
-      const placeholders = files.map((file) => ({
+      const placeholders: PendingFileAttachment[] = files.map((file) => ({
         id: nextPendingFileId.current++,
         file,
         targetKey,
