@@ -1,5 +1,10 @@
 import { useState, useRef, useMemo, useEffect } from "react";
-import { View, FlatList, type ListRenderItemInfo } from "react-native";
+import {
+  View,
+  FlatList,
+  type AccessibilityActionEvent,
+  type ListRenderItemInfo,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import History from "lucide-react-native/icons/rotate-ccw-clock";
 import X from "lucide-react-native/icons/x";
@@ -122,6 +127,9 @@ function RecentItem({
   );
 }
 
+const TAP_LIMIT_MS = 280;
+const activateActions = [{ name: "activate" }] as const;
+
 interface Peek {
   visits: ChatVisit[];
   index: number;
@@ -150,7 +158,9 @@ export function RecentChats({
     ),
   );
   const close = useStableEvent(() => setOpen(false));
-  const show = useStableEvent(() => setOpen(true));
+  const activate = useStableEvent((event: AccessibilityActionEvent) => {
+    if (event.nativeEvent.actionName === "activate") setOpen(true);
+  });
   const choose = useStableEvent((visit: ChatVisit) => {
     close();
     if (visible[0] && visitKey(visit) === visitKey(visible[0])) return;
@@ -161,39 +171,62 @@ export function RecentChats({
     }
     navigateToAgent({ ...visit, asTab: true });
   });
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearHold = useStableEvent(() => {
+    if (holdTimer.current !== null) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  });
+  useEffect(() => clearHold, [clearHold]);
   const begin = useStableEvent(() => {
+    clearHold();
     if (!visible.length) return;
     gestureState.current = { visits: visible, index: 0 };
-    setPeek(gestureState.current);
+    holdTimer.current = setTimeout(() => {
+      holdTimer.current = null;
+      setPeek(gestureState.current);
+    }, TAP_LIMIT_MS);
   });
   const move = useStableEvent((distance: number) => {
+    clearHold();
     const state = gestureState.current;
     if (!state) return;
     const index = recentIndex(distance, state.visits.length);
-    if (index === state.index) return;
-    gestureState.current = { ...state, index };
+    if (index !== state.index) {
+      gestureState.current = { ...state, index };
+      if (supportsTouchHaptics) void Haptics.selectionAsync().catch(() => {});
+    }
     setPeek(gestureState.current);
-    if (supportsTouchHaptics) void Haptics.selectionAsync().catch(() => {});
   });
-  const finish = useStableEvent((success: boolean) => {
+  const finish = useStableEvent((success: boolean, distance: number) => {
+    clearHold();
     const state = gestureState.current;
     gestureState.current = null;
     setPeek(null);
-    if (success && state && state.index > 0) choose(state.visits[state.index]);
+    if (!success || !state) return;
+    const index = recentIndex(distance, state.visits.length);
+    if (index > 0) choose(state.visits[index]);
   });
-  const gesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .maxPointers(1)
-        .activeOffsetY([-10, 10])
-        .failOffsetX([-22, 22])
-        .runOnJS(true)
-        .onBegin(begin)
-        .onStart(({ translationY }) => move(translationY))
-        .onUpdate(({ translationY }) => move(translationY))
-        .onFinalize((_, success) => finish(success)),
-    [begin, move, finish],
-  );
+  const gesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .maxPointers(1)
+      .activeOffsetY([-10, 10])
+      .failOffsetX([-22, 22])
+      .runOnJS(true)
+      .onBegin(begin)
+      .onStart(({ translationY }) => move(translationY))
+      .onUpdate(({ translationY }) => move(translationY))
+      .onFinalize(({ translationY }, success) => finish(success, translationY));
+    // Only a short, stationary touch can open the list. A pan owns the release
+    // even when the user slides back to the current chat.
+    const tap = Gesture.Tap()
+      .maxDuration(TAP_LIMIT_MS)
+      .maxDistance(10)
+      .runOnJS(true)
+      .onEnd((_, success) => {
+        if (success) setOpen(true);
+      });
+    return Gesture.Exclusive(pan, tap);
+  }, [begin, move, finish]);
   const render = useStableEvent(({ item, index }: ListRenderItemInfo<ChatVisit>) => (
     <RecentItem visit={item} current={index === 0} selected={index === 0} onSelect={choose} />
   ));
@@ -211,13 +244,20 @@ export function RecentChats({
         ]}
       >
         <GestureDetector gesture={gesture}>
-          <View collapsable={false}>
+          <View
+            accessible
+            collapsable={false}
+            accessibilityRole="button"
+            accessibilityLabel={title}
+            accessibilityActions={activateActions}
+            onAccessibilityAction={activate}
+            testID="recent-chats"
+          >
             <Button
               style={styles.button}
               leftIcon={History}
-              accessibilityLabel={title}
-              onPress={show}
-              testID="recent-chats"
+              accessible={false}
+              pointerEvents="none"
             />
           </View>
         </GestureDetector>
