@@ -2,12 +2,17 @@ import { FRAME_CODEC_DEFLATE_RAW, type FrameCodec } from "@getpaseo/protocol/fra
 import { requireOptionalNativeModule } from "expo-modules-core";
 
 interface PaseoCompressionNativeModule {
+  encodeBase64?: (input: Uint8Array) => string;
   decodeBase64?: (input: string) => Uint8Array;
   deflateRaw(input: Uint8Array, level?: number): Promise<Uint8Array>;
   inflateRaw(input: Uint8Array, maxOutputBytes: number): Promise<Uint8Array>;
 }
 
 const nativeModule = requireOptionalNativeModule<PaseoCompressionNativeModule>("PaseoCompression");
+
+export function getNativeBase64Encoder(): ((input: Uint8Array) => string) | null {
+  return nativeModule?.encodeBase64?.bind(nativeModule) ?? null;
+}
 
 /**
  * Synchronous native Base64 decoder backed by `android.util.Base64` on Android and
