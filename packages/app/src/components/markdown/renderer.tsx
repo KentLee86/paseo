@@ -33,7 +33,7 @@ import { pluginOverviewUrl } from "@getpaseo/protocol/plugin-overview";
 import { openExternalUrl } from "@/utils/open-external-url";
 import type { MarkdownMatcherPattern } from "@/markdown-matchers/pattern";
 import { useOptionalToast } from "@/contexts/toast-context";
-import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
+import { AttachmentLightbox } from "@/components/attachment-lightbox";
 import type { Theme } from "@/styles/theme";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isWeb } from "@/constants/platform";
@@ -568,15 +568,27 @@ function MarkdownPartWithImages({
     imageOccurrence,
     { ephemeral: ephemeralOccurrence },
   );
-  const [image, setImage] = useState<ImageLightboxSource | null>(null);
-  const pressImage = useStableEvent(({ url }: { url: string }) => {
-    if (url !== PENDING_MARKDOWN_IMAGE) setImage({ type: "uri", uri: url });
+  const [gallery, setGallery] = useState<{ urls: readonly string[]; index: number } | null>(null);
+  const selectImage = useStableEvent((index: number) => {
+    setGallery((current) => (current === null ? null : { ...current, index }));
   });
-  const closeImage = useStableEvent(() => setImage(null));
+  const pressImage = useStableEvent(({ url }: { url: string }) => {
+    if (url === PENDING_MARKDOWN_IMAGE) return;
+    const urls = source.readyImageUrls();
+    const index = urls.indexOf(url);
+    setGallery(index < 0 ? { urls: [url], index: 0 } : { urls, index });
+  });
+  const closeImage = useStableEvent(() => setGallery(null));
   return (
     <>
       <MarkdownPartBody {...bodyProps} source={source} onImagePress={pressImage} />
-      {image ? <AttachmentLightbox source={image} onClose={closeImage} /> : null}
+      {gallery !== null ? (
+        <AttachmentLightbox
+          source={{ type: "uri", uri: gallery.urls[gallery.index]! }}
+          onClose={closeImage}
+          gallery={{ index: gallery.index, count: gallery.urls.length, select: selectImage }}
+        />
+      ) : null}
     </>
   );
 }
