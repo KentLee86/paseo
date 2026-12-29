@@ -87,9 +87,9 @@ export function mergeSnippets(previous: Snippets, incoming: Snippets): Snippets 
 }
 export const recentInset = 54;
 
-export function scrollArrowPosition(width: number) {
+export function scrollArrowPosition(width: number, gap = 0) {
   // Center the arrow unless it would be within 8dp of the leftmost control.
-  const reserved = 12 + recentInset + 42 + 8;
+  const reserved = 12 + gap + recentInset + 42 + 8;
   if (width < reserved + 48) return { right: 0, lift: 56 };
   return { right: 0, lift: width < 2 * (reserved + 24) ? 56 : 0 };
 }
