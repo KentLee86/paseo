@@ -35,6 +35,7 @@ import {
   selectWorkspaceStructure,
 } from "@/stores/session-store-hooks/selectors";
 import { useSidebarViewStore } from "@/stores/sidebar-view-store";
+import { resolveProjectSort } from "../../sidebar-sort";
 type ApplyProjectPinOrder = (
   updates: ReturnType<typeof planProjectPinReorder>,
   workspaces: readonly SidebarWorkspacePlacement[],
@@ -112,10 +113,9 @@ export function useProjectOrder(section: SidebarSection) {
       const hosts = getHostRuntimeStore().getHosts();
       let fullProjects = allProjects;
       if (view.hostFilters.length > 0) {
+        const projectSort = resolveProjectSort(view.workspaceSort);
         const sort =
-          view.workspaceSort === "manual" || workspaceSortSupported
-            ? view.workspaceSort
-            : undefined;
+          projectSort === "manual" || workspaceSortSupported ? projectSort : undefined;
         // Include cached projects and rows on filtered hosts when switching the shared sort.
         fullProjects = buildSidebarProjectsFromStructure(
           composeWorkspaceStructure({
