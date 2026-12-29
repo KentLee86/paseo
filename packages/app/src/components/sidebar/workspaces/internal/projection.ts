@@ -1,3 +1,4 @@
+import { applySharedWorkspaceOrder } from "../../workspace-manual-order";
 import equal from "fast-deep-equal";
 import {
   createWorkspaceVisibilityPolicy,
@@ -65,8 +66,11 @@ function orderProjectRows(input: SidebarProjectionInput, groups: PinnedSidebarGr
       if (right === undefined) return -1;
       return left - right || (a.workspaceKey < b.workspaceKey ? -1 : 1);
     });
-    if (!pinned.length) return project;
-    return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(rest) };
+    const ordered = input.workspaceSort === "manual"
+      ? applySharedWorkspaceOrder(rest, (key) => entries.get(key)?.workspaceOrderRank)
+      : rest;
+    if (!pinned.length && ordered === rest) return project;
+    return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(ordered) };
   });
 }
 
