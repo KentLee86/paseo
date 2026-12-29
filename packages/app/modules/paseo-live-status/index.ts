@@ -79,8 +79,13 @@ export interface LiveStatusPushConfigState {
   state: LiveStatusPushState;
 }
 
+export interface LiveStatusPowerSaveEvent {
+  on: boolean;
+}
+
 export interface LiveStatusEvents {
   onWake(event: LiveStatusWakeEvent): void;
+  onPowerSave(event: LiveStatusPowerSaveEvent): void;
 }
 
 export interface LiveStatusNative {
@@ -88,6 +93,8 @@ export interface LiveStatusNative {
     eventName: EventName,
     listener: LiveStatusEvents[EventName],
   ): EventSubscription;
+  /** The phone's power saving mode; `onPowerSave` reports later changes. */
+  isPowerSaveMode(): boolean;
   getStatus(): LiveStatusStatus;
   setConfig(patch: Partial<LiveStatusConfig>): LiveStatusStatus;
   /** Returns whether the stored snapshot changed. */

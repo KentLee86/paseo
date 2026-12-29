@@ -1,6 +1,13 @@
 import { useEffect } from "react";
 import { Animated, View } from "react-native";
+import { DrawBounds } from "@/components/draw-bounds";
 import { useIndicatorMotion } from "@/components/indicator-motion";
+import {
+  CALM_ADVANCE_MS,
+  sharedIndicatorClock,
+  useRunningClock,
+} from "@/components/indicator-motion/clock";
+import { useIndicatorsCalm } from "@/components/indicator-motion/pace";
 import { type SyncedLoaderProps, useSyncedLoaderLayout } from "./layout";
 import {
   SYNCED_LOADER_DOT_COUNT,
@@ -24,6 +31,17 @@ const blinking = DOTS.map((dot) => ({
   }),
 }));
 
+// At the calm pace the dots take one step a tick of the clock the rings are on, so both draw once.
+const calmPosition = sharedIndicatorClock.cycle(SYNCED_LOADER_DOT_COUNT * CALM_ADVANCE_MS, {
+  steps: SYNCED_LOADER_DOT_COUNT,
+});
+const calmBlinking = DOTS.map((dot) => ({
+  opacity: calmPosition.interpolate({
+    inputRange: STEPS.map((atStep) => atStep * CALM_ADVANCE_MS),
+    outputRange: STEPS.map((atStep) => getSyncedLoaderDotOpacity(atStep, dot)),
+  }),
+}));
+
 const resting = DOTS.map((dot) => ({
   opacity: getSyncedLoaderDotOpacity(SYNCED_LOADER_RESTING_STEP, dot),
 }));
@@ -35,25 +53,30 @@ const resting = DOTS.map((dot) => ({
 export function SyncedLoader(props: SyncedLoaderProps) {
   const layout = useSyncedLoaderLayout(props);
   const motion = useIndicatorMotion();
-  const dots = motion === "resting" ? resting : blinking;
+  const calm = useIndicatorsCalm();
+  const steps = calm ? calmBlinking : blinking;
+  const dots = motion === "resting" ? resting : steps;
   const moving = motion === "moving";
 
+  useRunningClock(sharedIndicatorClock, moving && calm);
   useEffect(() => {
-    if (!moving) return;
+    if (!moving || calm) return;
     return ticker.run();
-  }, [moving]);
+  }, [calm, moving]);
 
   return (
     <View style={layout.container} testID="synced-loader">
-      <View style={layout.grid}>
-        {DOTS.map((dot) => (
-          <Animated.View
-            key={dot}
-            style={[layout.dots[dot], dots[dot]]}
-            testID="synced-loader-dot"
-          />
-        ))}
-      </View>
+      <DrawBounds style={layout.grid}>
+        <View style={layout.grid} collapsable={false}>
+          {DOTS.map((dot) => (
+            <Animated.View
+              key={dot}
+              style={[layout.dots[dot], dots[dot]]}
+              testID="synced-loader-dot"
+            />
+          ))}
+        </View>
+      </DrawBounds>
     </View>
   );
 }
