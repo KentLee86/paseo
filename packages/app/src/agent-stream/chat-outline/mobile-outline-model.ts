@@ -117,8 +117,4 @@ export function resolveQuickDirection(x: number, y: number): QuickDirection | nu
   return directions[(wedge + directions.length) % directions.length];
 }
 
-export function quickActionPosition(width: number) {
-  // Reserve the center scroll button's radius plus a gap on the right half of the pane.
-  const halfRow = 24 + 8 + 46 + 8 + 46 + 12;
-  return width >= halfRow * 2 ? { inset: 54, lift: 0 } : { inset: 0, lift: 56 };
-}
+export const quickActionInset = 54;
