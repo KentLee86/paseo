@@ -37,6 +37,8 @@ export interface ComposerModel {
   insertText(text: string): void;
   /** Puts the cursor in the input. Resolves once it is there; rejects when it cannot get there. */
   focus(options?: ComposerFocusOptions): Promise<void>;
+  /** Presses the send button. Rejects, sending nothing, while the button could not send. */
+  submit(): Promise<void>;
   changeAttachments(updater: (current: UserComposerAttachment[]) => UserComposerAttachment[]): void;
   setProvider(provider: string): Promise<void>;
   setModel(modelId: string): Promise<void>;
