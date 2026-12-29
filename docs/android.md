@@ -76,3 +76,9 @@ F-Droid reads `fastlane/metadata/android/<locale>/` at the repo root (`en` becom
 `npm run fdroid:changelogs` (wired into the npm `version` lifecycle) writes four ABI-coded entries per stable release and aborts if `CHANGELOG.md` lacks the version heading. It must run before tagging because fdroidserver reads metadata from the tag commit. Beta releases are a no-op.
 
 See [release.md](release.md) for EAS store submissions and [release.md#nightly](release.md#nightly) for Android Nightly.
+
+## Image gallery viewport
+
+The attachment lightbox fits images into a clipped stage above the navigation row and thumbnail strip. The footer occupies its own layout space, so tall images remain fully visible at the fitted scale and enlarged images cannot draw behind the thumbnails. Safe area insets apply to the whole column.
+
+The lightbox allows zooming from 25% to 800% of the fitted size. Reset returns to the centered fitted size (100%); this percentage is relative to the available stage, rather than the original file pixels. Previous/next buttons, thumbnail selection and swiping at the fitted scale retain their existing behavior. Other ZoomableImage consumers retain their own minimum scale.

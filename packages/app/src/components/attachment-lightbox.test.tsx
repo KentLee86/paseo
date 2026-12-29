@@ -78,6 +78,7 @@ vi.mock("@/components/zoomable-viewport/image", () => ({
     React.createElement("div", {
       "data-testid": `${String(props.testID)}-image`,
       "data-source": props.uri,
+      "data-min-scale": props.minScale,
       role: "img",
     }),
 }));
@@ -101,6 +102,9 @@ vi.mock("@/attachments/use-daemon-uploaded-image", () => ({
 vi.mock("@/attachments/service", () => ({
   persistAttachmentFromBytes: vi.fn(),
 }));
+
+const gallery = { index: 0, count: 2, select: vi.fn() };
+const filmstripContent = <div data-testid="test-filmstrip" />;
 
 let root: Root | null = null;
 let container: HTMLElement | null = null;
@@ -172,6 +176,24 @@ describe("AttachmentLightbox", () => {
     const image = queryByTestId("attachment-lightbox-image");
     expect(image?.getAttribute("data-source")).toBe("blob:assistant-image");
     expect(useAttachmentPreviewUrlMock).toHaveBeenLastCalledWith(null);
+  });
+
+  it("allows shrinking below fit and keeps the filmstrip outside the clipped image stage", () => {
+    render(
+      <AttachmentLightbox
+        source={assistantImageSource}
+        onClose={vi.fn()}
+        gallery={gallery}
+        filmstrip={filmstripContent}
+      />,
+    );
+    const stage = queryByTestId("attachment-lightbox-stage")!;
+    const image = queryByTestId("attachment-lightbox-image")!;
+    const filmstrip = queryByTestId("test-filmstrip")!;
+    expect(Number(image.getAttribute("data-min-scale"))).toBeLessThan(1);
+    expect(stage.contains(image)).toBe(true);
+    expect(stage.contains(filmstrip)).toBe(false);
+    expect(stage.parentElement).toBe(filmstrip.parentElement);
   });
 
   it("moves between images without closing, including when the middle image fails", () => {
