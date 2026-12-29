@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { adjacentChatTab, createChatHistory } from "./history";
 import {
   assign,
+  bindingLabel,
+  directions,
+  phraseAt,
   chatActions,
   copyId,
   decodeBindings,
@@ -52,6 +55,22 @@ describe("chat visits", () => {
   });
 });
 describe("direction assignment", () => {
+  it("upgrades pre-0.23.0 ids, preserving phrases and current bindings", () => {
+    expect(decodeBindings(JSON.stringify({
+      up: "paseo/workspace.tab.target.agent",
+      left: "paseo/chat.back",
+      right: "plugin-tools-kit/select.item",
+      down: "paseo.workspace.tab.copy-id",
+      "up-right": { phrase: "paseo/chat.back" },
+      "up-left": "invalid/unknown",
+    }))).toEqual({
+      up: newAgent,
+      left: chatActions[0],
+      right: "tools-kit.select.item",
+      down: copyId,
+      "up-right": { phrase: "paseo/chat.back" },
+    });
+  });
   it("defaults to new, back, forward and copy, swaps and persists", () => {
     expect(defaults).toEqual({
       up: newAgent,
@@ -83,5 +102,35 @@ describe("direction assignment", () => {
     for (const query of ["cpy id", "에전 복", "tab.copy", "복사"])
       expect(filterChoices(list, query)).toEqual(list.slice(0, 1));
     expect(filterChoices(list, "zzno")).toEqual([]);
+  });
+});
+
+describe("custom quick phrases", () => {
+  it("round-trips multiline text without changing existing action IDs", () => {
+    const phrase = "  먼저 검토\n그다음 실행  ";
+    const saved = decodeBindings(JSON.stringify(assign(defaults, "up-left", { phrase })));
+    expect(saved).toEqual({ ...defaults, "up-left": { phrase } });
+    expect(phraseAt(saved, directions.indexOf("up-left"))).toBe(phrase);
+    expect(phraseAt(saved, undefined)).toBeNull();
+    expect(phraseAt(saved, 0)).toBeNull();
+    expect(
+      bindingLabel({ phrase }, () => {
+        throw Error("not an action");
+      }),
+    ).toBe("“먼저 검토 그다음 실행”");
+  });
+  it("allows independent edits even with identical text on two directions", () => {
+    const both = assign(assign(defaults, "up", { phrase: "hello" }), "down", { phrase: "hello" });
+    const changed = assign(both, "down", { phrase: "changed" });
+    expect(changed.up).toEqual({ phrase: "hello" });
+    expect(changed.down).toEqual({ phrase: "changed" });
+    expect(assign(changed, "up", undefined).up).toBeUndefined();
+    expect(assign(changed, "up", changed.right).right).toEqual({ phrase: "hello" });
+  });
+  it("rejects invalid and blank phrases", () => {
+    expect(assign(defaults, "up", { phrase: " \n " })).toBe(defaults);
+    expect(decodeBindings(JSON.stringify({ up: { phrase: 1 }, right: { phrase: " " } }))).toBe(
+      defaults,
+    );
   });
 });

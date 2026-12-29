@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useChatOutline } from "./use-chat-outline";
 import { createActivePromptPublisher } from "./model";
 import { MobileQuickActions } from "./mobile-quick-actions";
+import { useQuickBindings } from "@/quick-actions/preferences";
+import { defaults, directions, insertPhraseAction } from "@/quick-actions/model";
 import { ChatOutlineRail } from "./rail.js";
 
 const { platform, gestures, selectionAsync } = vi.hoisted(() => ({
@@ -121,6 +123,30 @@ describe("native chat outline entry point", () => {
     fireEvent.click(trigger);
     fireEvent.click(screen.getByTestId("mobile-quick-action-down"));
     expect(copy).toHaveBeenCalledTimes(1);
+  });
+
+  it("dispatches only the direction and treats action-looking phrases as literal text", () => {
+    useQuickBindings.setState(
+      { ...defaults, "down-left": { phrase: "paseo/agent.interrupt" } },
+      true,
+    );
+    try {
+      const create = vi.fn();
+      const copy = vi.fn();
+      render(<MobileQuickActions bottom={80} onOpenNewAgent={create} onCopyAgentId={copy} />);
+      fireEvent.click(screen.getByTestId("mobile-chat-quick-actions"));
+      const option = screen.getByTestId("mobile-quick-action-down-left");
+      expect(option.textContent).toContain("“paseo/agent.interrupt”");
+      dispatch.mockClear();
+      fireEvent.click(option);
+      expect(dispatch).toHaveBeenCalledExactlyOnceWith(insertPhraseAction, {
+        index: directions.indexOf("down-left"),
+      });
+      expect(copy).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    } finally {
+      useQuickBindings.setState(defaults, true);
+    }
   });
 
   it("keeps quick navigation available in empty chats without an outline button", () => {

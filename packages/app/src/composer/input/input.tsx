@@ -1,3 +1,7 @@
+import { useActionHandler } from "@/actions";
+import { insertAtSelection } from "@/composer/insert-text";
+import { insertPhraseAction, phraseAt } from "@/quick-actions/model";
+import { useQuickBindings } from "@/quick-actions/preferences";
 import {
   supportsConfigurableComposerSendKeys,
   useHardwareKeyboardPresent,
@@ -1263,6 +1267,8 @@ function shouldShowFullscreenControl(
   return compact && !readOnly && !overlayVisible && renderedLines > 2;
 }
 
+const phraseActionIds = Platform.OS === "android" ? [insertPhraseAction] : [];
+
 export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
   function MessageInput(props, ref) {
     const {
@@ -1315,7 +1321,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       submitLabel,
       prompt,
     } = resolveMessageInputProps(props);
-    const { isPaneFocused } = useComposerKeyboardScope();
+    const { isPaneFocused, isActiveComposer } = useComposerKeyboardScope();
     const mode = resolveComposerInputMode(inputMode);
     const { t } = useTranslation();
     const isCompact = useIsCompactFormFactor();
@@ -1663,6 +1669,27 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const showRealtimeOverlay = isRealtimeVoiceForCurrentAgent;
     const showOverlay = showDictationOverlay || showRealtimeOverlay;
     const surfacePresentation = resolveComposerSurfacePresentation(showOverlay);
+    useActionHandler(
+      phraseActionIds,
+      ({ index }) => {
+        const input = textInputRef.current;
+        const phrase = phraseAt(useQuickBindings.getState(), index);
+        if (!input || !phrase) return { handled: false };
+        const snapshot = readInputSnapshot();
+        const inserted = insertAtSelection(snapshot, phrase);
+        replaceText(inserted.text, inserted.selection);
+        input.focus();
+      },
+      {
+        enabled: () =>
+          isActiveComposer &&
+          inputMode === "chat" &&
+          !readOnly &&
+          !disabled &&
+          !isSubmitLoading &&
+          !showOverlay,
+      },
+    );
 
     useEffect(() => {
       if (showRealtimeOverlay) {
