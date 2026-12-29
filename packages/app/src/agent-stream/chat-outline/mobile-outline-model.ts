@@ -82,6 +82,19 @@ export function restoreOutlineAnchor(
   return { index, offset: row.offset + Math.min(anchor.within, row.length - 1) };
 }
 
+export function getOutlineNeighborhood(
+  prompts: readonly ChatOutlinePrompt[],
+  current: number,
+  radius: number,
+) {
+  const first = Math.max(0, current - radius);
+  return prompts.slice(first, current + radius + 1).map((prompt, offset) => ({
+    prompt,
+    position: first + offset + 1,
+    current: first + offset === current,
+  }));
+}
+
 export function scrubOutlineIndex(start: number, distanceY: number, count: number): number {
   return Math.max(0, Math.min(count - 1, start + Math.trunc(distanceY / 36)));
 }
