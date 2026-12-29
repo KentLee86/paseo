@@ -1,3 +1,4 @@
+import { compareProjectPinOrder } from "../../project-workspace-pin";
 import { applySharedWorkspaceOrder } from "../../workspace-manual-order";
 import equal from "fast-deep-equal";
 import {
@@ -59,13 +60,10 @@ function orderProjectRows(input: SidebarProjectionInput, groups: PinnedSidebarGr
     for (const item of project.workspaces) {
       (entries.get(item.workspaceKey)?.projectPinned ? pinned : rest).push(item);
     }
-    pinned.sort((a, b) => {
-      const left = entries.get(a.workspaceKey)?.projectPinRank;
-      const right = entries.get(b.workspaceKey)?.projectPinRank;
-      if (left === undefined) return right === undefined ? 0 : 1;
-      if (right === undefined) return -1;
-      return left - right || (a.workspaceKey < b.workspaceKey ? -1 : 1);
-    });
+    pinned.sort((a, b) => compareProjectPinOrder(
+      {workspaceKey: a.workspaceKey, rank: entries.get(a.workspaceKey)?.projectPinRank},
+      {workspaceKey: b.workspaceKey, rank: entries.get(b.workspaceKey)?.projectPinRank},
+    ));
     const ordered = input.workspaceSort === "manual"
       ? applySharedWorkspaceOrder(rest, (key) => entries.get(key)?.workspaceOrderRank)
       : rest;
@@ -304,6 +302,7 @@ function areTruncatedRowsEqual(
   next: Extract<SectionRowVisibility, { kind: "truncated" }>,
 ): boolean {
   return (
+    prev.keepActiveOrder === next.keepActiveOrder &&
     prev.expanded === next.expanded &&
     prev.listTestID === next.listTestID &&
     prev.moreTestID === next.moreTestID &&
