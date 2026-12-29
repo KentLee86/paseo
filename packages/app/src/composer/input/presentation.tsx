@@ -12,6 +12,8 @@ import {
   iconSizeFor,
   TOOLBAR_CONTROL_HEIGHT,
   TOOLBAR_CONTROL_SIZES,
+  TOOLBAR_DISC_GLYPH_SIZES,
+  TOOLBAR_DISC_SIZE,
   type ControlSizing,
 } from "@/components/ui/control-geometry";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
@@ -72,6 +74,7 @@ export function ComposerInputPresentation({
   const { isActiveComposer } = useComposerKeyboardScope();
   const exitScopeRef = useComposerFullscreenExit(fullscreen && isActiveComposer, onExit);
   const glyphSize = iconSizeFor("md")[controlSizing];
+  const discGlyphSize = TOOLBAR_DISC_GLYPH_SIZES[controlSizing];
   const railOffset = resolveGlyphRailOffset({
     controlSize: TOOLBAR_CONTROL_SIZES[controlSizing],
     glyphIconSize: glyphSize,
@@ -84,10 +87,10 @@ export function ComposerInputPresentation({
     (color: string) => <Minimize2 color={color} size={glyphSize} />,
     [glyphSize],
   );
-  // Fullscreen and clear controls share the text rail; the toolbar disc owns its separate corner inset.
+  // Align the action rail directly with the Send disc on the right edge.
   const actionRailStyle = useMemo(
-    () => [styles.actionRail, !showFullscreenButton && styles.actionRailSingle, { right: railOffset }],
-    [railOffset, showFullscreenButton],
+    () => [styles.actionRail, !showFullscreenButton && styles.actionRailSingle],
+    [showFullscreenButton],
   );
   const exitStyle = useMemo(() => [styles.iconButton, { marginRight: railOffset }], [railOffset]);
   const hasInlineRailActions = (showFullscreenButton || (showClearButton && onClear)) && !fullscreen;
@@ -102,7 +105,7 @@ export function ComposerInputPresentation({
         hitSlop={4}
         style={({ pressed }) => [styles.clearButton, pressed && styles.clearButtonPressed]}
       >
-        <X color={theme.colors.foreground} size={glyphSize} strokeWidth={2} />
+        <X color={theme.colors.foreground} size={discGlyphSize} strokeWidth={2} />
       </Pressable>
     ) : null;
   return (
@@ -187,7 +190,8 @@ const styles = StyleSheet.create((theme) => ({
   actionRail: {
     position: "absolute",
     top: 0,
-    width: TOOLBAR_CONTROL_HEIGHT,
+    right: 0,
+    width: TOOLBAR_DISC_SIZE,
     flexDirection: "column",
     alignItems: "center",
     gap: 8,
@@ -196,8 +200,8 @@ const styles = StyleSheet.create((theme) => ({
     top: -4,
   },
   clearButton: {
-    width: TOOLBAR_CONTROL_HEIGHT,
-    height: TOOLBAR_CONTROL_HEIGHT,
+    width: TOOLBAR_DISC_SIZE,
+    height: TOOLBAR_DISC_SIZE,
     borderRadius: theme.borderRadius.full,
     backgroundColor: theme.colors.surface3,
     alignItems: "center",
