@@ -34,6 +34,11 @@ describe("built-in file panels", () => {
     expect(panelId(textFile("plan.htm"))).toBe("builtin:html");
   });
 
+  it("opens a binary PDF with the built-in viewer regardless of extension case", () => {
+    expect(candidateIds({ path: "reports/Plan.PdF", kind: "binary" })).toEqual(["builtin:pdf"]);
+    expect(candidateIds({ path: "reports/Plan.PdF.bak", kind: "binary" })).toEqual([]);
+  });
+
   it("opens every other text file with Source, whatever its name", () => {
     for (const path of ["src/index.ts", "page.mdx", "index.html.erb", "Dockerfile", "LICENSE"]) {
       expect(candidateIds(textFile(path))).toEqual(["builtin:source"]);
