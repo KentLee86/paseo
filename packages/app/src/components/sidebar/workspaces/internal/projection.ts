@@ -82,6 +82,7 @@ function buildReuseIndex(previous: SidebarProjection | undefined): ProjectionReu
 
   const visit = (section: SidebarSection) => {
     sections.set(section.key, section);
+    if (section.projectPins) indexRowList(section.key, section.projectPins);
     if (section.rows) {
       switch (section.rows.kind) {
         case "all":
@@ -340,6 +341,7 @@ function reuseSection(reuse: ProjectionReuseIndex, next: SidebarSection): Sideba
     prev.orderKey === next.orderKey &&
     prev.expandKey === next.expandKey &&
     prev.header === header &&
+    areArraysShallowEqual(prev.projectPins ?? EMPTY_ROWS, next.projectPins ?? EMPTY_ROWS) &&
     prev.rows === rows &&
     prev.body === body &&
     prev.layout === next.layout &&
@@ -451,6 +453,44 @@ function buildDynamicGrouping(input: SidebarProjectionInput): DynamicGroupingRes
   }
 }
 
+function orderedGroups(input: SidebarProjectionInput) {
+  const pinnedGroups = splitPinnedSidebarGroups({
+    projects: input.projects,
+    unownedWorkspaces: input.unownedWorkspaces,
+    keys: input.pinnedKeys,
+    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
+  });
+  if (input.groupMode === "project" && input.workspaceEntriesByKey) {
+    const entriesByKey = input.workspaceEntriesByKey;
+    pinnedGroups.unpinnedProjects = pinnedGroups.unpinnedProjects.map((project) => {
+      if (
+        !project.workspaces.some(
+          (workspace) => entriesByKey.get(workspace.workspaceKey)?.projectPinned,
+        )
+      ) {
+        return project;
+      }
+      const pinned: SidebarProjectEntry["workspaces"] = [];
+      const rest: SidebarProjectEntry["workspaces"] = [];
+      for (const workspace of project.workspaces) {
+        const target = entriesByKey.get(workspace.workspaceKey)?.projectPinned ? pinned : rest;
+        target.push(workspace);
+      }
+      pinned.sort((a, b) => {
+        const left = entriesByKey.get(a.workspaceKey)?.projectPinRank;
+        const right = entriesByKey.get(b.workspaceKey)?.projectPinRank;
+        if (left === undefined) return right === undefined ? 0 : 1;
+        if (right === undefined) return -1;
+        return (
+          left - right || (a.workspaceKey < b.workspaceKey ? -1 : a.workspaceKey > b.workspaceKey ? 1 : 0)
+        );
+      });
+      return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(rest) };
+    });
+  }
+  return pinnedGroups;
+}
+
 function computeShortcutModel(
   input: SidebarProjectionInput,
   pinnedGroups: PinnedSidebarGroups,
@@ -509,12 +549,7 @@ export function buildSidebarShortcutsProjection(
 ): {
   shortcuts: SidebarShortcutModel;
 } {
-  const pinnedGroups = splitPinnedSidebarGroups({
-    projects: input.projects,
-    unownedWorkspaces: input.unownedWorkspaces,
-    keys: input.pinnedKeys,
-    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
-  });
+  const pinnedGroups = orderedGroups(input);
   const dynamic = buildDynamicGrouping(input);
   const shortcuts = reuseShortcuts(
     previousShortcuts,
@@ -565,6 +600,7 @@ export function collectVisibleKeys(
 ): string[] {
   const keys: string[] = [];
   const visit = (section: SidebarSection) => {
+    for (const row of section.projectPins ?? EMPTY_ROWS) keys.push(row.key);
     const resolved = resolveSidebarGroupVisibility(section.rows, activeSelectionKey);
     if (resolved.leading) {
       keys.push(resolved.leading.key);
@@ -701,12 +737,7 @@ export function buildSidebarProjection(
   previous?: SidebarProjection,
 ): SidebarProjection {
   const reuse = buildReuseIndex(previous);
-  const pinnedGroups = splitPinnedSidebarGroups({
-    projects: input.projects,
-    unownedWorkspaces: input.unownedWorkspaces,
-    keys: input.pinnedKeys,
-    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
-  });
+  const pinnedGroups = orderedGroups(input);
   const dynamic = buildDynamicGrouping(input);
   const shortcuts = reuseShortcuts(
     previous?.shortcuts,
@@ -1106,6 +1137,11 @@ function buildProjectModeBody(args: {
         }
       : null;
 
+    const pinCount = collapsed ? 0 : (project.projectPinnedCount ?? 0);
+    const projectPins = project.workspaces.slice(0, pinCount).flatMap((item) => {
+      const row = makeRowFromPlacement(projectKey, item, "none");
+      return row ? [row] : [];
+    });
     let projectRows: SectionRowVisibility | null = null;
     let body: readonly Block[] = EMPTY_BLOCKS;
     if (collapsed) {
@@ -1122,7 +1158,7 @@ function buildProjectModeBody(args: {
       });
     } else if (project.workspaces.length > 0) {
       projectRows = partitionSidebarGroupRows({
-        items: project.workspaces,
+        items: pinCount ? project.workspaces.slice(pinCount) : project.workspaces,
         collapsed: false,
         expanded: projectExpanded,
         policy: workspacePolicy,
@@ -1168,6 +1204,7 @@ function buildProjectModeBody(args: {
         testID: `sidebar-project-row-${project.viewKey}`,
         inlineChevronTestID: `sidebar-project-chevron-${project.viewKey}`,
       },
+      projectPins,
       rows: projectRows,
       body,
     });

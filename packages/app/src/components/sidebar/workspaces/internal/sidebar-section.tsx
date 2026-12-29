@@ -21,6 +21,7 @@ import type { ToggleSidebarWorkspacePin } from "@/hooks/use-sidebar-workspace-pi
 import { buildNewWorkspaceRoute } from "@/utils/host-routes";
 import { resolveProjectCreateHost } from "@/utils/sidebar-project-row-model";
 import { useSidebarModelStores } from "./model-provider";
+import { useProjectOrder } from "./project-order";
 import { SidebarDragSequence } from "./sidebar-drag-sequence";
 import { SidebarHeader } from "./sidebar-header";
 import { SidebarWorkspaceRow } from "./sidebar-workspace-row";
@@ -249,6 +250,7 @@ function GroupSectionView({
   isDragging: boolean;
 }) {
   const groupReveal = useSidebarGroupReveal();
+  const projectOrder = useProjectOrder(section);
   const resolved = useResolvedSectionRows(section.rows);
 
   let content = null;
@@ -343,6 +345,18 @@ function GroupSectionView({
           isDragging={isDragging}
         />
       ) : null}
+      {section.projectPins?.length === 1 ? (
+        <SidebarWorkspaceRow row={section.projectPins[0]!} onToggleWorkspacePin={callbacks.onToggleWorkspacePin} />
+      ) : section.projectPins?.length ? (
+        <DraggableRowsBlock
+          key={projectOrder.pinListRevision}
+          items={section.projectPins}
+          order={{ kind: "workspaces", viewKey: section.orderKey! }}
+          onProjectDrag={projectOrder.pinDrag}
+          testID={`sidebar-project-pinned-${section.orderKey}`}
+          callbacks={callbacks}
+        />
+      ) : null}
       {content}
     </View>
   );
@@ -411,11 +425,13 @@ function SectionBlockView({
 }
 
 function DraggableRowsBlock({
+  onProjectDrag,
   items,
   order,
   testID,
   callbacks,
 }: {
+  onProjectDrag?: (keys: string[], movedKey: string) => void;
   items: readonly SidebarRowPlacement[];
   order: RowOrder;
   testID: string;
@@ -437,10 +453,11 @@ function DraggableRowsBlock({
   );
 
   const handleReorderKeys = useCallback(
-    (keys: string[]) => {
+    (keys: string[], movedKey: string) => {
+      if (onProjectDrag) return onProjectDrag(keys, movedKey);
       onReorderRows(order, keys);
     },
-    [onReorderRows, order],
+    [onProjectDrag, onReorderRows, order],
   );
 
   return (

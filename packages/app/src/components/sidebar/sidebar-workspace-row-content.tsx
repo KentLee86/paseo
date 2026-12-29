@@ -12,6 +12,7 @@ import CircleAlert from "lucide-react-native/icons/circle-alert";
 import Folder from "lucide-react-native/icons/folder";
 import FolderGit2 from "lucide-react-native/icons/folder-git-2";
 import Monitor from "lucide-react-native/icons/monitor";
+import Pin from "lucide-react-native/icons/pin";
 import { archivedMarkStyles, archivedRowRecedes } from "@/components/archived-mark";
 import { bySizing } from "@/components/ui/control-geometry";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -290,6 +291,15 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
         </View>
         <View style={styles.workspaceContentColumn}>
           <View style={styles.workspaceTitleRow}>
+            {workspace.projectPinned && workspace.pinnedAt == null && !titleEditor ? (
+              <View
+                pointerEvents="none"
+                style={styles.projectPin}
+                testID={`sidebar-workspace-project-pin-${workspace.workspaceKey}`}
+              >
+                <DensityIcon icon={Pin} size="sm" color="foregroundMuted" />
+              </View>
+            ) : null}
             {titleEditor ? (
               <View style={styles.workspaceTitleEditorSlot}>{titleEditor}</View>
             ) : (
@@ -814,6 +824,7 @@ const styles = StyleSheet.create((theme) => {
       justifyContent: "space-between",
       gap: theme.spacing[2],
     },
+    projectPin: { flexShrink: 0, height: metrics.titleLine, justifyContent: "center" },
     // The waiting count and the slot for the time or diff, as far apart as items on the meta line.
     workspaceTitleTrailing: {
       flexDirection: "row",
