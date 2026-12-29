@@ -1,3 +1,4 @@
+import { textFieldsMatchClass } from "@getpaseo/protocol/search/text-match";
 import type { ChatOutlinePrompt } from "./model";
 
 export type OutlineRow =
@@ -18,6 +19,14 @@ export function formatOutlineTimestamp(timestamp: string): { date: string; times
     date,
     timestamp: `${date} ${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}`,
   };
+}
+
+export function filterOutlinePrompts(prompts: readonly ChatOutlinePrompt[], query: string) {
+  const search = query.trim();
+  if (!search) return prompts;
+  return prompts.filter(
+    (prompt) => textFieldsMatchClass(search, [prompt.preview], { typoTolerant: true }) !== null,
+  );
 }
 
 export function buildOutlineRows(prompts: readonly ChatOutlinePrompt[]): OutlineRow[] {
