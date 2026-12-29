@@ -57,7 +57,10 @@ vi.mock("@/components/ui/centered-dialog", () => ({
 }));
 vi.mock("./recent-store", () => ({
   useVisits: () => visits,
-  useSnippets: () => undefined,
+  useSnippets: () => ({
+    sent: { text: "message sample", time: 50 },
+    reply: { text: "reply sample", time: 60 },
+  }),
   agentFor: (_session: unknown, agentId: string) => ({
     status: "idle",
     title: agentId,
@@ -124,6 +127,12 @@ it("makes done and awaiting review distinct even in the drag preview", () => {
     callbacks.begin();
     vi.advanceTimersByTime(500);
   });
+  const preview = screen.getByTestId("recent-preview");
+  expect(preview.textContent).toContain("message sample");
+  expect(preview.textContent).toContain("reply sample");
+  expect(preview.textContent?.indexOf("message sample")).toBeLessThan(
+    preview.textContent?.indexOf("reply sample") ?? 0,
+  );
   const done = screen.getByTestId("recent-status-done");
   const review = screen.getByTestId("recent-status-attention");
   expect(done.textContent).toContain("sidebar.statusBucket.done");

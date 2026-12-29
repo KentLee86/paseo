@@ -89,3 +89,25 @@ export function recentPosition(width: number) {
 export function recentIndex(translationY: number, count: number) {
   return Math.max(0, Math.min(count - 1, Math.trunc(-translationY / 36)));
 }
+
+/** Message time, not visit time. Avoid showing a fabricated time for empty chats. */
+export function recentMessageTime(snippets: Snippets | undefined, now = new Date()) {
+  const latest = Math.max(
+    ...[snippets?.sent?.time, snippets?.reply?.time].filter(
+      (time): time is number => typeof time === "number" && Number.isFinite(time),
+    ),
+  );
+  const date = new Date(latest);
+  if (!Number.isFinite(date.getTime())) return null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const clock = pad(date.getHours()) + ":" + pad(date.getMinutes());
+  if (date.toDateString() === now.toDateString()) return clock;
+  const day = pad(date.getMonth() + 1) + "." + pad(date.getDate());
+  return date.getFullYear() === now.getFullYear()
+    ? day + " " + clock
+    : date.getFullYear() + "." + day;
+}
+
+export function recentPreviewRadius(space: number, fontScale: number) {
+  return space >= 440 * Math.max(1, fontScale) ? 1 : 0;
+}
