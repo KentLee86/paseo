@@ -1,3 +1,7 @@
+import {
+  readWorkspaceOrderRank,
+  WORKSPACE_MANUAL_ORDER_RANK_KEY,
+} from "@/components/sidebar/workspace-manual-order";
 import { deriveEffectiveWorkspaceStatus } from "@/workspace-status";
 import equal from "fast-deep-equal";
 import type { PrHint } from "@/git/pr-hint";
@@ -60,6 +64,7 @@ export interface SidebarWorkspaceEntry extends SidebarStatusWorkspacePlacement {
   pinnedAt?: string | null;
   projectPinned?: boolean;
   projectPinRank?: number;
+  workspaceOrderRank?: number;
   labels?: string[];
   // Checkout branch (null when not a git checkout or detached HEAD).
   currentBranch: string | null;
@@ -172,6 +177,10 @@ export function createSidebarWorkspaceEntry(input: {
     pinnedAt: input.workspace.pinnedAt,
     projectPinned: input.workspace.projectId != null && input.workspace.metadata?.[PROJECT_WORKSPACE_PIN_KEY] === true,
     projectPinRank: readProjectPinRank(input.workspace.metadata?.[PROJECT_WORKSPACE_PIN_RANK_KEY]),
+    workspaceOrderRank: input.workspace.projectId == null ? undefined : readWorkspaceOrderRank(
+      input.workspace.metadata?.[WORKSPACE_MANUAL_ORDER_RANK_KEY],
+      input.workspace.projectId,
+    ),
     labels: input.workspace.labels ?? EMPTY_WORKSPACE_LABELS,
     currentBranch: resolveWorkspaceBranch(input.workspace),
     statusBucket: effectiveStatus.status,
