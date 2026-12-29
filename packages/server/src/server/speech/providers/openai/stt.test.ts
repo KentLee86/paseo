@@ -102,6 +102,7 @@ describe("OpenAISTT", () => {
 
   test.each([
     { language: "pt-BR", prompt: "Only transcribe the speaker.", expectedLanguage: "pt" },
+    { language: "ko-KR", prompt: "한국어로 받아쓰세요.", expectedLanguage: "ko" },
     { language: undefined, prompt: "", expectedLanguage: undefined },
   ])(
     "sends only configured transcription hints on official gpt-transcribe: %o",

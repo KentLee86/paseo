@@ -156,7 +156,7 @@ export class DictationStreamManager {
   private readonly emit: (msg: DictationStreamOutboundMessage) => void;
   private readonly sessionId: string;
   private readonly resolveStt: () => SpeechToTextProvider | null;
-  private readonly language: string | undefined;
+  private readonly resolveLanguage: () => string | undefined;
   private readonly finalTimeoutMs: number;
   private readonly finalIdleTimeoutMs: number;
   private readonly finalHardCeilingMs: number;
@@ -169,7 +169,7 @@ export class DictationStreamManager {
     emit: (msg: DictationStreamOutboundMessage) => void;
     sessionId: string;
     stt: Resolvable<SpeechToTextProvider | null>;
-    language?: string;
+    language?: Resolvable<string | undefined>;
     finalTimeoutMs?: number;
     finalIdleTimeoutMs?: number;
     finalHardCeilingMs?: number;
@@ -181,7 +181,7 @@ export class DictationStreamManager {
     this.emit = params.emit;
     this.sessionId = params.sessionId;
     this.resolveStt = toResolver(params.stt);
-    this.language = params.language;
+    this.resolveLanguage = toResolver(params.language);
     this.finalTimeoutMs = params.finalTimeoutMs ?? DEFAULT_DICTATION_FINAL_TIMEOUT_MS;
     this.finalIdleTimeoutMs = params.finalIdleTimeoutMs ?? DEFAULT_DICTATION_FINAL_IDLE_TIMEOUT_MS;
     this.finalHardCeilingMs = params.finalHardCeilingMs ?? DEFAULT_DICTATION_FINAL_HARD_CEILING_MS;
@@ -225,15 +225,23 @@ export class DictationStreamManager {
       return;
     }
 
+    const language = this.resolveLanguage();
     // Whisper uses the prompt as transcript context, not silence instructions.
-    // Keep context opt-in so it does not bias speech or introduce unspoken text.
-    const transcriptionPrompt = readTranscriptionPromptOverride(process.env);
+    // Keep context opt-in for non-Korean dictation while keeping the Korean default
+    // and preserving explicit overrides (including blank overrides to omit prompt).
+    const defaultPrompt = /^ko(?:-|$)/i.test(language ?? "")
+      ? "한국어 음성을 번역하지 말고 들리는 그대로 받아쓰세요. 무음이나 잡음만 있으면 빈 문자열을 반환하세요."
+      : undefined;
+    const transcriptionPrompt =
+      process.env.PASEO_DICTATION_TRANSCRIPTION_PROMPT !== undefined
+        ? readTranscriptionPromptOverride(process.env)
+        : defaultPrompt;
 
     let stt: ReturnType<SpeechToTextProvider["createSession"]>;
     try {
       stt = sttProvider.createSession({
         logger: this.logger.child({ dictationId }),
-        language: this.language,
+        language,
         ...(transcriptionPrompt ? { prompt: transcriptionPrompt } : {}),
       });
     } catch (error) {
