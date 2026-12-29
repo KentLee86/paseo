@@ -80,6 +80,7 @@ export const ar: TranslationResources = {
     clearSearch: "مسح البحث",
     empty: "لا يوجد مضيفون مطابقون",
   },
+  androidExit: { title: "هل تريد مغادرة Paseo؟", leave: "مغادرة" },
   androidShare: {
     recentChats: "المشاركة في المحادثات الأخيرة",
     projects: "اختر مشروعًا",
