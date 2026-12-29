@@ -51,8 +51,27 @@ import type {
   WorkspaceRef,
 } from "./types";
 
-function orderProjectRows(input: SidebarProjectionInput, groups: PinnedSidebarGroups) {
-  if (input.groupMode !== "project") return;
+export function buildOrderedGroups(
+  input: Pick<
+    SidebarProjectionInput,
+    | "projects"
+    | "unownedWorkspaces"
+    | "pinnedKeys"
+    | "pinnedWorkspaceOrder"
+    | "groupMode"
+    | "workspaceSort"
+    | "workspaceEntriesByKey"
+    | "pendingProjectPinRanks"
+    | "pendingWorkspaceOrderRanks"
+  >,
+): PinnedSidebarGroups {
+  const groups = splitPinnedSidebarGroups({
+    projects: input.projects,
+    unownedWorkspaces: input.unownedWorkspaces,
+    keys: input.pinnedKeys,
+    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
+  });
+  if (input.groupMode !== "project") return groups;
   const entries = input.workspaceEntriesByKey;
   groups.unpinnedProjects = groups.unpinnedProjects.map((project) => {
     const pinned: SidebarWorkspacePlacement[] = [];
@@ -60,16 +79,40 @@ function orderProjectRows(input: SidebarProjectionInput, groups: PinnedSidebarGr
     for (const item of project.workspaces) {
       (entries.get(item.workspaceKey)?.projectPinned ? pinned : rest).push(item);
     }
-    pinned.sort((a, b) => compareProjectPinOrder(
-      {workspaceKey: a.workspaceKey, rank: entries.get(a.workspaceKey)?.projectPinRank},
-      {workspaceKey: b.workspaceKey, rank: entries.get(b.workspaceKey)?.projectPinRank},
-    ));
-    const ordered = input.workspaceSort === "manual"
-      ? applySharedWorkspaceOrder(rest, (key) => entries.get(key)?.workspaceOrderRank)
-      : rest;
+    pinned.sort((a, b) =>
+      compareProjectPinOrder(
+        {
+          workspaceKey: a.workspaceKey,
+          rank:
+            input.pendingProjectPinRanks?.get(a.workspaceKey)?.rank ??
+            entries.get(a.workspaceKey)?.projectPinRank,
+        },
+        {
+          workspaceKey: b.workspaceKey,
+          rank:
+            input.pendingProjectPinRanks?.get(b.workspaceKey)?.rank ??
+            entries.get(b.workspaceKey)?.projectPinRank,
+        },
+      ),
+    );
+    const pending = input.pendingWorkspaceOrderRanks;
+    const hostProjectIds = pending?.size
+      ? new Map(project.hosts.map((host) => [host.serverId, host.projectId]))
+      : null;
+    const ordered =
+      input.workspaceSort === "manual"
+        ? applySharedWorkspaceOrder(rest, (key) => {
+            const entry = entries.get(key);
+            const update = pending?.get(key);
+            if (update && entry && hostProjectIds?.get(entry.serverId) === update.projectId)
+              return update.rank;
+            return entry?.workspaceOrderRank;
+          })
+        : rest;
     if (!pinned.length && ordered === rest) return project;
     return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(ordered) };
   });
+  return groups;
 }
 
 const UNGROUPED_GROUP_KEY = "all";
@@ -535,13 +578,7 @@ export function buildSidebarShortcutsProjection(
 ): {
   shortcuts: SidebarShortcutModel;
 } {
-  const pinnedGroups = splitPinnedSidebarGroups({
-    projects: input.projects,
-    unownedWorkspaces: input.unownedWorkspaces,
-    keys: input.pinnedKeys,
-    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
-  });
-  orderProjectRows(input, pinnedGroups);
+  const pinnedGroups = buildOrderedGroups(input);
   const dynamic = buildDynamicGrouping(input);
   const shortcuts = reuseShortcuts(
     previousShortcuts,
@@ -729,13 +766,7 @@ export function buildSidebarProjection(
   previous?: SidebarProjection,
 ): SidebarProjection {
   const reuse = buildReuseIndex(previous);
-  const pinnedGroups = splitPinnedSidebarGroups({
-    projects: input.projects,
-    unownedWorkspaces: input.unownedWorkspaces,
-    keys: input.pinnedKeys,
-    pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
-  });
-  orderProjectRows(input, pinnedGroups);
+  const pinnedGroups = buildOrderedGroups(input);
   const dynamic = buildDynamicGrouping(input);
   const shortcuts = reuseShortcuts(
     previous?.shortcuts,
@@ -1136,9 +1167,12 @@ function buildProjectModeBody(args: {
       : null;
 
     const pinCount = collapsed ? 0 : (project.projectPinnedCount ?? 0);
-    const projectPins = pinCount ? project.workspaces.slice(0, pinCount)
-      .map((item) => makeRowFromPlacement(projectKey, item, "none"))
-      .filter((row) => row !== null) : undefined;
+    const projectPins = pinCount
+      ? project.workspaces
+          .slice(0, pinCount)
+          .map((item) => makeRowFromPlacement(projectKey, item, "none"))
+          .filter((row) => row !== null)
+      : undefined;
     let projectRows: SectionRowVisibility | null = null;
     let body: readonly Block[] = EMPTY_BLOCKS;
     if (collapsed) {
