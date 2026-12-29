@@ -38,6 +38,5 @@ internal class OverlayTheme(private val ctx: Context) {
     const val PULSE_FRAME_MS = 83L
     const val PULSE_PERIOD_MS = 1000.0
     const val PULSE_BURST_MS = 30_000L
-    const val SNAP_MS = 150L
   }
 }

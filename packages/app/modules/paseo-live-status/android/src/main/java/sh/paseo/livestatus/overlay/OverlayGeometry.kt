@@ -15,7 +15,7 @@ data class Rect4(val left: Int, val top: Int, val right: Int, val bottom: Int) {
   val height: Int get() = bottom - top
 }
 
-/** 알약 위치·스냅·패널 위치 계산. Android 의존 없음(JVM 테스트 대상). */
+/** 알약 위치·패널 위치 계산. Android 의존 없음(JVM 테스트 대상). */
 object OverlayGeometry {
   fun bucket(smallestWidthDp: Int, landscape: Boolean): String =
     (if (smallestWidthDp >= 600) "large" else "compact") + (if (landscape) "-land" else "-port")
@@ -43,8 +43,31 @@ object OverlayGeometry {
     return ((y.coerceIn(r.first, r.last) - r.first).toFloat() / (r.last - r.first)).coerceIn(0f, 1f)
   }
 
-  /** 중심이 화면 폭 절반보다 왼쪽이면 LEFT. 정확히 절반이면 RIGHT. */
-  fun snapEdge(centerX: Int, b: Bounds): Edge = if (centerX * 2 < b.w) Edge.LEFT else Edge.RIGHT
+  /** 알약 창 left 의 허용 범위. 알약이 화면보다 넓어도 뒤집히지 않는다(first <= last). */
+  fun xRange(b: Bounds, windowW: Int): IntRange = b.left..max(b.left, b.w - b.right - windowW)
+
+  fun clampX(x: Int, b: Bounds, windowW: Int): Int {
+    val r = xRange(b, windowW)
+    return x.coerceIn(r.first, r.last)
+  }
+
+  /**
+   * 0 은 왼쪽 끝, 1 은 오른쪽 끝. 비율로 두면 건수가 바뀌어 알약 폭이 달라져도 화면 밖으로 나가지 않고,
+   * 끝에 둔 알약은 그 끝에 붙은 채 안쪽으로만 늘어난다.
+   */
+  fun xFromFrac(frac: Float, b: Bounds, windowW: Int): Int {
+    val r = xRange(b, windowW)
+    return r.first + ((r.last - r.first) * frac.coerceIn(0f, 1f)).roundToInt()
+  }
+
+  fun fracFromX(x: Int, b: Bounds, windowW: Int): Float {
+    val r = xRange(b, windowW)
+    if (r.last == r.first) return 0f
+    return (x.coerceIn(r.first, r.last) - r.first).toFloat() / (r.last - r.first)
+  }
+
+  /** 알약이 어느 쪽 절반에 있는지. 중심이 정확히 절반이면 RIGHT. */
+  fun sideOf(centerX: Int, b: Bounds): Edge = if (centerX * 2 < b.w) Edge.LEFT else Edge.RIGHT
 
   fun isTap(dx: Float, dy: Float, slop: Int, heldMs: Long, longPressMs: Long): Boolean =
     abs(dx) <= slop && abs(dy) <= slop && heldMs < longPressMs

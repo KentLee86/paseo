@@ -11,6 +11,7 @@ export interface LiveStatusSettingsStrings {
   enabledHint: string;
   overlayLabel: string;
   overlayHint: string;
+  overlayOpacityLabel: string;
   overlayPermissionLabel: string;
   overlayPermissionHint: string;
   overlayPermissionAction: string;
@@ -63,7 +64,8 @@ const KO: LiveStatusCopy = {
     enabledLabel: "진행 상황 상시 표시",
     enabledHint: "채팅 진행 상황을 알림과 플로팅 창에 계속 표시합니다",
     overlayLabel: "플로팅 창",
-    overlayHint: "다른 앱을 쓰는 동안 화면 가장자리에 작은 창으로 표시합니다",
+    overlayHint: "다른 앱을 쓰는 동안 작은 창으로 표시합니다. 끌어서 원하는 자리에 둡니다",
+    overlayOpacityLabel: "플로팅 창 불투명도",
     overlayPermissionLabel: "다른 앱 위에 표시",
     overlayPermissionHint:
       "스위치가 회색이거나 '제한된 설정' 안내가 뜨면: 앱 정보 → 오른쪽 위 ⋮ → '제한된 설정 허용'을 누른 뒤 다시 시도하세요",
@@ -115,7 +117,8 @@ const EN: LiveStatusCopy = {
     enabledLabel: "Live status",
     enabledHint: "Keep chat progress in a notification and a floating window",
     overlayLabel: "Floating window",
-    overlayHint: "Show a small window at the screen edge while you use other apps",
+    overlayHint: "Show a small window while you use other apps. Drag it anywhere",
+    overlayOpacityLabel: "Floating window opacity",
     overlayPermissionLabel: "Display over other apps",
     overlayPermissionHint:
       "If the switch is grey or a 'Restricted setting' notice appears: App info → ⋮ (top right) → 'Allow restricted settings', then try again",

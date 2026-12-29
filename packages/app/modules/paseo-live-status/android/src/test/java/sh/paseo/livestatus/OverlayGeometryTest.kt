@@ -25,9 +25,32 @@ class OverlayGeometryTest {
     assertEquals(0f, OverlayGeometry.fracFromY(10, tiny, 140, 21))
   }
 
-  @Test fun exactHalfSnapsRight() {
-    assertEquals(Edge.RIGHT, OverlayGeometry.snapEdge(540, phone))
-    assertEquals(Edge.LEFT, OverlayGeometry.snapEdge(539, phone))
+  @Test fun exactHalfIsRightSide() {
+    assertEquals(Edge.RIGHT, OverlayGeometry.sideOf(540, phone))
+    assertEquals(Edge.LEFT, OverlayGeometry.sideOf(539, phone))
+  }
+
+  @Test fun pillStaysWhereItIsDropped() {
+    for (x in listOf(0, 137, 400, 541, 780)) {
+      val frac = OverlayGeometry.fracFromX(x, phone, windowW = 300)
+      assertEquals(x, OverlayGeometry.xFromFrac(frac, phone, 300))
+    }
+  }
+
+  @Test fun clampsXInsideSideInsets() {
+    val land = Bounds(w = 2400, h = 1080, top = 0, bottom = 63, left = 90, right = 40)
+    assertEquals(90, OverlayGeometry.clampX(-500, land, 300))
+    assertEquals(2400 - 40 - 300, OverlayGeometry.clampX(99_999, land, 300))
+    assertEquals(0, OverlayGeometry.clampX(50, Bounds(200, 400, 0, 0, 0, 0), 300)) // 화면보다 넓은 알약
+    assertEquals(0f, OverlayGeometry.fracFromX(50, Bounds(200, 400, 0, 0, 0, 0), 300))
+  }
+
+  @Test fun widerPillNeverLeavesTheScreen() {
+    for (frac in listOf(0f, 0.25f, 0.5f, 0.9f, 1f)) for (w in listOf(150, 400, 800)) {
+      val x = OverlayGeometry.xFromFrac(frac, phone, w)
+      assertTrue("$frac/$w", x >= 0 && x + w <= phone.w)
+    }
+    assertEquals(phone.w - 800, OverlayGeometry.xFromFrac(1f, phone, 800)) // 오른쪽 끝에 둔 것은 끝에 붙어 있다
   }
 
   @Test fun fracRoundTrips() {
