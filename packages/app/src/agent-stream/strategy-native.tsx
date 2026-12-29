@@ -337,6 +337,7 @@ function NativeStreamViewport(
   const { state: historyStartPaginationState, controller: historyStartPagination } =
     useHistoryStartPagination({
       initiallyVisible: !isInitialHistoryLoading,
+      fillOnMount: false,
       read: getHistoryStartPaginationInput,
       load: async () => onNearHistoryStart(),
       scheduleSettle: () => scheduleHistoryStartSettle(),
