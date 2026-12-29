@@ -107,6 +107,31 @@ describe("zoomable viewport geometry", () => {
     ).toEqual({ scale: 0.25, x: 0, y: 0 });
   });
 
+  it.each([0.25, 1, 8])("keeps free panning unbounded at scale %s", (scale) => {
+    expect(
+      panContent({
+        transform: { scale, x: 100_000, y: -100_000 },
+        delta: { x: 5000, y: -7000 },
+        fittedContent,
+        viewport,
+        limits: { minScale: 0.25, maxScale: 8, panMode: "free" },
+      }),
+    ).toEqual({ scale, x: 105_000, y: -107_000 });
+  });
+
+  it("keeps the focal point of an offscreen image when zooming in free mode", () => {
+    expect(
+      zoomContentAtPoint({
+        transform: { scale: 1, x: 2000, y: -3000 },
+        scale: 0.5,
+        focalPoint: { x: 400, y: 300 },
+        fittedContent,
+        viewport,
+        limits: { minScale: 0.25, maxScale: 8, panMode: "free" },
+      }),
+    ).toEqual({ scale: 0.5, x: 1000, y: -1500 });
+  });
+
   it("can pan only when the scaled content overflows the viewport on some axis", () => {
     expect(canPanContent(1, fittedContent, viewport)).toBe(false);
     // Zoomed above 100% but still fits on both axes.

@@ -17,6 +17,7 @@ export interface ViewportTransform {
 export interface ViewportScaleLimits {
   minScale: number;
   maxScale: number;
+  panMode?: "bounded" | "free";
 }
 
 export interface ViewportFitOptions {
@@ -74,10 +75,12 @@ export function fitContentSize(
 }
 
 function clampScale(scale: number, limits: ViewportScaleLimits): number {
+  "worklet";
   return Math.min(limits.maxScale, Math.max(limits.minScale, scale));
 }
 
 function clampOffset(offset: number, maximum: number): number {
+  "worklet";
   if (maximum === 0) {
     return 0;
   }
@@ -89,6 +92,7 @@ function panBounds(
   viewport: ViewportSize,
   scale: number,
 ): ViewportPoint {
+  "worklet";
   return {
     x: Math.max(0, (fittedContent.width * scale - viewport.width) / 2),
     y: Math.max(0, (fittedContent.height * scale - viewport.height) / 2),
@@ -110,7 +114,9 @@ export function clampTransform(
   viewport: ViewportSize,
   limits: ViewportScaleLimits,
 ): ViewportTransform {
+  "worklet";
   const scale = clampScale(transform.scale, limits);
+  if (limits.panMode === "free") return { ...transform, scale };
   const bounds = panBounds(fittedContent, viewport, scale);
   return {
     scale,
@@ -127,6 +133,7 @@ export function zoomContentAtPoint(input: {
   viewport: ViewportSize;
   limits: ViewportScaleLimits;
 }): ViewportTransform {
+  "worklet";
   const scale = clampScale(input.scale, input.limits);
   const viewportCenter = {
     x: input.viewport.width / 2,
@@ -155,6 +162,7 @@ export function panContent(input: {
   viewport: ViewportSize;
   limits: ViewportScaleLimits;
 }): ViewportTransform {
+  "worklet";
   return clampTransform(
     {
       ...input.transform,

@@ -46,11 +46,13 @@ export function useDesktopViewport({
   fit,
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
+  panMode = "bounded",
 }: {
   contentSize: ViewportSize;
   fit?: ViewportFitOptions;
   maxScale?: number;
   minScale?: number;
+  panMode?: "bounded" | "free";
 }) {
   const transformRef = useRef<ViewportTransform>(FIT_TRANSFORM);
   const [viewport, setViewport] = useState<ViewportSize | null>(null);
@@ -60,7 +62,7 @@ export function useDesktopViewport({
     () => (viewport ? fitContentSize(contentSize, viewport, fit) : null),
     [contentSize, fit, viewport],
   );
-  const limits = useMemo(() => ({ minScale, maxScale }), [maxScale, minScale]);
+  const limits = useMemo(() => ({ minScale, maxScale, panMode }), [maxScale, minScale, panMode]);
 
   const commitTransform = useCallback((next: ViewportTransform) => {
     transformRef.current = next;
@@ -168,14 +170,14 @@ export function useDesktopViewport({
     () =>
       fittedContent !== null &&
       viewport !== null &&
-      canPanContent(transformRef.current.scale, fittedContent, viewport),
-    [fittedContent, viewport],
+      (panMode === "free" || canPanContent(transformRef.current.scale, fittedContent, viewport)),
+    [fittedContent, panMode, viewport],
   );
 
   const canPan =
     fittedContent !== null &&
     viewport !== null &&
-    canPanContent(transform.scale, fittedContent, viewport);
+    (panMode === "free" || canPanContent(transform.scale, fittedContent, viewport));
 
   return {
     setViewport,
