@@ -1203,6 +1203,11 @@ export const en = {
           copyFailed: "Couldn't copy the log",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "Archiving closes this workspace’s open chats and terminals.",
+          archivedChatCount: "{{count}} archived chats",
+          archivedChatCountLoading: "Counting archived chats…",
+          archivedChatCountUnavailable: "Count unavailable",
           title: 'Archive "{{workspaceName}}"?',
           bulkTitle: "Archive {{count}} workspaces?",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",

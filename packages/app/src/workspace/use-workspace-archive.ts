@@ -2,9 +2,12 @@ import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceArchiveWarning } from "@getpaseo/protocol/messages";
 import type { ToastApi } from "@/components/toast-host";
+import { isAndroid } from "@/constants/platform";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
+import { confirmAndroidWorkspaceArchive } from "@/workspace/android-archive-dialog";
 import { useToast } from "@/contexts/toast-context";
 import {
+  buildWorktreeArchiveRiskReasons,
   confirmRiskyWorktreeArchive,
   createWorktreeArchiveWarningLabels,
   readWorktreeArchiveRisk,
@@ -29,6 +32,7 @@ import {
 } from "@/workspace/archive-warnings";
 import {
   archiveWorkspaceOptimistically,
+  findListedWorkspace,
   isWorkspaceArchiveAttemptPending,
   isWorkspaceArchiveIndicatorVisible,
   runWorkspaceArchiveAttempt,
@@ -83,12 +87,38 @@ function reportArchiveError(request: WorkspaceArchiveRequest, error: unknown): v
   );
 }
 
+async function confirmAndroidArchive(
+  request: WorkspaceArchiveRequest,
+  context: WorkspaceArchiveConfirmContext,
+  reasons: string[],
+  force: boolean,
+) {
+  context.onAwaitingConfirmation();
+  const { serverId, workspaceId } = request;
+  const confirmed = await confirmAndroidWorkspaceArchive({
+    title: request.warningLabels.title(request.name),
+    reasons,
+    serverId,
+    workspaceId,
+    projectKey: findListedWorkspace({ serverId, workspaceId })?.project?.projectKey,
+  });
+  return confirmed ? { force } : null;
+}
+
 /** Lists the host's warnings. Confirming archives anyway, with `force`. */
 async function confirmHostWarnings(
   request: WorkspaceArchiveRequest,
   warnings: readonly WorkspaceArchiveWarning[],
   context: WorkspaceArchiveConfirmContext,
 ): Promise<{ force: boolean } | null> {
+  if (isAndroid) {
+    return confirmAndroidArchive(
+      request,
+      context,
+      warnings.map(describeWorkspaceArchiveWarning),
+      warnings.length > 0,
+    );
+  }
   if (warnings.length === 0) {
     return { force: false };
   }
@@ -138,6 +168,16 @@ async function confirmWithClientChecks(
 ): Promise<{ force: boolean } | null> {
   const { runningAgentCount } = getCurrentWorkspaceArchiveImpact(request);
   if (request.workspaceKind !== "worktree") {
+    if (isAndroid) {
+      return confirmAndroidArchive(
+        request,
+        context,
+        runningAgentCount > 0
+          ? buildWorktreeArchiveRiskReasons({ runningAgentCount }, request.warningLabels)
+          : [],
+        false,
+      );
+    }
     if (runningAgentCount === 0) {
       return { force: false };
     }
@@ -162,16 +202,23 @@ async function confirmWithClientChecks(
   if (!risk) {
     return null;
   }
-  const confirmed = await confirmRiskyWorktreeArchive(
-    {
-      workspaceName: request.name,
-      diffStat: request.diffStat,
-      ...risk,
-      ...(runningAgentCount > 0 ? { runningAgentCount } : {}),
-    },
-    request.warningLabels,
-    { onPromptOpen: context.onAwaitingConfirmation },
-  );
+  const archiveInput = {
+    workspaceName: request.name,
+    diffStat: request.diffStat,
+    ...risk,
+    ...(runningAgentCount > 0 ? { runningAgentCount } : {}),
+  };
+  if (isAndroid) {
+    return confirmAndroidArchive(
+      request,
+      context,
+      buildWorktreeArchiveRiskReasons(archiveInput, request.warningLabels),
+      risk.isDirty === true,
+    );
+  }
+  const confirmed = await confirmRiskyWorktreeArchive(archiveInput, request.warningLabels, {
+    onPromptOpen: context.onAwaitingConfirmation,
+  });
   return confirmed ? { force: risk.isDirty === true } : null;
 }
 
