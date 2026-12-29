@@ -12,12 +12,14 @@ type PluginSubscribeSource =
       client?: never;
       pluginId: string;
       lifetime: AbortSignal;
+      signal?: AbortSignal;
     }
   | {
       channel?: never;
       client: Pick<DaemonClient, "observePluginRpc">;
       pluginId: string;
       lifetime: AbortSignal;
+      signal?: AbortSignal;
     };
 
 /**
@@ -26,7 +28,7 @@ type PluginSubscribeSource =
  * and re-subscribe on the new client while the installation's lifetime stays active.
  */
 export function createPluginSubscribe(input: PluginSubscribeSource): PluginSubscribe {
-  const { pluginId, lifetime } = input;
+  const { pluginId, lifetime, signal } = input;
   const channel: Pick<ServerChannel, "getClient" | "subscribe"> =
     input.channel ?? createMutableServerChannel(pluginId, input.client as unknown as DaemonClient);
 
@@ -34,12 +36,16 @@ export function createPluginSubscribe(input: PluginSubscribeSource): PluginSubsc
     const controller = new AbortController();
     const abort = () => controller.abort();
     lifetime.addEventListener("abort", abort, { once: true });
+    signal?.addEventListener("abort", abort, { once: true });
     controller.signal.addEventListener(
       "abort",
-      () => lifetime.removeEventListener("abort", abort),
+      () => {
+        lifetime.removeEventListener("abort", abort);
+        signal?.removeEventListener("abort", abort);
+      },
       { once: true },
     );
-    if (lifetime.aborted) controller.abort();
+    if (lifetime.aborted || signal?.aborted) controller.abort();
 
     const subscription = observeOnServerChannel(
       channel,
@@ -54,6 +60,7 @@ export function createPluginSubscribe(input: PluginSubscribeSource): PluginSubsc
       subscription.subscribe({
         snapshot: () => undefined,
         update: (message) => {
+          if (controller.signal.aborted) return;
           if (message.type === "plugin.rpc.event") observer.event(message.payload.event);
           else if (message.type === "plugin.rpc.closed") {
             controller.abort();
@@ -61,8 +68,11 @@ export function createPluginSubscribe(input: PluginSubscribeSource): PluginSubsc
             observer.closed(error === undefined ? undefined : new Error(error));
           }
         },
-        binary: (payload) => observer.event(payload),
+        binary: (payload) => {
+          if (!controller.signal.aborted) observer.event(payload);
+        },
         error: (error) => {
+          if (controller.signal.aborted) return;
           controller.abort();
           observer.closed(error instanceof Error ? error : new Error(String(error)));
         },
