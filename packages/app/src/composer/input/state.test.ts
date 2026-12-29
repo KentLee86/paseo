@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  canSubmitInput,
   applyDictationTranscript,
   computeCanStartDictation,
   type MessageInputEnterContext,
@@ -747,5 +748,33 @@ describe("resolveShouldSubmitOnEnter", () => {
         isElectron: false,
       }),
     ).toBe(false);
+  });
+});
+
+describe("send asked for from outside the input", () => {
+  const ready = {
+    chat: true,
+    hasContent: true,
+    allowEmptySubmit: false,
+    readOnly: false,
+    disabled: false,
+    isSubmitDisabled: false,
+    isSubmitLoading: false,
+    showOverlay: false,
+  };
+  it("sends what the send button would", () => {
+    expect(canSubmitInput(ready)).toBe(true);
+    expect(canSubmitInput({ ...ready, hasContent: false })).toBe(false);
+    expect(canSubmitInput({ ...ready, hasContent: false, allowEmptySubmit: true })).toBe(true);
+  });
+  it.each([
+    "chat",
+    "readOnly",
+    "disabled",
+    "isSubmitDisabled",
+    "isSubmitLoading",
+    "showOverlay",
+  ] as const)("respects %s", (key) => {
+    expect(canSubmitInput({ ...ready, [key]: !ready[key] })).toBe(false);
   });
 });

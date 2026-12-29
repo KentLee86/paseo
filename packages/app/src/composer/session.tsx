@@ -31,6 +31,8 @@ export interface ComposerInput {
   setText: (text: string) => void;
   /** Inserts at the cursor, replacing the selection. */
   insertText: (text: string) => void;
+  /** Presses the send button. False, sending nothing, while the button could not send. */
+  submit: () => boolean;
   attachments: readonly UserComposerAttachment[];
   changeAttachments: (
     updater: (current: UserComposerAttachment[]) => UserComposerAttachment[],
