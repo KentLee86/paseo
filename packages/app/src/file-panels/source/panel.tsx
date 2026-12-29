@@ -26,7 +26,8 @@ import { FileEditorModel, getFileConflictCallout } from "./editor/model";
 import { FileEditorView } from "./editor/view";
 import { selectSourcePresentation } from "./readonly/presentation";
 import { FileSourceView } from "./readonly/view";
-import { TextFileToolbar, type TextFileView } from "./toolbar";
+import { TextFileToolbar } from "./toolbar";
+import { useTextFileView } from "./use-text-file-view";
 
 // CodeMirror and native source rendering consume appearance as props. Subscribe at the
 // rendering leaf so theme updates reconfigure it without replacing the editor/model.
@@ -61,6 +62,7 @@ export interface TextFilePreviewProps {
 type TextFilePanelProps = BuiltinFilePanelProps & {
   /** The panel's Preview; with one, the toolbar switches between Preview and Source. */
   preview?: ComponentType<TextFilePreviewProps>;
+  previewOnOpen?: boolean;
 };
 
 /**
@@ -77,24 +79,6 @@ export function TextFilePanel(props: TextFilePanelProps) {
   if (presentation === "unsupported") return <TooLargeTextFile size={size} />;
   if (isWeb && size <= MAX_EDITABLE_BYTES) return <EditableTextFile {...props} />;
   return <ReadonlyTextFile {...props} presentation={presentation} />;
-}
-
-/**
- * The view a panel with a preview shows. It opens on Preview, and on Source for a line target;
- * each later line target switches to Source again.
- */
-function useTextFileView(
-  params: PluginFilePanelParams,
-  revision: number,
-): [TextFileView, (view: TextFileView) => void] {
-  const lineTarget = params.lineStart ? revision : null;
-  const [view, setView] = useState<TextFileView>(lineTarget === null ? "preview" : "source");
-  const [shownLineTarget, setShownLineTarget] = useState(lineTarget);
-  if (lineTarget !== null && lineTarget !== shownLineTarget) {
-    setShownLineTarget(lineTarget);
-    setView("source");
-  }
-  return [view, setView];
 }
 
 function TooLargeTextFile({ size }: { size: number }) {
@@ -114,11 +98,16 @@ function ReadonlyTextFile({
   workspaceId,
   host,
   preview: Preview,
+  previewOnOpen = false,
   presentation,
 }: TextFilePanelProps & { presentation: "highlighted" | "plain" }) {
   const text = useFileText(file);
   const { t } = useTranslation();
-  const [view, setView] = useTextFileView(params, revision);
+  const [view, setView] = useTextFileView({
+    hasLine: Boolean(params.lineStart),
+    revision,
+    previewOnOpen,
+  });
   const sourceLocation = useMemo(
     () => ({ path: params.path, lineStart: params.lineStart, lineEnd: params.lineEnd }),
     [params.lineEnd, params.lineStart, params.path],
@@ -171,11 +160,16 @@ function EditableTextFile({
   workspaceId,
   host,
   preview: Preview,
+  previewOnOpen = false,
 }: TextFilePanelProps) {
   const { settings } = useAppSettings();
   const { t } = useTranslation();
   const [model] = useState(() => new FileEditorModel({ file }));
-  const [view, setView] = useTextFileView(params, revision);
+  const [view, setView] = useTextFileView({
+    hasLine: Boolean(params.lineStart),
+    revision,
+    previewOnOpen,
+  });
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const [vimMode, setVimMode] = useState<string | null>(settings.vimKeybindings ? "NORMAL" : null);
   const snapshot = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);
