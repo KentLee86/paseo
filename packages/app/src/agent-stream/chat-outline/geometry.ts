@@ -18,3 +18,7 @@ export const CHAT_OUTLINE_LIST_PADDING_Y = SPACING[1];
 export const CHAT_OUTLINE_LIST_HEIGHT =
   CHAT_OUTLINE_LIST_VISIBLE_ROWS * CHAT_OUTLINE_LIST_ROW_HEIGHT + CHAT_OUTLINE_LIST_PADDING_Y * 2;
 export const CHAT_OUTLINE_LIST_VIEWPORT_MARGIN = SPACING[2];
+
+// The opener floats below the top chrome. Leave its footprint clear when landing on a row.
+export const NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT = 40;
+export const NATIVE_CHAT_OUTLINE_BUTTON_GAP = 4;

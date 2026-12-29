@@ -52,5 +52,7 @@ export function createPaneCommands({
       });
     },
     openImportSheet: dialogs.openImportSheet,
+    openNewAgent: () => commands.create.draft({ paneId: paneId ?? undefined }),
+    copyAgentId: async (agentId) => { await commands.copy.agentId(agentId); },
   };
 }

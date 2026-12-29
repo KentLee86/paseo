@@ -27,7 +27,7 @@ import {
 } from "@legendapp/list/react-native";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useNativeSplashHold } from "@/native-splash";
-import type { StreamItem } from "@/types/stream";
+import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { afterPaintScheduler, type AfterPaintScheduler } from "@/utils/after-paint-scheduler";
 import { useIsMobilePanelActive } from "@/mobile-panels/provider";
@@ -37,6 +37,10 @@ import { estimateRestingDockHeight } from "@/composer/dock/resting-height";
 import { shouldAnimateNativeScrollToBottom } from "./native-scroll-animation";
 import { useRevisedHistoryRows } from "./history-row-revision";
 import { useBottomAnchorController } from "./bottom-anchor-controller";
+import {
+  NATIVE_CHAT_OUTLINE_BUTTON_GAP,
+  NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT,
+} from "./chat-outline/geometry";
 import {
   createNativeDisclosureHold,
   disclosureAnchor,
@@ -247,6 +251,7 @@ function NativeStreamViewport(
   );
   const { renderHistoryMountedRow, renderLiveHeadRow, renderLiveAuxiliary } = renderers;
   const listRef = useRef<LegendListRef>(null);
+  const [messageJump, setMessageJump] = useState<{ messageId: string } | null>(null);
   // LegendList places the rows once, behind a hidden reveal, when the list mounts. The ref records
   // that at once. The state follows once the revealed frame is on screen, which keeps the end pin
   // swap and the draw distance expansion off that frame.
@@ -585,6 +590,43 @@ function NativeStreamViewport(
     [baseListContentContainerStyle, bottomOverlayInset, topOverlayInset],
   );
 
+  const scrollToMessage = useStableEvent((messageId: string) => {
+    finishInitialFill();
+    clearPendingUserScrollEnd();
+    if (isUserScrollActiveRef.current) {
+      isUserScrollActiveRef.current = false;
+      bottomAnchorController.endUserScroll({ isAtEnd: false });
+      drawDistanceExpansion.endScroll();
+    }
+    cancelDisclosureHold();
+    bottomAnchorController.detachByUser();
+    programmaticScrollEventBudgetRef.current = 0;
+    setMessageJump({ messageId });
+  });
+  const jumpToListRow = useStableEvent((messageId: string) => {
+    const list = listRef.current;
+    if (!list) return;
+    const row = rows.find((item) => getStreamItemMessageId(item) === messageId);
+    if (!row) return;
+    list.cancelScroll();
+    void list.scrollToKey({
+      key: row.id,
+      animated: false,
+      viewPosition: 0,
+      viewOffset:
+        topOverlayInset + NATIVE_CHAT_OUTLINE_BUTTON_HEIGHT + 2 * NATIVE_CHAT_OUTLINE_BUTTON_GAP,
+    });
+  });
+  useLayoutEffect(() => {
+    if (!messageJump || !isListPlaced || isEndPinned) return;
+    // Let native remove the end pin before commanding the list, or the pin can undo the jump.
+    const frame = requestAnimationFrame(() => {
+      jumpToListRow(messageJump.messageId);
+      setMessageJump((current) => (current === messageJump ? null : current));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isEndPinned, isListPlaced, jumpToListRow, messageJump]);
+
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       historyStartReadyRef.current = true;
@@ -602,6 +644,7 @@ function NativeStreamViewport(
   useEffect(() => {
     const handle: StreamViewportHandle = {
       scrollToBottom: (reason = "jump-to-bottom") => {
+        setMessageJump(null);
         bottomAnchorController.requestLocalAnchor({
           agentId,
           reason,
@@ -611,6 +654,7 @@ function NativeStreamViewport(
         bottomAnchorController.prepareForStickyViewportChange();
       },
       holdRow,
+      scrollToMessage,
     };
     viewportRef.current = handle;
     return () => {
@@ -618,7 +662,7 @@ function NativeStreamViewport(
         viewportRef.current = null;
       }
     };
-  }, [agentId, bottomAnchorController, holdRow, viewportRef]);
+  }, [agentId, bottomAnchorController, holdRow, scrollToMessage, viewportRef]);
 
   // The scroll-to-bottom button shows whenever following would not resume on its own. A detached
   // list resumes only from the end, so the button shows anywhere short of it. While following, the
@@ -747,6 +791,7 @@ function NativeStreamViewport(
 
   const handleScrollBeginDrag = useStableEvent((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     finishInitialFill();
+    setMessageJump(null);
     clearPendingUserScrollEnd();
     isUserScrollActiveRef.current = true;
     scrollKeyboardDismiss.onScrollBeginDrag(event);
