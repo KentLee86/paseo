@@ -6,6 +6,7 @@ import {
   AgentModeSchema,
   AgentOptionControlSchema,
   AgentRuntimeInfoSchema,
+  AgentPermissionRequestPayloadSchema,
   AgentStatusSchema,
   ForgeWebSchema,
   ProviderOptionsSchema,
@@ -314,7 +315,9 @@ const StoredAgentSnapshotSchema = z.strictObject({
   capabilities: AgentCapabilitiesSchema,
   currentModeId: z.string().nullable(),
   availableModes: z.array(AgentModeSchema),
-  pendingPermissions: z.array(z.never()).max(0),
+  // The daemon resends an agent only when its snapshot changes, so a dropped permission never
+  // comes back while it stays pending.
+  pendingPermissions: z.array(AgentPermissionRequestPayloadSchema),
   persistence: z.null(),
   runtimeInfo: AgentRuntimeInfoSchema.optional(),
   lastError: z.string().optional(),
@@ -505,7 +508,8 @@ const DirectoryCheckpointSchema = z.strictObject({
 // written before asleep agents persisted modes, controls, options, and runtimeInfo (and before the
 // daemon persisted asleep modes and capabilities). Rejecting them revalidates directory contents
 // once without evicting cached rows or timelines.
-const DIRECTORY_CHECKPOINT_VERSION = 5;
+// Stock v5 omits pending permissions. The earlier private v5 omits asleep-agent fields.
+const DIRECTORY_CHECKPOINT_VERSION = 6;
 
 const StoredDirectoryCheckpointSchema = z.strictObject({
   version: z.literal(DIRECTORY_CHECKPOINT_VERSION),
@@ -864,7 +868,7 @@ function serializeAgent(agent: Agent): StoredAgent {
     capabilities: serializeAgentCapabilities(agent.capabilities),
     currentModeId: agent.currentModeId,
     availableModes: agent.availableModes,
-    pendingPermissions: [],
+    pendingPermissions: agent.pendingPermissions,
     persistence: null,
     ...(agent.runtimeInfo !== undefined ? { runtimeInfo: agent.runtimeInfo } : {}),
     ...(agent.lastError ? { lastError: agent.lastError } : {}),

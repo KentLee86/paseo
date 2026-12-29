@@ -1,0 +1,92 @@
+{
+  "v": 1,
+  "updatedAt": 1797800000000,
+  "hosts": {
+    "total": 3,
+    "online": 0
+  },
+  "counts": {
+    "decision": 2,
+    "review": 2,
+    "running": 3
+  },
+  "items": [
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-paseo-patch",
+      "group": "decision",
+      "kind": "permission",
+      "title": "플로팅 창 POC",
+      "project": "paseo-patch",
+      "detail": "권한 요청: adb install 실행",
+      "host": "gtr9",
+      "since": 1797799880000
+    },
+    {
+      "serverId": "srv-mac-air",
+      "agentId": "agent-small-jobs",
+      "group": "decision",
+      "kind": "question",
+      "title": "AE01 파형 보고서",
+      "project": "small-jobs",
+      "detail": "질문: 그림 3 축 단위 선택",
+      "host": "mac-air",
+      "since": 1797799580000
+    },
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-codecad",
+      "group": "review",
+      "kind": "finished",
+      "title": "브래킷 간섭 검사",
+      "project": "codecad",
+      "detail": "완료",
+      "host": "gtr9",
+      "since": 1797799280000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-kicad-review",
+      "group": "review",
+      "kind": "error",
+      "title": "DRC 정리",
+      "project": "kicad-review",
+      "detail": "오류로 중단",
+      "host": "nel",
+      "since": 1797798500000
+    },
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-formary",
+      "group": "running",
+      "kind": "running",
+      "title": "PDF 내보내기",
+      "project": "formary",
+      "detail": "테스트 실행 중",
+      "host": "gtr9",
+      "since": 1797799760000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-ai-sot-config",
+      "group": "running",
+      "kind": "running",
+      "title": "문서 정리",
+      "project": "ai-sot-config",
+      "detail": "실행 중",
+      "host": "nel",
+      "since": 1797799940000
+    },
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-cadmo",
+      "group": "running",
+      "kind": "waiting",
+      "title": "렌더 벤치",
+      "project": "cadmo",
+      "detail": "백그라운드 작업 대기",
+      "host": "gtr9",
+      "since": 1797799460000
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "updatedAt": 1797800000000,
+  "hosts": {
+    "total": 3,
+    "online": 3
+  },
+  "counts": {
+    "decision": 0,
+    "review": 0,
+    "running": 0
+  },
+  "items": []
+}
