@@ -155,6 +155,15 @@ class LockPresentationTest {
     assertFalse(of("decision", prefs = LockPrefs(promote = "active", notificationStyle = LockPrefs.STYLE_PICKER)).promote)
   }
 
+  @Test fun liveStatusDefaultsToPromotableStyleWhereSupported() {
+    fun prefs(saved: String?, sdk: Int) = LockPrefs(notificationStyle = LockPrefs.resolveStyle(saved, sdk))
+    assertEquals("picker", prefs(null, 35).notificationStyle)
+    assertTrue(of("decision", prefs = prefs(null, 36)).promote)
+    assertTrue(of("normal", prefs = prefs("invalid", 37)).promote)
+    assertFalse(of("decision", prefs = prefs("picker", 37)).promote)
+    assertEquals("live_update", prefs("live_update", 35).notificationStyle)
+  }
+
   @Test fun pickerDefaultModeAndDecisionFixture() {
     val p = of("decision")
     assertEquals(LockPrefs.STYLE_PICKER, LockPrefs().notificationStyle)

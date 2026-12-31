@@ -17,6 +17,10 @@ data class LockPrefs(
   companion object {
     const val STYLE_PICKER = "picker"
     const val STYLE_LIVE_UPDATE = "live_update"
+    fun resolveStyle(saved: String?, sdk: Int): String =
+      saved?.takeIf { it in NOTIFICATION_STYLE_VALUES }
+        ?: if (sdk >= 36) STYLE_LIVE_UPDATE else STYLE_PICKER
+
     val PROMOTE_VALUES = setOf("active", "decision", "off")
     val NOTIFICATION_STYLE_VALUES = setOf(STYLE_PICKER, STYLE_LIVE_UPDATE)
   }
