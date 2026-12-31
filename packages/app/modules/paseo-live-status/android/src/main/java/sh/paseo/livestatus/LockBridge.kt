@@ -20,6 +20,7 @@ object LockBridge {
       "pinSupported" to WidgetSurface.pinSupported(ctx),
       "lockDetail" to if (prefs.detailFull) "full" else "counts",
       "promote" to prefs.promote,
+      "notificationStyle" to prefs.notificationStyle,
     )
   }
 
@@ -33,8 +34,7 @@ object LockBridge {
   fun refreshAll(ctx: Context) {
     val s = StatusStore.current(ctx)
     WidgetSurface.onSnapshot(ctx, s)
-    val nm = ctx.getSystemService(NotificationManager::class.java)
-    if (nm.activeNotifications.any { it.id == StatusNotification.NOTIFICATION_ID }) NotificationSurface.onSnapshot(ctx, s)
+    NotificationSurface.refreshIfPosted(ctx)
   }
 
   fun requestPinWidget(ctx: Context): Boolean = WidgetSurface.requestPin(ctx)

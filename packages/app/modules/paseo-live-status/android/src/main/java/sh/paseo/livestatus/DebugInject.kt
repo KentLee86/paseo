@@ -20,7 +20,7 @@ import androidx.core.content.ContextCompat
  *  - `cmd=release` hold 해제 / `cmd=forget` 원천 없음(NO_SOURCE)으로
  *  - `cmd=ignoreKeyguard --ez value <bool>` 알약의 잠금 화면 숨김 조건 끄기(판별용)
  *  - `cmd=status` 결과 문자열로 상태 요약 / `cmd=lockDump` 잠금 화면 진단
- *  - `cmd=lockPref --es key lockDetail|promote --es value …` / `cmd=pinWidget`
+ *  - `cmd=lockPref --es key lockDetail|promote|notificationStyle --es value …` / `cmd=pinWidget`
  *  - `cmd=pushConfig --es url <u> --es topic <t> [--es token <tk>] [--el keepaliveMs <n>]`(url 빈 문자열이면 해제)
  *  - `cmd=pushStatus` / `cmd=pushPause --el ms <n>`
  *  - `cmd=watchConfig --el triggerMs|hostStaleMs|channelStaleMs|fallbackGapMs <n>`(0 = 기본) / `cmd=watchNow` / `cmd=fallbackNow`
@@ -89,7 +89,9 @@ internal object DebugInject {
       "lockPref" -> {
         val key = intent.getStringExtra("key") ?: return "missing key"
         val value = intent.getStringExtra("value") ?: return "missing value"
-        "lockPref ok=${LockBridge.setPref(ctx, key, value)}"
+        val ok = LockBridge.setPref(ctx, key, value)
+        val st = LiveStatusPrefs.lock(ctx)
+        "lockPref ok=$ok style=${st.notificationStyle} detail=${if (st.detailFull) "full" else "counts"} promote=${st.promote}"
       }
       "pinWidget" -> "pin=${LockBridge.requestPinWidget(ctx)}"
       "pushConfig" -> {

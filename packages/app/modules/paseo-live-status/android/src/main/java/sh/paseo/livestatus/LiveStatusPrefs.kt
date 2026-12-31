@@ -73,22 +73,28 @@ internal object LiveStatusPrefs {
     e.commit()
   }
 
-  fun lock(ctx: Context): LockPrefs {
-    val sp = sp(ctx)
+  fun lock(ctx: Context): LockPrefs = lock(sp(ctx))
+
+  fun lock(sp: SharedPreferences): LockPrefs {
     return LockPrefs(
       detailFull = sp.getString("lockDetail", "full") != "counts",
       promote = sp.getString("promote", "active")?.takeIf { it in LockPrefs.PROMOTE_VALUES } ?: "active",
+      notificationStyle = sp.getString("notificationStyle", LockPrefs.STYLE_PICKER)
+        ?.takeIf { it in LockPrefs.NOTIFICATION_STYLE_VALUES } ?: LockPrefs.STYLE_PICKER,
     )
   }
 
-  /** key: lockDetail(full|counts) | promote(active|decision|off). 허용 밖이면 false. */
-  fun setLock(ctx: Context, key: String, value: String): Boolean {
+  /** key: lockDetail(full|counts) | promote(active|decision|off) | notificationStyle(picker|live_update). 허용 밖이면 false. */
+  fun setLock(ctx: Context, key: String, value: String): Boolean = setLock(sp(ctx), key, value)
+
+  fun setLock(sp: SharedPreferences, key: String, value: String): Boolean {
     val ok = when (key) {
       "lockDetail" -> value == "full" || value == "counts"
       "promote" -> value in LockPrefs.PROMOTE_VALUES
+      "notificationStyle" -> value in LockPrefs.NOTIFICATION_STYLE_VALUES
       else -> false
     }
-    if (ok) sp(ctx).edit().putString(key, value).commit()
+    if (ok) sp.edit().putString(key, value).commit()
     return ok
   }
 

@@ -264,9 +264,12 @@ class LiveStatusService : Service() {
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     overlay.onDisplayChanged()
-    // 위젯에 넘긴 색과 항목 줄 수는 그릴 때의 다크·라이트, 글꼴 배율로 정해진다. 둘 중 하나가 바뀌면 다시 그린다.
+    // 위젯·알림에 넘긴 색과 항목 줄 수는 그릴 때의 다크·라이트, 글꼴 배율로 정해진다. 둘 중 하나가 바뀌면 다시 그린다.
     val night = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
-    if (night != lastNight || newConfig.fontScale != lastFontScale) WidgetSurface.renderNow(this, null)
+    if (night != lastNight || newConfig.fontScale != lastFontScale) {
+      WidgetSurface.renderNow(this, null)
+      NotificationSurface.refreshIfPosted(this)
+    }
     lastNight = night
     lastFontScale = newConfig.fontScale
   }
@@ -307,6 +310,9 @@ class LiveStatusService : Service() {
     pw.println("ls.fanouts=$fanouts")
     StatusStore.jsReceipts.dumpLines(SystemClock.elapsedRealtime()).forEach(pw::println)
     pw.println("ls.notify.posts=${NotificationSurface.posts}")
+    pw.println("ls.notify.style=${NotificationSurface.lastPostedStyle}")
+    pw.println("ls.notify.expandable=${NotificationSurface.lastPostedExpandable}")
+    pw.println("ls.notify.rows=${NotificationSurface.lastPostedRowCount}")
     overlay.dump(pw)
     pw.println("ls.lock=${LockBridge.state(this)}")
     dumpPush(pw)

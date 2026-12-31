@@ -1,0 +1,321 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ls_notif_expanded_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+  <LinearLayout
+      android:id="@+id/ls_notif_header"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:minHeight="22dp"
+      android:paddingVertical="2dp"
+      android:paddingHorizontal="4dp"
+      android:orientation="horizontal"
+      android:gravity="center_vertical"
+      android:background="@drawable/livestatus_notif_row_bg">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+      <LinearLayout
+          android:id="@+id/ls_notif_exp_chip_decision"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginEnd="10dp"
+          android:orientation="horizontal"
+          android:gravity="center_vertical">
+        <ImageView
+            android:id="@+id/ls_notif_exp_dot_decision"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:src="@drawable/livestatus_notif_dot_decide"
+            android:importantForAccessibility="no" />
+        <TextView
+            android:id="@+id/ls_notif_exp_text_decision"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+      </LinearLayout>
+
+      <LinearLayout
+          android:id="@+id/ls_notif_exp_chip_review"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginEnd="10dp"
+          android:orientation="horizontal"
+          android:gravity="center_vertical">
+        <ImageView
+            android:id="@+id/ls_notif_exp_dot_review"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:src="@drawable/livestatus_notif_dot_review"
+            android:importantForAccessibility="no" />
+        <TextView
+            android:id="@+id/ls_notif_exp_text_review"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+      </LinearLayout>
+
+      <LinearLayout
+          android:id="@+id/ls_notif_exp_chip_running"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:orientation="horizontal"
+          android:gravity="center_vertical">
+        <ImageView
+            android:id="@+id/ls_notif_exp_dot_running"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:src="@drawable/livestatus_notif_dot_running"
+            android:importantForAccessibility="no" />
+        <TextView
+            android:id="@+id/ls_notif_exp_text_running"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+      </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/ls_notif_exp_hint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info"
+        android:textSize="11.5sp"
+        android:maxLines="1"
+        android:ellipsize="end" />
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/ls_notif_row_0"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:minHeight="36dp"
+      android:paddingVertical="5dp"
+      android:paddingHorizontal="4dp"
+      android:orientation="horizontal"
+      android:gravity="center_vertical"
+      android:background="@drawable/livestatus_notif_row_bg"
+      android:visibility="gone">
+    <ImageView
+        android:id="@+id/ls_notif_bar_0"
+        android:layout_width="3dp"
+        android:layout_height="20dp"
+        android:importantForAccessibility="no" />
+    <TextView
+        android:id="@+id/ls_notif_title_0"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end" />
+    <TextView
+        android:id="@+id/ls_notif_meta_0"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxWidth="108dp"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info"
+        android:textSize="11.5sp"
+        android:maxLines="1"
+        android:ellipsize="end" />
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/ls_notif_row_1"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:minHeight="36dp"
+      android:paddingVertical="5dp"
+      android:paddingHorizontal="4dp"
+      android:orientation="horizontal"
+      android:gravity="center_vertical"
+      android:background="@drawable/livestatus_notif_row_bg"
+      android:visibility="gone">
+    <ImageView
+        android:id="@+id/ls_notif_bar_1"
+        android:layout_width="3dp"
+        android:layout_height="20dp"
+        android:importantForAccessibility="no" />
+    <TextView
+        android:id="@+id/ls_notif_title_1"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end" />
+    <TextView
+        android:id="@+id/ls_notif_meta_1"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxWidth="108dp"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info"
+        android:textSize="11.5sp"
+        android:maxLines="1"
+        android:ellipsize="end" />
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/ls_notif_row_2"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:minHeight="36dp"
+      android:paddingVertical="5dp"
+      android:paddingHorizontal="4dp"
+      android:orientation="horizontal"
+      android:gravity="center_vertical"
+      android:background="@drawable/livestatus_notif_row_bg"
+      android:visibility="gone">
+    <ImageView
+        android:id="@+id/ls_notif_bar_2"
+        android:layout_width="3dp"
+        android:layout_height="20dp"
+        android:importantForAccessibility="no" />
+    <TextView
+        android:id="@+id/ls_notif_title_2"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end" />
+    <TextView
+        android:id="@+id/ls_notif_meta_2"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxWidth="108dp"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info"
+        android:textSize="11.5sp"
+        android:maxLines="1"
+        android:ellipsize="end" />
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/ls_notif_row_3"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:minHeight="36dp"
+      android:paddingVertical="5dp"
+      android:paddingHorizontal="4dp"
+      android:orientation="horizontal"
+      android:gravity="center_vertical"
+      android:background="@drawable/livestatus_notif_row_bg"
+      android:visibility="gone">
+    <ImageView
+        android:id="@+id/ls_notif_bar_3"
+        android:layout_width="3dp"
+        android:layout_height="20dp"
+        android:importantForAccessibility="no" />
+    <TextView
+        android:id="@+id/ls_notif_title_3"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end" />
+    <TextView
+        android:id="@+id/ls_notif_meta_3"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxWidth="108dp"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info"
+        android:textSize="11.5sp"
+        android:maxLines="1"
+        android:ellipsize="end" />
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/ls_notif_row_4"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:minHeight="36dp"
+      android:paddingVertical="5dp"
+      android:paddingHorizontal="4dp"
+      android:orientation="horizontal"
+      android:gravity="center_vertical"
+      android:background="@drawable/livestatus_notif_row_bg"
+      android:visibility="gone">
+    <ImageView
+        android:id="@+id/ls_notif_bar_4"
+        android:layout_width="3dp"
+        android:layout_height="20dp"
+        android:importantForAccessibility="no" />
+    <TextView
+        android:id="@+id/ls_notif_title_4"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end" />
+    <TextView
+        android:id="@+id/ls_notif_meta_4"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxWidth="108dp"
+        android:layout_marginStart="8dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info"
+        android:textSize="11.5sp"
+        android:maxLines="1"
+        android:ellipsize="end" />
+  </LinearLayout>
+
+  <TextView
+      android:id="@+id/ls_notif_footer"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:minHeight="28dp"
+      android:gravity="center_vertical"
+      android:paddingTop="4dp"
+      android:paddingHorizontal="4dp"
+      android:textAppearance="@android:style/TextAppearance.Material.Notification.Info"
+      android:textSize="12sp"
+      android:maxLines="1"
+      android:ellipsize="end"
+      android:background="@drawable/livestatus_notif_row_bg"
+      android:visibility="gone" />
+</LinearLayout>
