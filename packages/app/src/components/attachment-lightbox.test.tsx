@@ -98,6 +98,10 @@ vi.mock("@/attachments/use-daemon-uploaded-image", () => ({
   useDaemonUploadedImage: () => null,
 }));
 
+vi.mock("@/attachments/service", () => ({
+  persistAttachmentFromBytes: vi.fn(),
+}));
+
 let root: Root | null = null;
 let container: HTMLElement | null = null;
 
@@ -174,11 +178,12 @@ describe("AttachmentLightbox", () => {
     const onClose = vi.fn();
     function Gallery() {
       const [index, select] = React.useState(0);
-      const source: ImageLightboxSource =
-        index === 1 ? attachmentSource : { type: "uri", uri: `blob:image-${index}` };
-      return (
-        <AttachmentLightbox source={source} onClose={onClose} gallery={{ index, count: 3, select }} />
+      const source = React.useMemo<ImageLightboxSource>(
+        () => (index === 1 ? attachmentSource : { type: "uri", uri: `blob:image-${index}` }),
+        [index],
       );
+      const gallery = React.useMemo(() => ({ index, count: 3, select }), [index]);
+      return <AttachmentLightbox source={source} onClose={onClose} gallery={gallery} />;
     }
     const previous = () => queryByTestId("attachment-lightbox-previous")!;
     const next = () => queryByTestId("attachment-lightbox-next")!;
@@ -193,7 +198,9 @@ describe("AttachmentLightbox", () => {
     click(next());
     expect(position()).toBe("3 / 3");
     expect(next().getAttribute("aria-disabled")).toBe("true");
-    expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe("blob:image-2");
+    expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe(
+      "blob:image-2",
+    );
     click(previous());
     expect(position()).toBe("2 / 3");
     expect(onClose).not.toHaveBeenCalled();
@@ -237,6 +244,16 @@ describe("AttachmentLightbox", () => {
 
     expect(queryByTestId("attachment-lightbox-image")).toBeNull();
     expect(document.body.textContent ?? "").not.toContain("Couldn't load image");
+  });
+
+  it.each(["failed", "loading"] as const)("keeps a single close button while %s", (status) => {
+    useAttachmentPreviewUrlMock.mockReturnValue({ status });
+    const onClose = vi.fn();
+    render(<AttachmentLightbox source={attachmentSource} onClose={onClose} />);
+    const closeButtons = document.querySelectorAll('[aria-label="Close image"]');
+    expect(closeButtons).toHaveLength(1);
+    click(closeButtons[0]!);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("closes on Escape key on web", () => {
