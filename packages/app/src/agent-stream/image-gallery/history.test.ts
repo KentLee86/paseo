@@ -49,13 +49,14 @@ function setup() {
     vi.fn<Parameters<typeof loadChatImageHistory>[0]["client"]["fetchAgentTimeline"]>();
   const onEntries = vi.fn<(entries: readonly ChatImageEntry[]) => void>();
   const isCurrent = vi.fn(() => true);
+  const client = { fetchAgentTimeline };
   return {
     fetchAgentTimeline,
     onEntries,
     isCurrent,
     load: () =>
       loadChatImageHistory({
-        client: { fetchAgentTimeline },
+        client,
         agentId: "agent-1",
         epoch,
         workspaceRoot: "/workspace",
@@ -65,7 +66,7 @@ function setup() {
   };
 }
 
-it("publishes newest page first, then prepends images in chat order without merging distinct rows", async () => {
+it("publishes one complete index in chat order without merging distinct rows", async () => {
   const h = setup();
   const upload = {
     id: "upload-1",
@@ -146,8 +147,6 @@ it("publishes newest page first, then prepends images in chat order without merg
     },
   ];
   expect(h.onEntries.mock.calls.map(([entries]) => entries)).toEqual([
-    latest,
-    latest,
     [
       {
         cursor: cursor(2),
@@ -173,14 +172,7 @@ it("stops an in-flight older page from publishing after the active chat changes"
 
   const loading = h.load();
   await started.promise;
-  expect(h.onEntries).toHaveBeenCalledExactlyOnceWith([
-    {
-      cursor: cursor(22),
-      identity: "recent.png",
-      source: { type: "markdown", source: "recent.png" },
-      label: "Recent",
-    },
-  ]);
+  expect(h.onEntries).not.toHaveBeenCalled();
   h.isCurrent.mockReturnValue(false);
   older.resolve(
     page({
@@ -192,7 +184,7 @@ it("stops an in-flight older page from publishing after the active chat changes"
     }),
   );
   await loading;
-  expect(h.onEntries).toHaveBeenCalledTimes(1);
+  expect(h.onEntries).not.toHaveBeenCalled();
   expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(2);
 });
 
@@ -220,7 +212,7 @@ it.each<[string, Partial<FetchAgentTimelinePayload>]>([
 
   await h.load();
 
-  expect(h.onEntries).toHaveBeenCalledExactlyOnceWith([]);
+  expect(h.onEntries).not.toHaveBeenCalled();
   expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(2);
 });
 
@@ -234,4 +226,22 @@ it("publishes an empty index for a chat without a timeline", async () => {
 
   expect(h.onEntries).toHaveBeenCalledExactlyOnceWith([]);
   expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(1);
+});
+
+it("refreshes the tail but reuses completed older pages until the history changes", async () => {
+  const h = setup();
+  const tail = page({ hasOlder: true });
+  h.fetchAgentTimeline.mockResolvedValueOnce(tail).mockResolvedValueOnce(page({
+    direction: "before", startCursor: cursor(1), endCursor: cursor(19),
+    entries: [reply(7, "![Old](old.png)")],
+  })).mockResolvedValueOnce({ ...tail, entries: [reply(22, "![New](new.png)")] });
+  await h.load();
+  await h.load();
+  expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(3);
+  expect(h.onEntries.mock.calls[1]![0].map(x => x.identity)).toEqual(["old.png", "new.png"]);
+  h.fetchAgentTimeline.mockResolvedValueOnce({ ...tail, window: { ...tail.window, minSeq: 10 } })
+    .mockResolvedValueOnce(page({ direction: "before", startCursor: cursor(10), endCursor: cursor(19) }));
+  await h.load();
+  expect(h.fetchAgentTimeline).toHaveBeenCalledTimes(5);
+  expect(h.onEntries.mock.calls[2]![0]).toEqual([]);
 });

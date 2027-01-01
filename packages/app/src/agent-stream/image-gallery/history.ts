@@ -4,7 +4,7 @@ import type {
   FetchAgentTimelinePayload,
 } from "@getpaseo/client/internal/daemon-client";
 import { prepareMarkdownSource } from "@/components/markdown/source";
-import { planTimelineOlderFetch, planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
+import { planTimelineOlderFetch, planTimelineOpenFetch } from "@/timeline/timeline-sync-plan";
 import type { DaemonUploadedImageAttachment } from "@/types/stream";
 
 export type ChatImageEntry = {
@@ -55,7 +55,14 @@ function appendRowImages(
   }
 }
 
-/** Publish cumulative, oldest-first snapshots without mutating earlier snapshots. */
+// Only retain the last complete, immutable prefix per connection. Always reread
+// the mutable tail, including streamed edits, before reusing older references.
+const prefixes = new WeakMap<object, {
+  key: string;
+  entries: readonly ChatImageEntry[];
+}>();
+
+/** Publish once so intermediate pages never mount thumbnail readers. */
 export async function loadChatImageHistory(input: {
   client: Pick<DaemonClient, "fetchAgentTimeline">;
   agentId: string;
@@ -66,10 +73,11 @@ export async function loadChatImageHistory(input: {
 }): Promise<void> {
   const { client, agentId, epoch, workspaceRoot, isCurrent, onEntries } = input;
   let before: FetchAgentTimelineCursor | undefined;
-  let entries: readonly ChatImageEntry[] = [];
+  const pages: ChatImageEntry[][] = [];
+  let key = "";
 
   while (isCurrent()) {
-    const request = before ? planTimelineOlderFetch(before) : planTimelineTailFetch();
+    const request = before ? planTimelineOlderFetch(before) : planTimelineOpenFetch();
     let page: FetchAgentTimelinePayload;
     try {
       page = await client.fetchAgentTimeline(agentId, request);
@@ -93,7 +101,7 @@ export async function loadChatImageHistory(input: {
 
     const { startCursor: start, endCursor: end, window } = page;
     if (!start || !end) {
-      if (!before && !start && !end && !page.hasOlder && !page.entries.length) onEntries(entries);
+      if (!before && !start && !end && !page.hasOlder && !page.entries.length) onEntries([]);
       return;
     }
     if (
@@ -114,12 +122,24 @@ export async function loadChatImageHistory(input: {
       if (before && row.seqStart >= before.seq) continue;
       appendRowImages(older, row, epoch, workspaceRoot);
     }
-    if (older.length) {
-      older.sort((a, b) => a.cursor.seq - b.cursor.seq);
-      entries = entries.length ? older.concat(entries) : older;
+    older.sort((a, b) => a.cursor.seq - b.cursor.seq);
+    if (!before) {
+      key = JSON.stringify([agentId, epoch, workspaceRoot, window.minSeq, start.seq]);
+      const cached = prefixes.get(client);
+      if (page.hasOlder && cached?.key === key) {
+        onEntries(cached.entries.concat(older));
+        return;
+      }
     }
-    onEntries(entries);
-    if (!page.hasOlder) return;
+    pages.push(older);
+    if (!page.hasOlder) {
+      const tail = pages.shift()!;
+      const prefix = pages.reverse().flat();
+      if (before) prefixes.set(client, { key, entries: prefix });
+      else prefixes.delete(client);
+      onEntries(prefix.concat(tail));
+      return;
+    }
     before = start;
   }
 }
