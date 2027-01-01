@@ -115,6 +115,8 @@ object StatusNotification {
     }
     pickerIntents.prepare(desired)
 
+    // Keep the picker in its own group. Promoted Live Updates must stay ungrouped.
+    b.setGroup(CHANNEL_ID)
     b.setStyle(Notification.DecoratedCustomViewStyle())
     b.setCustomContentView(buildCollapsedRemoteViews(ctx, p))
     if (p.picker.expandable) {

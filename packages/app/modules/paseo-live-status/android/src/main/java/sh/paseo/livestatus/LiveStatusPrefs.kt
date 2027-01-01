@@ -73,14 +73,13 @@ internal object LiveStatusPrefs {
     e.commit()
   }
 
-  fun lock(ctx: Context): LockPrefs = lock(sp(ctx))
+  fun lock(ctx: Context): LockPrefs = lock(sp(ctx), android.os.Build.VERSION.SDK_INT)
 
-  fun lock(sp: SharedPreferences): LockPrefs {
+  fun lock(sp: SharedPreferences, sdk: Int = 35): LockPrefs {
     return LockPrefs(
       detailFull = sp.getString("lockDetail", "full") != "counts",
       promote = sp.getString("promote", "active")?.takeIf { it in LockPrefs.PROMOTE_VALUES } ?: "active",
-      notificationStyle = sp.getString("notificationStyle", LockPrefs.STYLE_PICKER)
-        ?.takeIf { it in LockPrefs.NOTIFICATION_STYLE_VALUES } ?: LockPrefs.STYLE_PICKER,
+      notificationStyle = LockPrefs.resolveStyle(sp.getString("notificationStyle", null), sdk),
     )
   }
 
