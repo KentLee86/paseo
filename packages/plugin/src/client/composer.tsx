@@ -16,6 +16,28 @@ export interface PluginComposerAttachment {
   readonly item: PluginAttachmentItem;
 }
 
+/** Portable snapshot of a user-attached image or file in the composer. */
+export type PluginExportedUserAttachment =
+  | {
+      readonly kind: "image";
+      readonly mimeType: string;
+      readonly fileName?: string | null;
+      readonly base64: string;
+    }
+  | {
+      readonly kind: "file";
+      readonly attachment: JsonValue;
+    }
+  | {
+      readonly kind: "workspace_file";
+      readonly path: string;
+      readonly selection: JsonValue;
+    }
+  | {
+      readonly kind: "agent_attachment";
+      readonly attachment: JsonValue;
+    };
+
 /** Where the cursor goes when a composer takes focus. */
 export interface PluginComposerFocusOptions {
   /** Offsets into `prompt`, clamped to its length. Equal offsets place the cursor. Omit to keep the cursor where it is. */
@@ -33,6 +55,8 @@ export interface PluginComposer {
   readonly prompt: string;
   /** This plugin's attachments only. */
   readonly attachments: readonly PluginComposerAttachment[];
+  /** Count of user-attached images/files (non-plugin-resource) currently in the composer. */
+  readonly userAttachmentCount?: number;
   readonly agent: {
     readonly provider: string | null;
     readonly model: string | null;
@@ -52,6 +76,10 @@ export interface PluginComposer {
   focus(options?: PluginComposerFocusOptions): Promise<void>;
   addAttachment(input: { sourceId: string; item: PluginAttachmentItem }): void;
   removeAttachment(input: { sourceId: string; itemId: string }): void;
+  /** Exports user-attached images and files so trusted plugins (e.g. prompt-stash) can persist them. */
+  exportUserAttachments?(): Promise<readonly PluginExportedUserAttachment[]>;
+  /** Replaces non-plugin user attachments in the composer (pass `[]` to clear them). */
+  replaceUserAttachments?(items: readonly PluginExportedUserAttachment[]): Promise<void>;
   /** Resets the model like the built-in control. Rejects on a running agent, which keeps its provider. */
   setProvider(provider: string): Promise<void>;
   /** On a running agent, rejects with the provider's message when it refuses the model. */
