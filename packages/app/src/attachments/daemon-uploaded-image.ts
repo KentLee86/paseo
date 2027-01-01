@@ -40,7 +40,7 @@ export function acquireDaemonUploadedImage(input: {
       existing &&
       (image.size <= 0 || existing.byteSize == null || existing.byteSize === image.size)
     ) {
-      void retainPinnedUploadAttachmentId(existing.id);
+      void retainPinnedUploadAttachmentId(existing.id, existing.byteSize ?? image.size);
       return existing;
     }
     const target = resolveFilePreviewReadTarget({ path: image.path });
@@ -54,7 +54,7 @@ export function acquireDaemonUploadedImage(input: {
       mimeType: image.mimeType || file.mime,
       fileName: image.fileName,
     });
-    void retainPinnedUploadAttachmentId(persisted.id);
+    void retainPinnedUploadAttachmentId(persisted.id, persisted.byteSize ?? image.size);
     return persisted;
   });
 }

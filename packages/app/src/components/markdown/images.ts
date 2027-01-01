@@ -1,8 +1,12 @@
 import { Image } from "react-native";
-import { isWeb } from "@/constants/platform";
+import { isAndroid, isWeb } from "@/constants/platform";
 import { useMemo, useEffect, useId, useRef } from "react";
 import { useLocalQueries } from "@/data/query";
 import { createAssistantImageFileAcquisition } from "@/assistant-image/file-acquisition";
+import {
+  ensureAndroidImageVariant,
+  isTransformableAndroidRaster,
+} from "@/attachments/image-thumbnails";
 import {
   persistAttachmentFromBytes,
   resolveAttachmentPreviewUrl,
@@ -33,6 +37,7 @@ const MAX_DECODED_IMAGE_URLS = 256;
 const MAX_DECODED_CACHE_KEY_LENGTH = 4096;
 const decodedImageUrls = new Set<string>();
 const EMPTY_IMAGE_SOURCES: Record<string, string> = Object.freeze({});
+const EMPTY_IMAGE_ATTACHMENTS: Record<string, AttachmentMetadata> = Object.freeze({});
 
 function rememberDecodedImageUrl(uri: string): void {
   if (uri.length > MAX_DECODED_CACHE_KEY_LENGTH) return;
@@ -99,6 +104,7 @@ export interface ResolvedMarkdownSource {
   isBuiltInLink: PreparedMarkdownSource["isBuiltInLink"];
   builtInLinkPattern: PreparedMarkdownSource["builtInLinkPattern"];
   imageSources: Record<string, string>;
+  imageAttachments: Record<string, AttachmentMetadata>;
 }
 
 export function usePreparedMarkdownSource(
@@ -144,6 +150,7 @@ export function finalizeImageFreeMarkdownSource(
     isBuiltInLink: prepared.isBuiltInLink,
     builtInLinkPattern: prepared.builtInLinkPattern,
     imageSources: EMPTY_IMAGE_SOURCES,
+    imageAttachments: EMPTY_IMAGE_ATTACHMENTS,
   };
 }
 
@@ -217,6 +224,18 @@ export function useResolvedMarkdownImages(
             acquisition.key,
             async () => {
               const { attachment, preDecoded } = await acquisition.locate();
+              if (
+                isAndroid &&
+                attachment.storageType === "native-file" &&
+                isTransformableAndroidRaster(attachment.mimeType)
+              ) {
+                try {
+                  const uri = await ensureAndroidImageVariant(attachment, "chat");
+                  return { attachment, uri, preDecoded: true };
+                } catch {
+                  // Fall back to the existing preview resolver if thumbnail generation fails.
+                }
+              }
               const uri = await resolveAttachmentPreviewUrl(attachment);
               return { attachment, uri, preDecoded };
             },
@@ -256,11 +275,15 @@ export function useResolvedMarkdownImages(
     }
   }, [itemTimestampMs, retainedSignature]);
   const resolved = new Map<string, string>();
+  const resolvedAttachments: Record<string, AttachmentMetadata> = {};
   const preDecodedFlags = sources.map(
     (_source, index) => results[index]?.data?.preDecoded === true,
   );
   results.forEach((result, index) => {
-    if (result.data) resolved.set(sources[index]!, result.data.uri);
+    if (result.data) {
+      resolved.set(sources[index]!, result.data.uri);
+      resolvedAttachments[result.data.uri] = result.data.attachment;
+    }
   });
   const displayUrls = sources.map(
     (source) =>
@@ -318,6 +341,7 @@ export function useResolvedMarkdownImages(
     isBuiltInLink: prepared.isBuiltInLink,
     builtInLinkPattern: prepared.builtInLinkPattern,
     imageSources: Object.fromEntries([...resolved].map(([source, url]) => [url, source])),
+    imageAttachments: resolvedAttachments,
     readyImageUrls: () =>
       displayUrls.filter(
         (url, index): url is string => url !== undefined && statuses[index] === "ready",

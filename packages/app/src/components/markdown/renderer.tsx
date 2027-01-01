@@ -33,7 +33,7 @@ import { pluginOverviewUrl } from "@getpaseo/protocol/plugin-overview";
 import { openExternalUrl } from "@/utils/open-external-url";
 import type { MarkdownMatcherPattern } from "@/markdown-matchers/pattern";
 import { useOptionalToast } from "@/contexts/toast-context";
-import { AttachmentLightbox } from "@/components/attachment-lightbox";
+import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
 import { ChatImageRowContext } from "@/agent-stream/image-gallery/context";
 import type { Theme } from "@/styles/theme";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -570,33 +570,53 @@ function MarkdownPartWithImages({
     { ephemeral: ephemeralOccurrence },
   );
   const chatImage = useContext(ChatImageRowContext);
-  const [gallery, setGallery] = useState<{ urls: readonly string[]; index: number } | null>(null);
+  const [gallery, setGallery] = useState<{
+    sources: readonly ImageLightboxSource[];
+    index: number;
+  } | null>(null);
   const selectImage = useStableEvent((index: number) => {
     setGallery((current) => (current === null ? null : { ...current, index }));
   });
   const pressImage = useStableEvent(({ url }: { url: string }) => {
     if (url === PENDING_MARKDOWN_IMAGE) return;
+    const attachment = source.imageAttachments[url];
+    const preview: ImageLightboxSource = attachment
+      ? { type: "attachment", metadata: attachment }
+      : { type: "uri", uri: url };
     if (chatImage) {
       chatImage.open({
         cursor: chatImage.cursor,
         identity: source.imageSources[url] ?? url,
-        preview: { type: "uri", uri: url },
+        preview,
       });
       return;
     }
     const urls = source.readyImageUrls();
+    const sources: ImageLightboxSource[] = urls.map((itemUrl) => {
+      const itemAttachment = source.imageAttachments[itemUrl];
+      return itemAttachment
+        ? { type: "attachment", metadata: itemAttachment }
+        : { type: "uri", uri: itemUrl };
+    });
     const index = urls.indexOf(url);
-    setGallery(index < 0 ? { urls: [url], index: 0 } : { urls, index });
+    setGallery(index < 0 ? { sources: [preview], index: 0 } : { sources, index });
   });
   const closeImage = useStableEvent(() => setGallery(null));
+  const galleryProp = useMemo(
+    () =>
+      gallery === null
+        ? null
+        : { index: gallery.index, count: gallery.sources.length, select: selectImage },
+    [gallery, selectImage],
+  );
   return (
     <>
       <MarkdownPartBody {...bodyProps} source={source} onImagePress={pressImage} />
-      {gallery !== null ? (
+      {gallery !== null && galleryProp !== null ? (
         <AttachmentLightbox
-          source={{ type: "uri", uri: gallery.urls[gallery.index]! }}
+          source={gallery.sources[gallery.index]!}
           onClose={closeImage}
-          gallery={{ index: gallery.index, count: gallery.urls.length, select: selectImage }}
+          gallery={galleryProp}
         />
       ) : null}
     </>

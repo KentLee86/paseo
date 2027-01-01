@@ -715,3 +715,19 @@ it("invalidates on source change, isolates ephemeral mounts, and bounds decoded 
   );
   oldestRemount.unmount();
 });
+
+it("exposes original attachment metadata keyed by rendered markdown image URI", async () => {
+  const bytes = createValidPngBytes(1600, 1200);
+  const files = createHostFiles(bytes);
+  const rendered = renderMarkdownSource("![Chart](charts/out.png)", {
+    client: files,
+    workspaceRoot: "/repo",
+    serverId: "srv-meta",
+  });
+  await waitFor(() => expect(rendered.result.current.markdown).toContain("blob:chart"));
+  expect(rendered.result.current.imageAttachments["blob:chart"]).toMatchObject({
+    id: expect.stringMatching(/^preview_45_/),
+    mimeType: "image/png",
+  });
+  rendered.unmount();
+});

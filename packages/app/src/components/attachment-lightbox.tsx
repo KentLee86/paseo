@@ -1,12 +1,14 @@
 import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
 import { Modal } from "@/components/ui/modal";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Download from "lucide-react-native/icons/download";
 import { useTranslation } from "react-i18next";
+import { saveLightboxImage } from "@/attachments/save-lightbox-image";
 import { useLightboxPreview, type ImageLightboxSource } from "./use-lightbox-preview";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { FLOATING_RAIL } from "@/components/ui/floating-control";
@@ -30,10 +32,27 @@ interface AttachmentLightboxProps {
   filmstrip?: ReactNode;
 }
 
-function LightboxTopRow({ label, onClose }: { label: string; onClose: () => void }) {
+function LightboxTopRow({
+  label,
+  onClose,
+  download,
+}: {
+  label: string;
+  onClose: () => void;
+  download?: { label: string; saving: boolean; onPress: () => void } | null;
+}) {
   return (
     <View pointerEvents="box-none" style={styles.topRow} testID="attachment-lightbox-top-row">
       <ToolbarChrome bareChromeScope="header-island">
+        {download ? (
+          <ToolbarPill testID="attachment-lightbox-download-pill">
+            <LightboxDownloadButton
+              label={download.label}
+              saving={download.saving}
+              onPress={download.onPress}
+            />
+          </ToolbarPill>
+        ) : null}
         <ToolbarPill testID="attachment-lightbox-close-pill">
           <LightboxCloseButton label={label} onClose={onClose} />
         </ToolbarPill>
@@ -43,6 +62,28 @@ function LightboxTopRow({ label, onClose }: { label: string; onClose: () => void
 }
 
 const LIGHTBOX_FIT = { padding: SPACING[4], maxWidth: 960, maxHeight: 640 };
+
+function LightboxDownloadButton({
+  label,
+  saving,
+  onPress,
+}: {
+  label: string;
+  saving: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <ToolbarButton
+      size="large"
+      label={label}
+      disabled={saving}
+      onPress={onPress}
+      testID="attachment-lightbox-download"
+    >
+      <Download color="white" size={18} style={saving ? styles.unavailableButton : undefined} />
+    </ToolbarButton>
+  );
+}
 
 function LightboxCloseButton({ label, onClose }: { label: string; onClose: () => void }) {
   return (
@@ -64,14 +105,61 @@ export function AttachmentLightbox({
   const url = image.status === "ready" ? image.url : null;
   const contentSize = source?.type === "uri" ? source.contentSize : undefined;
   const [errored, setErrored] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<{ kind: "saved" | "failed"; text: string } | null>(
+    null,
+  );
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const failed = errored || image.status === "failed";
+  const readyAttachment = image.status === "ready" ? (image.attachment ?? null) : null;
   const panelActive = useRetainedPanelActive();
   const open = source !== null && panelActive;
   const modalLayer = useGlobalOverlayLayer("modal", open);
 
+  const clearSaveTimer = useCallback(() => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     setErrored(false);
-  }, [source, url]);
+    setSaving(false);
+    setSaveStatus(null);
+    clearSaveTimer();
+  }, [clearSaveTimer, source, url]);
+
+  useEffect(() => clearSaveTimer, [clearSaveTimer]);
+
+  const handleDownload = useCallback(() => {
+    if (!url || failed || saving) return;
+    setSaving(true);
+    setSaveStatus(null);
+    clearSaveTimer();
+    void (async () => {
+      try {
+        await saveLightboxImage({ attachment: readyAttachment, uri: url });
+        setSaveStatus({ kind: "saved", text: t("message.attachments.imageSaved") });
+      } catch {
+        setSaveStatus({ kind: "failed", text: t("message.attachments.imageDownloadFailed") });
+      } finally {
+        setSaving(false);
+        saveTimerRef.current = setTimeout(() => {
+          saveTimerRef.current = null;
+          setSaveStatus(null);
+        }, 2500);
+      }
+    })();
+  }, [clearSaveTimer, failed, readyAttachment, saving, t, url]);
+
+  const downloadControl = useMemo(
+    () =>
+      !failed && url
+        ? { label: t("message.attachments.downloadImage"), saving, onPress: handleDownload }
+        : null,
+    [failed, handleDownload, saving, t, url],
+  );
 
   // The image belongs to the panel that opened it and closes for good when that panel leaves the
   // screen. On web the Modal portals out of the hidden panel, and the hidden chat is frozen on the
@@ -153,7 +241,12 @@ export function AttachmentLightbox({
                 onPress={onClose}
                 style={styles.backdrop}
               />
-              <LightboxImageArea closeLabel={t("message.attachments.closeImage")} onClose={onClose}>
+              <LightboxImageArea
+                closeLabel={t("message.attachments.closeImage")}
+                onClose={onClose}
+                download={downloadControl}
+                saveStatus={saveStatus}
+              >
                 {imageStage}
                 {count > 1 ? (
                   <View pointerEvents="box-none" style={styles.galleryControls}>
@@ -178,7 +271,10 @@ export function AttachmentLightbox({
                       accessibilityState={{ disabled: index === count - 1 }}
                       disabled={isWeb && index === count - 1}
                       onPress={() => step(1)}
-                      style={[styles.galleryButton, index === count - 1 && styles.unavailableButton]}
+                      style={[
+                        styles.galleryButton,
+                        index === count - 1 && styles.unavailableButton,
+                      ]}
                       testID="attachment-lightbox-next"
                     >
                       <ChevronRight color="white" size={24} />
@@ -198,10 +294,14 @@ export function AttachmentLightbox({
 function LightboxImageArea({
   closeLabel,
   onClose,
+  download,
+  saveStatus,
   children,
 }: {
   closeLabel: string;
   onClose: () => void;
+  download?: { label: string; saving: boolean; onPress: () => void } | null;
+  saveStatus?: { kind: "saved" | "failed"; text: string } | null;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -219,7 +319,20 @@ function LightboxImageArea({
   );
   return (
     <View pointerEvents="box-none" style={style}>
-      <LightboxTopRow label={closeLabel} onClose={onClose} />
+      <LightboxTopRow label={closeLabel} onClose={onClose} download={download} />
+      {saveStatus ? (
+        <View pointerEvents="none" style={styles.saveStatusRow}>
+          <Text
+            testID="attachment-lightbox-save-status"
+            style={[
+              styles.saveStatusBadge,
+              saveStatus.kind === "failed" && styles.saveStatusBadgeFailed,
+            ]}
+          >
+            {saveStatus.text}
+          </Text>
+        </View>
+      ) : null}
       <View pointerEvents="box-none" style={styles.imageArea}>
         {children}
       </View>
@@ -252,9 +365,30 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
+    gap: theme.spacing[2],
     paddingHorizontal: FLOATING_RAIL,
     paddingTop: theme.spacing[2],
     flexShrink: 0,
+  },
+  saveStatusRow: {
+    position: "absolute",
+    top: 64,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 10,
+  },
+  saveStatusBadge: {
+    color: "white",
+    backgroundColor: "rgba(0,0,0,0.82)",
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[1.5],
+    borderRadius: 16,
+    fontSize: theme.fontSize.sm,
+    overflow: "hidden",
+  },
+  saveStatusBadgeFailed: {
+    backgroundColor: "rgba(180,35,24,0.92)",
   },
   imageArea: {
     flex: 1,

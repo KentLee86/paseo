@@ -110,4 +110,78 @@ describe("workspace file cache", () => {
     const cache = createWorkspaceFileCache({ storage, persistDelayMs: 0 });
     await expect(cache.get({ serverId: "srv-1", cwd: "/repo", path: "a.png" })).resolves.toBeNull();
   });
+
+  it("expires entries after 3 days even if recently accessed and excludes them from GC retention", async () => {
+    const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+    let clock = 1_000_000;
+    const storage = createMemoryStorage();
+    const cache = createWorkspaceFileCache({
+      storage,
+      maxAgeMs: threeDaysMs,
+      now: () => clock,
+      persistDelayMs: 0,
+    });
+    await cache.set({
+      serverId: "srv-1",
+      cwd: "/repo",
+      path: "old.png",
+      revision: "rev-old",
+      attachment: makeAttachment("att_old"),
+      size: 64,
+      mimeType: "image/png",
+    });
+    clock += threeDaysMs - 1_000;
+    await expect(
+      cache.get({ serverId: "srv-1", cwd: "/repo", path: "old.png" }),
+    ).resolves.not.toBeNull();
+
+    clock += 1_000;
+    await expect(cache.collectCachedAttachmentIds()).resolves.toEqual(new Set());
+    await expect(
+      cache.get({ serverId: "srv-1", cwd: "/repo", path: "old.png" }),
+    ).resolves.toBeNull();
+  });
+
+  it("evicts LRU entries past maxBytes and migrates legacy entries without cachedAt", async () => {
+    const storage = createMemoryStorage();
+    storage.data.set(
+      "@paseo:workspace-file-cache:v1",
+      JSON.stringify({
+        version: 1,
+        entries: [
+          {
+            serverId: "srv-1",
+            cwd: "/repo",
+            path: "legacy.png",
+            revision: "rev-leg",
+            attachment: makeAttachment("att_leg"),
+            size: 60,
+            mimeType: "image/png",
+          },
+        ],
+      }),
+    );
+    let clock = 5_000;
+    const cache = createWorkspaceFileCache({
+      storage,
+      maxBytes: 100,
+      now: () => clock,
+      persistDelayMs: 0,
+    });
+    await expect(
+      cache.get({ serverId: "srv-1", cwd: "/repo", path: "legacy.png" }),
+    ).resolves.toMatchObject({ cachedAt: 5_000, lastAccessAt: 5_000 });
+
+    clock += 10;
+    await cache.set({
+      serverId: "srv-1",
+      cwd: "/repo",
+      path: "new.png",
+      revision: "rev-new",
+      attachment: makeAttachment("att_new"),
+      size: 60,
+      mimeType: "image/png",
+    });
+    await expect(cache.collectCachedAttachmentIds()).resolves.toEqual(new Set(["att_new"]));
+  });
 });

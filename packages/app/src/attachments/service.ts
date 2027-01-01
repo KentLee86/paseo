@@ -2,10 +2,12 @@ import { hasNativeUploadEncoder } from "@/polyfills/native-base64";
 import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";
 import {
   collectPinnedUploadAttachmentIds,
+  prunePinnedUploadAttachmentIds,
   retainPinnedUploadAttachmentId,
   collectRetainedAttachmentIds,
   retainAttachmentForGarbageCollection,
 } from "@/attachments/gc-retention";
+import { pruneAndroidImageThumbnails } from "@/attachments/image-thumbnails";
 import { getAttachmentStore } from "@/attachments/store";
 import type {
   AttachmentMetadata,
@@ -331,7 +333,9 @@ export async function uploadImageAttachments(input: {
             fileName: response.file.fileName,
             source: { kind: "file_uri", uri: attachment.storageKey },
           });
-          if (cached.byteSize === response.file.size) await retainPinnedUploadAttachmentId(id);
+          if (cached.byteSize === response.file.size) {
+            await retainPinnedUploadAttachmentId(id, cached.byteSize ?? response.file.size);
+          }
         } catch {
           // The server already accepted the upload. A cache miss falls back to readFile.
           console.warn("[attachments] Sent image cache unavailable");
@@ -459,6 +463,8 @@ export async function garbageCollectAttachments(input: {
     while (activePersistence.size > 0) {
       await Promise.allSettled(activePersistence);
     }
+    await defaultWorkspaceFileCache.prune();
+    await prunePinnedUploadAttachmentIds();
     const referencedIds = new Set(input.referencedIds);
     for (const id of collectRetainedAttachmentIds()) {
       referencedIds.add(id);
@@ -474,6 +480,13 @@ export async function garbageCollectAttachments(input: {
     }
     const store = await getAttachmentStore();
     await store.garbageCollect({ referencedIds });
+    if (isAndroid) {
+      try {
+        await pruneAndroidImageThumbnails({ activeAttachmentIds: referencedIds });
+      } catch (error) {
+        console.warn("[attachments] Thumbnail cache cleanup failed", error);
+      }
+    }
   })();
   garbageCollectionTail = currentGarbageCollection.catch(() => undefined);
 

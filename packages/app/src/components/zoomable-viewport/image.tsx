@@ -9,6 +9,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import { isRasterImagePath } from "@/attachments/file-types";
+import { LIGHTBOX_MAX_PIXELS } from "@/attachments/image-cache-policy";
+import { ensureAndroidLargeLightboxUri } from "@/attachments/image-thumbnails";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { ViewportFitOptions, ViewportSize } from "./geometry";
 import { measureImage } from "./image-size";
@@ -35,6 +37,108 @@ interface ZoomableImageProps {
   wheelActivation?: "always" | "modifier";
 }
 
+function isAndroidRasterUri(uri: string): boolean {
+  if (Platform.OS !== "android" || typeof uri !== "string") return false;
+  return uri.startsWith("data:image/") ? !uri.startsWith("data:image/svg") : isRasterImagePath(uri);
+}
+
+function useAndroidFileSizeProbe(
+  uri: string,
+  enabled: boolean,
+  onResolved: (uri: string, size: ViewportSize) => void,
+): boolean {
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    NativeImage.getSize(
+      uri,
+      (width, height) => {
+        if (!active) return;
+        if (width > 0 && height > 0) {
+          onResolved(uri, { width, height });
+        } else {
+          setFailedUri(uri);
+        }
+      },
+      () => {
+        if (active) setFailedUri(uri);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [enabled, onResolved, uri]);
+  return failedUri === uri;
+}
+
+function useAndroidLargeDisplay(
+  uri: string,
+  resolvedSize: ViewportSize | null,
+  androidRaster: boolean,
+): {
+  displayUri: string;
+  resizeMethod: "none" | "auto";
+  clearLargeDisplay: () => void;
+} {
+  const exceedsNativeLimit =
+    androidRaster &&
+    resolvedSize !== null &&
+    resolvedSize.width * resolvedSize.height > LIGHTBOX_MAX_PIXELS;
+  const enabled = exceedsNativeLimit && uri.startsWith("file://");
+  const [largeDisplay, setLargeDisplay] = useState<{ sourceUri: string; uri: string } | null>(null);
+  useEffect(() => {
+    if (!enabled || !resolvedSize) return;
+    let active = true;
+    void (async () => {
+      try {
+        const nextUri = await ensureAndroidLargeLightboxUri(
+          uri,
+          resolvedSize.width,
+          resolvedSize.height,
+        );
+        if (active && nextUri) setLargeDisplay({ sourceUri: uri, uri: nextUri });
+      } catch {
+        // Keep the original URI with native auto-resizing fallback.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [enabled, resolvedSize, uri]);
+
+  const displayUri = largeDisplay && largeDisplay.sourceUri === uri ? largeDisplay.uri : uri;
+  const clearLargeDisplay = useCallback(() => setLargeDisplay(null), []);
+  return {
+    displayUri,
+    resizeMethod: !exceedsNativeLimit || displayUri !== uri ? "none" : "auto",
+    clearLargeDisplay,
+  };
+}
+
+function useNonAndroidMeasure(
+  uri: string,
+  enabled: boolean,
+  onResolved: (uri: string, size: ViewportSize) => void,
+  onError?: () => void,
+): void {
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    void (async () => {
+      try {
+        const size = await measureImage(uri);
+        if (active) onResolved(uri, size);
+      } catch {
+        if (active) onError?.();
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [enabled, onError, onResolved, uri]);
+}
+
 export function ZoomableImage({
   uri,
   accessibilityLabel,
@@ -53,29 +157,37 @@ export function ZoomableImage({
 }: ZoomableImageProps) {
   const [loaded, setLoaded] = useState<{ uri: string; size: ViewportSize } | null>(null);
   const resolvedSize = contentSize ?? (loaded && loaded.uri === uri ? loaded.size : null);
-  const androidRaster =
-    Platform.OS === "android" &&
-    typeof uri === "string" &&
-    (uri.startsWith("data:image/") ? !uri.startsWith("data:image/svg") : isRasterImagePath(uri));
+  const androidRaster = isAndroidRasterUri(uri);
+  const androidFileRaster = androidRaster && uri.startsWith("file://");
   const source = useMemo(() => ({ uri }), [uri]);
   const [paintedUri, setPaintedUri] = useState<string | null>(null);
   const handleLoad = useCallback(() => setPaintedUri(uri), [uri]);
+  const handleSizeResolved = useCallback((targetUri: string, size: ViewportSize) => {
+    setLoaded({ uri: targetUri, size });
+  }, []);
+  const sizeProbeFailed = useAndroidFileSizeProbe(
+    uri,
+    !contentSize && androidFileRaster,
+    handleSizeResolved,
+  );
+  const {
+    displayUri: effectiveDisplayUri,
+    resizeMethod: androidResizeMethod,
+    clearLargeDisplay,
+  } = useAndroidLargeDisplay(uri, resolvedSize, androidRaster);
+  const displaySource = useMemo(
+    () => (effectiveDisplayUri === uri ? source : { uri: effectiveDisplayUri }),
+    [effectiveDisplayUri, source, uri],
+  );
+  const handleDisplayError = useCallback(() => {
+    if (effectiveDisplayUri !== uri) {
+      clearLargeDisplay();
+      return;
+    }
+    onError?.();
+  }, [clearLargeDisplay, effectiveDisplayUri, onError, uri]);
 
-  useEffect(() => {
-    if (contentSize || androidRaster) return;
-    let active = true;
-    void (async () => {
-      try {
-        const size = await measureImage(uri);
-        if (active) setLoaded({ uri, size });
-      } catch {
-        if (active) onError?.();
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [androidRaster, contentSize, onError, uri]);
+  useNonAndroidMeasure(uri, !contentSize && !androidRaster, handleSizeResolved, onError);
 
   // Paint nothing until the image can be fitted: an unfitted image fills the whole area for the
   // frames before the size arrives, then jumps to its fitted box. Then keep the viewport, toolbar
@@ -96,7 +208,7 @@ export function ZoomableImage({
   if (!resolvedSize) {
     return (
       <View style={[styles.root, style]} testID={testID}>
-        {androidRaster ? (
+        {androidRaster && (!androidFileRaster || sizeProbeFailed) ? (
           <NativeImage
             onError={onError}
             onLoad={handleNativeLoad}
@@ -126,10 +238,10 @@ export function ZoomableImage({
       {androidRaster ? (
         <NativeImage
           resizeMode="contain"
-          resizeMethod={resolvedSize.width * resolvedSize.height <= 24_000_000 ? "none" : "auto"}
-          onError={onError}
+          resizeMethod={androidResizeMethod}
+          onError={handleDisplayError}
           onLoad={handleLoad}
-          source={source}
+          source={displaySource}
           style={styles.image}
           testID={`${testID}-image`}
         />

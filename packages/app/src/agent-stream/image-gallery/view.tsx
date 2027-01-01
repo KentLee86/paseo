@@ -44,14 +44,33 @@ function entryPreview(
   if (entry.source.type === "upload") {
     return { type: "upload", image: entry.source.image, client, serverId };
   }
-  const source = resolveMarkdownPreviewImageSource({ source: entry.source.source, markdownPath: "", workspaceRoot });
-  const resolution = source === null ? null : resolveAssistantImageSource({ source, workspaceRoot });
+  const source = resolveMarkdownPreviewImageSource({
+    source: entry.source.source,
+    markdownPath: "",
+    workspaceRoot,
+  });
+  const resolution =
+    source === null ? null : resolveAssistantImageSource({ source, workspaceRoot });
   if (resolution?.kind === "direct") return { type: "uri", uri: resolution.uri };
   if (!client || resolution?.kind !== "file_rpc") return { type: "unavailable" };
-  return { type: "file", client, serverId, resolution, occurrence: `${agentId}:${entry.cursor.epoch}:${entry.cursor.seq}` };
+  return {
+    type: "file",
+    client,
+    serverId,
+    resolution,
+    occurrence: `${agentId}:${entry.cursor.epoch}:${entry.cursor.seq}`,
+  };
 }
 
-export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, opened, onClose, onJump }: ChatImageGalleryProps) {
+export function ChatImageGallery({
+  client,
+  agentId,
+  serverId,
+  workspaceRoot,
+  opened,
+  onClose,
+  onJump,
+}: ChatImageGalleryProps) {
   const { t } = useTranslation();
   const initialKey = imageKey(opened);
   const [entries, setEntries] = useState<readonly ChatImageEntry[]>([]);
@@ -60,7 +79,10 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!client) { setLoading(false); return; }
+    if (!client) {
+      setLoading(false);
+      return;
+    }
     let current = true;
     setLoading(true);
     setFailed(false);
@@ -72,17 +94,25 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
       workspaceRoot,
       isCurrent: () => current,
       onEntries: (rows) => {
-        if (current) setEntries(previous => retry && previous.length > rows.length ? previous : rows);
+        if (current)
+          setEntries((previous) => (retry && previous.length > rows.length ? previous : rows));
       },
     })
-      .catch(() => { if (current) setFailed(true); })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
+      .catch(() => {
+        if (current) setFailed(true);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
   }, [agentId, client, opened.cursor.epoch, opened.cursor.seq, workspaceRoot, retry]);
 
   const items = useMemo(() => {
     const images: GalleryImage[] = entries.map((entry) => ({
-      ...entry, key: imageKey(entry),
+      ...entry,
+      key: imageKey(entry),
     }));
     const current = images.findIndex((entry) => entry.key === initialKey);
     if (current >= 0) {
@@ -94,7 +124,10 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
     images.splice(insertion < 0 ? images.length : insertion, 0, { ...opened, key: initialKey });
     return images;
   }, [entries, initialKey, opened]);
-  const index = Math.max(0, items.findIndex((entry) => entry.key === selectedKey));
+  const index = Math.max(
+    0,
+    items.findIndex((entry) => entry.key === selectedKey),
+  );
   const selected = items[index]!;
   const count = items.length;
   const [batch, setBatch] = useState(() => ({ count, range: initialRange(index, count) }));
@@ -126,7 +159,10 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
   const center = useStableEvent(() => {
     const width = layoutWidth.current;
     if (width <= 0) return;
-    strip.current?.scrollTo({ x: Math.max(0, THUMB_STEP * index - (width - THUMB_STEP) / 2), animated: false });
+    strip.current?.scrollTo({
+      x: Math.max(0, THUMB_STEP * index - (width - THUMB_STEP) / 2),
+      animated: false,
+    });
   });
   useEffect(() => {
     const frame = requestAnimationFrame(center);
@@ -142,14 +178,19 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
       filmstrip={
         <View style={styles.strip}>
           {failed ? (
-            <Pressable accessibilityRole="button" testID="chat-image-retry"
-              onPress={() => setRetry(value => value + 1)}>
+            <Pressable
+              accessibilityRole="button"
+              testID="chat-image-retry"
+              onPress={() => setRetry((value) => value + 1)}
+            >
               <Text style={styles.status} accessibilityLiveRegion="polite">
                 {t("agentStream.historyLoadFailed")} {t("common.actions.retry")}
               </Text>
             </Pressable>
           ) : loading && count === 1 ? (
-            <Text style={styles.status} accessibilityLiveRegion="polite">{t("common.loading")}</Text>
+            <Text style={styles.status} accessibilityLiveRegion="polite">
+              {t("common.loading")}
+            </Text>
           ) : null}
           <ScrollView
             ref={strip}
@@ -158,7 +199,9 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
             testID="chat-image-filmstrip"
             horizontal
             style={styles.thumbnailList}
-            onScrollBeginDrag={(event) => { drag.current = event.nativeEvent.contentOffset.x; }}
+            onScrollBeginDrag={(event) => {
+              drag.current = event.nativeEvent.contentOffset.x;
+            }}
             scrollEventThrottle={32}
             onScroll={(event) => {
               const previous = drag.current;
@@ -172,14 +215,23 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
               move(middle(previous), middle(offset));
             }}
             showsHorizontalScrollIndicator
-            onLayout={(event) => { layoutWidth.current = event.nativeEvent.layout.width; center(); }}
+            onLayout={(event) => {
+              layoutWidth.current = event.nativeEvent.layout.width;
+              center();
+            }}
           >
             <View style={{ width: THUMB_STEP * range.start }} />
             {items.slice(range.start, range.end).map((item, offset) => {
               const position = range.start + offset;
               return (
-                <Thumbnail key={item.key} image={item} source={previewFor(item)}
-                  index={position} selected={item.key === selectedKey} onPress={() => select(position)} />
+                <Thumbnail
+                  key={item.key}
+                  image={item}
+                  source={previewFor(item)}
+                  index={position}
+                  selected={item.key === selectedKey}
+                  onPress={() => select(position)}
+                />
               );
             })}
             <View style={{ width: THUMB_STEP * (count - range.end) }} />
@@ -190,9 +242,21 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
   );
 }
 
-function Thumbnail({ image, source, index, selected, onPress }: { image: GalleryImage; source: ImageLightboxSource; index: number; selected: boolean; onPress: () => void }) {
+function Thumbnail({
+  image,
+  source,
+  index,
+  selected,
+  onPress,
+}: {
+  image: GalleryImage;
+  source: ImageLightboxSource;
+  index: number;
+  selected: boolean;
+  onPress: () => void;
+}) {
   const { t } = useTranslation();
-  const preview = useLightboxPreview(source);
+  const preview = useLightboxPreview(source, { variant: "filmstrip" });
   return (
     <Pressable
       testID={`chat-image-thumb-${index}`}
@@ -210,7 +274,9 @@ function Thumbnail({ image, source, index, selected, onPress }: { image: Gallery
             contentFit="cover"
             style={styles.image}
           />
-        ) : <ImageIcon color="#ddd" size={18} />}
+        ) : (
+          <ImageIcon color="#ddd" size={18} />
+        )}
       </View>
     </Pressable>
   );
@@ -228,8 +294,15 @@ const styles = StyleSheet.create(() => ({
   status: { color: "white", textAlign: "center" },
   thumbSlot: { width: THUMB_STEP, alignItems: "center", justifyContent: "center" },
   thumbnail: {
-    width: 52, height: 52, borderWidth: 2, borderColor: "transparent", borderRadius: 7,
-    backgroundColor: "#333", overflow: "hidden", justifyContent: "center", alignItems: "center",
+    width: 52,
+    height: 52,
+    borderWidth: 2,
+    borderColor: "transparent",
+    borderRadius: 7,
+    backgroundColor: "#333",
+    overflow: "hidden",
+    justifyContent: "center",
+    alignItems: "center",
   },
   selected: { borderColor: "white" },
   image: { width: "100%", height: "100%" },
