@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
-import type { ViewportPoint, ViewportTransform } from "./geometry";
+import { isAtFitScale, type ViewportPoint, type ViewportTransform } from "./geometry";
 import { ViewportToolbar } from "./toolbar";
 import type { ZoomableViewportProps } from "./types";
 import { DEFAULT_MAX_SCALE, DEFAULT_MIN_SCALE, useDesktopViewport } from "./use-desktop-viewport";
@@ -261,7 +261,7 @@ export function ZoomableViewport({
           maxScale={maxScale}
           minScale={minScale}
           onReset={reset}
-          resetEnabled={panMode === "free" || transform.scale !== 1}
+          resetEnabled={!isAtFitScale(transform.scale)}
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
           scale={transform.scale}

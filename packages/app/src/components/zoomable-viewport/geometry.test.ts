@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  FIT_SCALE_EPSILON,
   FIT_TRANSFORM,
   canPanContent,
   clampTransform,
   fitContentSize,
   isActivePinchUpdate,
+  isAtFitScale,
   isPointInsideTransformedContent,
   panContent,
+  resolveFitSwipeStep,
   zoomContentAtPoint,
 } from "./geometry";
 
@@ -107,7 +110,7 @@ describe("zoomable viewport geometry", () => {
     ).toEqual({ scale: 0.25, x: 0, y: 0 });
   });
 
-  it.each([0.25, 1, 8])("keeps free panning unbounded at scale %s", (scale) => {
+  it.each([0.25, 1.25, 8])("keeps free panning unbounded at non-fit scale %s", (scale) => {
     expect(
       panContent({
         transform: { scale, x: 100_000, y: -100_000 },
@@ -119,17 +122,52 @@ describe("zoomable viewport geometry", () => {
     ).toEqual({ scale, x: 105_000, y: -107_000 });
   });
 
-  it("keeps the focal point of an offscreen image when zooming in free mode", () => {
+  it.each([1, 1 + FIT_SCALE_EPSILON / 2, 1 - FIT_SCALE_EPSILON / 2])(
+    "locks free panning to the centered fit transform at scale %s",
+    (scale) => {
+      expect(
+        clampTransform({ scale, x: 240, y: -180 }, fittedContent, viewport, {
+          minScale: 0.25,
+          maxScale: 8,
+          panMode: "free",
+        }),
+      ).toEqual(FIT_TRANSFORM);
+      expect(
+        panContent({
+          transform: { scale, x: 0, y: 0 },
+          delta: { x: 120, y: -80 },
+          fittedContent,
+          viewport,
+          limits: { minScale: 0.25, maxScale: 8, panMode: "free" },
+        }),
+      ).toEqual(FIT_TRANSFORM);
+    },
+  );
+
+  it("keeps the focal point of an offscreen image when zooming to a non-fit scale in free mode", () => {
     expect(
       zoomContentAtPoint({
-        transform: { scale: 1, x: 2000, y: -3000 },
+        transform: { scale: 2, x: 2000, y: -3000 },
         scale: 0.5,
         focalPoint: { x: 400, y: 300 },
         fittedContent,
         viewport,
         limits: { minScale: 0.25, maxScale: 8, panMode: "free" },
       }),
-    ).toEqual({ scale: 0.5, x: 1000, y: -1500 });
+    ).toEqual({ scale: 0.5, x: 500, y: -750 });
+  });
+
+  it("returns an offscreen image to the centered fit transform when zooming back to fit in free mode", () => {
+    expect(
+      zoomContentAtPoint({
+        transform: { scale: 2, x: 2000, y: -3000 },
+        scale: 1,
+        focalPoint: { x: 400, y: 300 },
+        fittedContent,
+        viewport,
+        limits: { minScale: 0.25, maxScale: 8, panMode: "free" },
+      }),
+    ).toEqual(FIT_TRANSFORM);
   });
 
   it("can pan only when the scaled content overflows the viewport on some axis", () => {
@@ -142,5 +180,29 @@ describe("zoomable viewport geometry", () => {
     // Overflows height only.
     expect(canPanContent(1.25, { width: 400, height: 500 }, viewport)).toBe(true);
     expect(canPanContent(0.5, fittedContent, viewport)).toBe(false);
+  });
+
+  it("allows free panning at any scale other than fit", () => {
+    expect(canPanContent(1, fittedContent, viewport, "free")).toBe(false);
+    expect(canPanContent(0.25, fittedContent, viewport, "free")).toBe(true);
+    expect(canPanContent(0.8, fittedContent, viewport, "free")).toBe(true);
+    expect(canPanContent(1.25, fittedContent, viewport, "free")).toBe(true);
+    expect(canPanContent(8, fittedContent, viewport, "free")).toBe(true);
+  });
+
+  it("detects fit scale within FIT_SCALE_EPSILON", () => {
+    expect(isAtFitScale(1)).toBe(true);
+    expect(isAtFitScale(1.0005)).toBe(true);
+    // In IEEE 754, 1.001 - 1 is 0.0009999999999998899 (< 0.001), so use 1.0011 above the upper edge.
+    expect(isAtFitScale(1.0011)).toBe(false);
+    expect(isAtFitScale(0.999)).toBe(false);
+  });
+
+  it("resolves horizontal fit swipes and ignores short or vertical drags", () => {
+    expect(resolveFitSwipeStep({ x: -56, y: 0 })).toBe(1);
+    expect(resolveFitSwipeStep({ x: 56, y: 0 })).toBe(-1);
+    expect(resolveFitSwipeStep({ x: -55, y: 0 })).toBeNull();
+    expect(resolveFitSwipeStep({ x: -60, y: 40 })).toBeNull();
+    expect(resolveFitSwipeStep({ x: 0, y: 120 })).toBeNull();
   });
 });

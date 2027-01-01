@@ -170,14 +170,14 @@ export function useDesktopViewport({
     () =>
       fittedContent !== null &&
       viewport !== null &&
-      (panMode === "free" || canPanContent(transformRef.current.scale, fittedContent, viewport)),
+      canPanContent(transformRef.current.scale, fittedContent, viewport, panMode),
     [fittedContent, panMode, viewport],
   );
 
   const canPan =
     fittedContent !== null &&
     viewport !== null &&
-    (panMode === "free" || canPanContent(transform.scale, fittedContent, viewport));
+    canPanContent(transform.scale, fittedContent, viewport, panMode);
 
   return {
     setViewport,

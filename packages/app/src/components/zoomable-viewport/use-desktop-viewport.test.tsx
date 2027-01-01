@@ -17,10 +17,10 @@ const FIT_PADDING = { padding: 100 };
 
 type ViewportApi = ReturnType<typeof useDesktopViewport>;
 
-function renderViewportHook() {
+function renderViewportHook(panMode?: "bounded" | "free") {
   let latest!: ViewportApi;
   function Harness() {
-    latest = useDesktopViewport({ contentSize: CONTENT_SIZE, fit: FIT_PADDING });
+    latest = useDesktopViewport({ contentSize: CONTENT_SIZE, fit: FIT_PADDING, panMode });
     return null;
   }
   render(<Harness />);
@@ -72,6 +72,54 @@ describe("useDesktopViewport", () => {
 
     act(() => {
       getApi().reset();
+    });
+    expect(getApi().transform).toEqual({ scale: 1, x: 0, y: 0 });
+    expect(getApi().canPan).toBe(false);
+  });
+
+  it("locks panning at fit scale in free mode and unlocks it when zoomed in or out", () => {
+    const getApi = renderViewportHook("free");
+
+    expect(getApi().transform).toEqual({ scale: 1, x: 0, y: 0 });
+    expect(getApi().canPan).toBe(false);
+    expect(getApi().canPanAtCurrentTransform()).toBe(false);
+
+    act(() => {
+      getApi().panFrom(getApi().snapshotTransform(), { x: 500, y: -400 });
+    });
+    expect(getApi().transform).toEqual({ scale: 1, x: 0, y: 0 });
+
+    act(() => {
+      getApi().zoomIn();
+    });
+    expect(getApi().transform.scale).toBeCloseTo(ZOOM_IN_FACTOR, 4);
+    expect(getApi().canPan).toBe(true);
+    expect(getApi().canPanAtCurrentTransform()).toBe(true);
+
+    act(() => {
+      getApi().panFrom(getApi().snapshotTransform(), { x: 500, y: -400 });
+    });
+    expect(getApi().transform).toEqual({ scale: ZOOM_IN_FACTOR, x: 500, y: -400 });
+
+    act(() => {
+      getApi().zoomOut();
+    });
+    expect(getApi().transform).toEqual({ scale: 1, x: 0, y: 0 });
+    expect(getApi().canPan).toBe(false);
+
+    act(() => {
+      getApi().zoomOut();
+    });
+    expect(getApi().transform.scale).toBeCloseTo(ZOOM_OUT_FACTOR, 4);
+    expect(getApi().canPan).toBe(true);
+
+    act(() => {
+      getApi().panFrom(getApi().snapshotTransform(), { x: 500, y: -400 });
+    });
+    expect(getApi().transform).toEqual({ scale: ZOOM_OUT_FACTOR, x: 500, y: -400 });
+
+    act(() => {
+      getApi().zoomIn();
     });
     expect(getApi().transform).toEqual({ scale: 1, x: 0, y: 0 });
     expect(getApi().canPan).toBe(false);

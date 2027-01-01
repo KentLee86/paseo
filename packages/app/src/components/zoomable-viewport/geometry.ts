@@ -27,6 +27,23 @@ export interface ViewportFitOptions {
 }
 
 export const FIT_TRANSFORM: ViewportTransform = { scale: 1, x: 0, y: 0 };
+export const FIT_SCALE_EPSILON = 0.001;
+export const FIT_SWIPE_DISTANCE = 56;
+export const FIT_SWIPE_AXIS_RATIO = 1.5;
+
+export function isAtFitScale(scale: number): boolean {
+  "worklet";
+  return Math.abs(scale - FIT_TRANSFORM.scale) < FIT_SCALE_EPSILON;
+}
+
+export function resolveFitSwipeStep(delta: ViewportPoint): -1 | 1 | null {
+  "worklet";
+  const dx = Math.abs(delta.x);
+  if (dx >= FIT_SWIPE_DISTANCE && dx > Math.abs(delta.y) * FIT_SWIPE_AXIS_RATIO) {
+    return delta.x < 0 ? 1 : -1;
+  }
+  return null;
+}
 
 export function isActivePinchUpdate(activeTouches: number, reportedPointers: number): boolean {
   "worklet";
@@ -103,7 +120,12 @@ export function canPanContent(
   scale: number,
   fittedContent: ViewportSize,
   viewport: ViewportSize,
+  panMode: "bounded" | "free" = "bounded",
 ): boolean {
+  "worklet";
+  if (panMode === "free") {
+    return !isAtFitScale(scale);
+  }
   const bounds = panBounds(fittedContent, viewport, scale);
   return bounds.x > 0 || bounds.y > 0;
 }
@@ -116,7 +138,12 @@ export function clampTransform(
 ): ViewportTransform {
   "worklet";
   const scale = clampScale(transform.scale, limits);
-  if (limits.panMode === "free") return { ...transform, scale };
+  if (limits.panMode === "free") {
+    if (isAtFitScale(scale)) {
+      return FIT_TRANSFORM;
+    }
+    return { ...transform, scale };
+  }
   const bounds = panBounds(fittedContent, viewport, scale);
   return {
     scale,
