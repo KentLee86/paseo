@@ -17,6 +17,7 @@ import type {
   PluginClientSlashCommandContribution as SDKPluginClientSlashCommandContribution,
   PluginComposerItemContribution,
   PluginNewWorkspaceItemContribution,
+  PluginNewWorkspaceLaunchTargetContribution,
   PluginComposerPillContribution as SDKPluginComposerPillContribution,
   PluginComposerPillItemContribution as SDKPluginComposerPillItemContribution,
   PluginSidebarContribution as SDKPluginSidebarContribution,
@@ -113,6 +114,7 @@ export interface EvaluatedPlugin {
   composerItems: PluginComposerItemContribution[];
   composerPillItems: PluginComposerPillItemContribution[];
   newWorkspaceItems: PluginNewWorkspaceItemContribution[];
+  newWorkspaceLaunchTargets: PluginNewWorkspaceLaunchTargetContribution<PluginText>[];
   workspacePanels: EvaluatedPluginWorkspacePanelContribution[];
   actions: PluginActionEntry[];
   keybindings: PluginKeybindingEntry[];
@@ -152,6 +154,7 @@ export type {
   PluginClientSlashCommandContribution,
   PluginComposerItemContribution,
   PluginNewWorkspaceItemContribution,
+  PluginNewWorkspaceLaunchTargetContribution,
   PluginComposerPillContribution,
   PluginComposerPillItemContribution,
   PluginSidebarContribution,

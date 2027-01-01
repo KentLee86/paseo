@@ -234,6 +234,7 @@ export function runPluginClientBundle(
   const composerItemIds = new Set<string>();
   const composerPillItemIds = new Set<string>();
   const newWorkspaceItemIds = new Set<string>();
+  const newWorkspaceLaunchTargetIds = new Set<string>();
   const workspacePanelIds = new Set<string>();
   const commandCenterItemIds = new Set<string>();
   const actionIds = new Set<string>();
@@ -509,6 +510,40 @@ export function runPluginClientBundle(
         collector.newWorkspaceItems,
         { id: normalizedId, Component: contribution.Component },
         () => newWorkspaceItemIds.delete(normalizedId),
+      );
+    },
+    addNewWorkspaceLaunchTarget(contribution) {
+      if (typeof contribution !== "object" || contribution === null) {
+        throw new Error("addNewWorkspaceLaunchTarget takes { id, title, Component }");
+      }
+      const normalizedId = requireId(contribution.id, "New workspace launch target id");
+      if (newWorkspaceLaunchTargetIds.has(normalizedId)) {
+        throw new Error(`Duplicate New workspace launch target: ${normalizedId}`);
+      }
+      const title = requirePluginText(contribution.title);
+      const icon =
+        contribution.icon !== undefined
+          ? parsePluginIcon(`New workspace launch target ${normalizedId}`, contribution.icon)
+          : undefined;
+      const description =
+        contribution.description !== undefined
+          ? normalizePluginText(contribution.description)
+          : undefined;
+      if (!isComponentType(contribution.Component)) {
+        throw new Error(`New workspace launch target ${normalizedId} is not a component`);
+      }
+      newWorkspaceLaunchTargetIds.add(normalizedId);
+      return register(
+        collector.newWorkspaceLaunchTargets,
+        {
+          id: normalizedId,
+          title,
+          ...(icon !== undefined ? { icon } : {}),
+          ...(description ? { description } : {}),
+          persist: contribution.persist === true,
+          Component: contribution.Component,
+        },
+        () => newWorkspaceLaunchTargetIds.delete(normalizedId),
       );
     },
     addSidebarView(contribution) {
@@ -1105,6 +1140,7 @@ export function runPluginClientBundle(
     composerItems: collector.composerItems,
     composerPillItems: collector.composerPillItems,
     newWorkspaceItems: collector.newWorkspaceItems,
+    newWorkspaceLaunchTargets: collector.newWorkspaceLaunchTargets,
     workspacePanels: collector.workspacePanels as EvaluatedPlugin["workspacePanels"],
     actions: collector.actions,
     keybindings: collector.keybindings,

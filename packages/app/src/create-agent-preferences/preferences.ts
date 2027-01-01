@@ -11,7 +11,10 @@ export interface ProviderPreferences {
   options?: Record<string, unknown>;
 }
 
-export type LaunchTarget = { kind: "chat" } | { kind: "terminal"; profileId: string };
+export type LaunchTarget =
+  | { kind: "chat" }
+  | { kind: "terminal"; profileId: string }
+  | { kind: "plugin"; pluginId: string; targetId: string };
 
 export interface FormPreferences {
   provider?: string;
@@ -60,6 +63,11 @@ function convertLegacyCodexOptions(
 const launchTargetSchema: z.ZodType<LaunchTarget> = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("chat") }),
   z.strictObject({ kind: z.literal("terminal"), profileId: z.string() }),
+  z.strictObject({
+    kind: z.literal("plugin"),
+    pluginId: z.string().min(1),
+    targetId: z.string().min(1),
+  }),
 ]);
 
 export const FormPreferencesSchema = z.strictObject({

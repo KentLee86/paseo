@@ -364,4 +364,24 @@ describe("create agent preferences", () => {
   it("rejects an unknown launch target kind as invalid stored preferences", () => {
     expect(parseFormPreferences({ launchTarget: { kind: "shell" } })).toEqual({});
   });
+
+  it("persists a plugin launch target and rejects empty pluginId or targetId", () => {
+    expect(
+      parseFormPreferences({
+        launchTarget: { kind: "plugin", pluginId: "playbook-rooms", targetId: "playbook" },
+      }),
+    ).toEqual({
+      launchTarget: { kind: "plugin", pluginId: "playbook-rooms", targetId: "playbook" },
+    });
+    expect(
+      parseFormPreferences({
+        launchTarget: { kind: "plugin", pluginId: "", targetId: "playbook" },
+      }),
+    ).toEqual({});
+    expect(
+      parseFormPreferences({
+        launchTarget: { kind: "plugin", pluginId: "playbook-rooms", targetId: "" },
+      }),
+    ).toEqual({});
+  });
 });

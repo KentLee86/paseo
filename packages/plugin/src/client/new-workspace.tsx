@@ -1,6 +1,6 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from "react";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
-import type { PluginHostProps } from "./contracts.js";
+import type { PluginHostProps, PluginIcon } from "./contracts.js";
 
 /**
  * The New workspace setup the item sits in. `host` and `project` are the user's choices and are
@@ -48,6 +48,21 @@ export interface PluginNewWorkspaceItemProps extends PluginHostProps {}
 export interface PluginNewWorkspaceItemContribution {
   id: string;
   Component: ComponentType<PluginNewWorkspaceItemProps>;
+}
+
+export interface PluginNewWorkspaceLaunchTargetProps extends PluginNewWorkspaceItemProps {
+  /** Updates the secondary label shown next to the target name in the New workspace launch trigger. */
+  setDetail(detail: string | null): void;
+}
+
+export interface PluginNewWorkspaceLaunchTargetContribution<TText = string> {
+  id: string;
+  title: TText;
+  icon?: PluginIcon;
+  description?: TText;
+  /** Remember this launch target as the default for future New workspace screens. Defaults to false. */
+  persist?: boolean;
+  Component: ComponentType<PluginNewWorkspaceLaunchTargetProps>;
 }
 
 const PluginNewWorkspaceContext = createContext<PluginNewWorkspace | null>(null);

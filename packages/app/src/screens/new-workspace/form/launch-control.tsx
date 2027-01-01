@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TerminalProfileIcon } from "@/components/terminal-profile-icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { PluginIconView } from "@/plugins/icons";
+import type { PluginNewWorkspaceLaunchTargetOption } from "@/plugins/new-workspace-items";
 import { ICON_SIZE } from "@/styles/theme";
 import {
   formatResolvedCommand,
@@ -28,6 +30,8 @@ import {
   BLANK_TERMINAL_PROFILE_ID,
   CHAT_LAUNCH_TARGET,
   isBlankTerminalTarget,
+  isPluginLaunchTarget,
+  pluginLaunchTarget,
   resolveLaunchProfile,
   terminalLaunchTarget,
   type LaunchTarget,
@@ -40,6 +44,7 @@ import {
 
 const ThemedMessageCircle = withUnistyles(MessageCircle);
 const ThemedSquareTerminal = withUnistyles(SquareTerminal);
+const ThemedPluginIconView = withUnistyles(PluginIconView);
 
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 
@@ -81,11 +86,48 @@ function LaunchProfileMenuItem({
   );
 }
 
+function LaunchPluginMenuItem({
+  option,
+  selected,
+  onSelect,
+}: {
+  option: PluginNewWorkspaceLaunchTargetOption;
+  selected: boolean;
+  onSelect: (pluginId: string, targetId: string) => void;
+}): ReactElement {
+  const handleSelect = useCallback(
+    () => onSelect(option.pluginId, option.id),
+    [onSelect, option.id, option.pluginId],
+  );
+  const leading = useMemo(
+    () =>
+      option.icon !== undefined ? (
+        <ThemedPluginIconView icon={option.icon} size={ICON_SIZE.sm} uniProps={mutedColorMapping} />
+      ) : (
+        chatIcon
+      ),
+    [option.icon],
+  );
+  return (
+    <DropdownMenuItem
+      testID={`new-workspace-launch-option-plugin-${option.pluginId}-${option.id}`}
+      onSelect={handleSelect}
+      selected={selected}
+      leading={leading}
+      description={option.description}
+    >
+      {option.title}
+    </DropdownMenuItem>
+  );
+}
+
 export interface LaunchControlProps {
   serverId: string;
   target: LaunchTarget;
   onChange: (target: LaunchTarget) => void;
   profiles: readonly TerminalProfile[];
+  pluginTargets?: readonly PluginNewWorkspaceLaunchTargetOption[];
+  pluginDetail?: string | null;
   disabled?: boolean;
   variant: FieldTriggerVariant;
 }
@@ -93,11 +135,25 @@ export interface LaunchControlProps {
 function TriggerIcon({
   target,
   profile,
+  pluginTarget,
 }: {
   target: LaunchTarget;
   profile: TerminalProfile | null;
+  pluginTarget: PluginNewWorkspaceLaunchTargetOption | null;
 }): ReactElement {
   if (target.kind === "chat") {
+    return <ThemedMessageCircle size={ICON_SIZE.sm} uniProps={mutedColorMapping} />;
+  }
+  if (isPluginLaunchTarget(target)) {
+    if (pluginTarget?.icon !== undefined) {
+      return (
+        <ThemedPluginIconView
+          icon={pluginTarget.icon}
+          size={ICON_SIZE.sm}
+          uniProps={mutedColorMapping}
+        />
+      );
+    }
     return <ThemedMessageCircle size={ICON_SIZE.sm} uniProps={mutedColorMapping} />;
   }
   if (profile) {
@@ -108,15 +164,15 @@ function TriggerIcon({
 
 /**
  * The form control choosing what New workspace submits to: the chat agent,
- * or a terminal. One trigger shaped like every other field trigger, opening
- * a menu whose Chat and Terminal groups are what keep a terminal profile named
- * "Codex" from reading as a chat Codex agent.
+ * a plugin-contributed launch target, or a terminal.
  */
 export function LaunchControl({
   serverId,
   target,
   onChange,
   profiles,
+  pluginTargets = [],
+  pluginDetail = null,
   disabled = false,
   variant,
 }: LaunchControlProps) {
@@ -125,20 +181,44 @@ export function LaunchControl({
   const [open, setOpen] = useState(false);
 
   const selectedProfile = useMemo(() => resolveLaunchProfile(target, profiles), [target, profiles]);
+  const selectedPluginTarget = useMemo(
+    () =>
+      isPluginLaunchTarget(target)
+        ? (pluginTargets.find(
+            (item) => item.pluginId === target.pluginId && item.id === target.targetId,
+          ) ?? null)
+        : null,
+    [pluginTargets, target],
+  );
   const triggerStyle = useFieldTriggerStyle(variant, disabled);
   const triggerIcon = useMemo(
-    () => <TriggerIcon target={target} profile={selectedProfile} />,
-    [selectedProfile, target],
+    () => (
+      <TriggerIcon target={target} profile={selectedProfile} pluginTarget={selectedPluginTarget} />
+    ),
+    [selectedPluginTarget, selectedProfile, target],
   );
 
   // A profile's own name and logo say nothing about where it runs: a row
   // reading "(openai logo) Codex" is indistinguishable from a chat Codex agent.
   // Leading with the noun fixes that, and de-emphasising the profile name keeps
   // "Terminal" the thing you read first.
-  const triggerLabel =
-    target.kind === "chat" ? t("newWorkspace.launch.chat") : t("newWorkspace.launch.terminal");
+  let triggerLabel: string;
+  if (target.kind === "chat") {
+    triggerLabel = t("newWorkspace.launch.chat");
+  } else if (isPluginLaunchTarget(target)) {
+    triggerLabel = selectedPluginTarget?.title ?? t("newWorkspace.launch.chat");
+  } else {
+    triggerLabel = t("newWorkspace.launch.terminal");
+  }
+  const triggerDetail = isPluginLaunchTarget(target)
+    ? (pluginDetail ?? undefined)
+    : selectedProfile?.name;
 
   const selectChat = useCallback(() => onChange(CHAT_LAUNCH_TARGET), [onChange]);
+  const selectPluginTarget = useCallback(
+    (pluginId: string, targetId: string) => onChange(pluginLaunchTarget(pluginId, targetId)),
+    [onChange],
+  );
   const selectBlankTerminal = useCallback(
     () => onChange(terminalLaunchTarget(BLANK_TERMINAL_PROFILE_ID)),
     [onChange],
@@ -171,7 +251,7 @@ export function LaunchControl({
                 label={t("newWorkspace.launch.title")}
                 icon={triggerIcon}
                 value={triggerLabel}
-                detail={selectedProfile?.name}
+                detail={triggerDetail}
               />
             </DropdownMenuTrigger>
           </View>
@@ -199,6 +279,18 @@ export function LaunchControl({
         >
           {t("newWorkspace.launch.chat")}
         </DropdownMenuItem>
+        {pluginTargets.map((option) => (
+          <LaunchPluginMenuItem
+            key={`${option.pluginId}:${option.id}`}
+            option={option}
+            selected={
+              isPluginLaunchTarget(target) &&
+              target.pluginId === option.pluginId &&
+              target.targetId === option.id
+            }
+            onSelect={selectPluginTarget}
+          />
+        ))}
         <DropdownMenuLabel>{t("newWorkspace.launch.terminal")}</DropdownMenuLabel>
         <DropdownMenuItem
           testID="new-workspace-launch-option-blank"

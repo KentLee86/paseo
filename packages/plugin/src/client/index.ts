@@ -130,6 +130,8 @@ export type {
   PluginNewWorkspace,
   PluginNewWorkspaceItemContribution,
   PluginNewWorkspaceItemProps,
+  PluginNewWorkspaceLaunchTargetContribution,
+  PluginNewWorkspaceLaunchTargetProps,
 } from "./new-workspace.js";
 export { useRpc, useSubscription, type PluginSubscriptionState } from "./rpc-context.js";
 export type {

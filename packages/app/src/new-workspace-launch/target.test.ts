@@ -5,7 +5,9 @@ import {
   CHAT_LAUNCH_TARGET,
   formatLaunchTarget,
   isBlankTerminalTarget,
+  isPluginLaunchTarget,
   parseLaunchTarget,
+  pluginLaunchTarget,
   resolveLaunchProfile,
   resolveLaunchTarget,
   terminalLaunchTarget,
@@ -53,6 +55,17 @@ describe("resolveLaunchTarget", () => {
   it("falls back to chat when every profile has been removed", () => {
     expect(resolveLaunchTarget(terminalLaunchTarget("codex"), [])).toEqual(CHAT_LAUNCH_TARGET);
   });
+
+  it("keeps a plugin launch target when installed and falls back to chat when missing", () => {
+    const target = pluginLaunchTarget("playbook-rooms", "playbook");
+    expect(
+      resolveLaunchTarget(target, profiles, [{ pluginId: "playbook-rooms", id: "playbook" }]),
+    ).toEqual(target);
+    expect(resolveLaunchTarget(target, profiles, [])).toEqual(CHAT_LAUNCH_TARGET);
+    expect(
+      resolveLaunchTarget(target, profiles, [{ pluginId: "other-plugin", id: "playbook" }]),
+    ).toEqual(CHAT_LAUNCH_TARGET);
+  });
 });
 
 describe("resolveLaunchProfile", () => {
@@ -80,6 +93,8 @@ describe("isBlankTerminalTarget", () => {
     expect(isBlankTerminalTarget(terminalLaunchTarget(BLANK_TERMINAL_PROFILE_ID))).toBe(true);
     expect(isBlankTerminalTarget(terminalLaunchTarget("claude"))).toBe(false);
     expect(isBlankTerminalTarget(CHAT_LAUNCH_TARGET)).toBe(false);
+    expect(isPluginLaunchTarget(pluginLaunchTarget("playbook-rooms", "playbook"))).toBe(true);
+    expect(isPluginLaunchTarget(CHAT_LAUNCH_TARGET)).toBe(false);
   });
 });
 
@@ -89,11 +104,23 @@ describe("a launch target as a string", () => {
     terminalLaunchTarget("claude"),
     terminalLaunchTarget("chat"),
     terminalLaunchTarget(BLANK_TERMINAL_PROFILE_ID),
+    pluginLaunchTarget("playbook-rooms", "playbook"),
+    pluginLaunchTarget("scope:plugin", "target:1"),
   ])("reads back %o", (target) => {
     expect(parseLaunchTarget(formatLaunchTarget(target))).toEqual(target);
   });
 
-  it.each([undefined, "", "terminal:", "unknown"])("ignores %o", (value) => {
+  it.each([
+    undefined,
+    "",
+    "terminal:",
+    "plugin:",
+    "plugin:only",
+    "plugin::target",
+    "plugin:id:",
+    "plugin:%E0%A4%A:x",
+    "unknown",
+  ])("ignores %o", (value) => {
     expect(parseLaunchTarget(value)).toBeNull();
   });
 });

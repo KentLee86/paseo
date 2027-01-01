@@ -15,6 +15,7 @@ import { Combobox, type ComboboxOption, type ComboboxProps } from "@/components/
 import { HostPicker } from "@/components/hosts/host-picker";
 import { HostStatusIcon } from "@/hosts/host-status-icon";
 import type { LaunchTarget } from "@/new-workspace-launch/target";
+import type { PluginNewWorkspaceLaunchTargetOption } from "@/plugins/new-workspace-items";
 import type { HostProjectListItem } from "@/projects/host-projects";
 import { NO_PROJECT_OPTION_ID, type NewWorkspaceProjectChoice } from "../project-picker";
 import type { HostProfile } from "@/types/host-connection";
@@ -71,6 +72,8 @@ export interface NewWorkspaceFormProps {
   isPending: boolean;
   /** Plugin fields, drawn after the base ref. */
   pluginItems: ReactNode;
+  /** Configuration panel rendered directly below the launch target selector when a plugin target is active. */
+  launchTargetSlot?: ReactNode;
   /**
    * Where focus goes when a field's picker closes, so the user keeps typing the prompt. Without
    * one, focus returns to the field that opened the picker.
@@ -131,6 +134,8 @@ export interface NewWorkspaceFormProps {
     target: LaunchTarget;
     onChange: (target: LaunchTarget) => void;
     profiles: readonly TerminalProfile[];
+    pluginTargets?: readonly PluginNewWorkspaceLaunchTargetOption[];
+    pluginDetail?: string | null;
     disabled: boolean;
   };
 }
@@ -428,6 +433,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
     isCompact,
     isPending,
     pluginItems,
+    launchTargetSlot,
     restoreFocusRef,
     project,
     host,
@@ -555,6 +561,8 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
       target={launch.target}
       onChange={launch.onChange}
       profiles={launch.profiles}
+      pluginTargets={launch.pluginTargets}
+      pluginDetail={launch.pluginDetail}
       disabled={launch.disabled}
     />
   );
@@ -639,6 +647,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
         {baseField}
         {pluginItems}
         {launchField}
+        {launchTargetSlot}
         {/* Isolation and Base come and go with the project; their rows stay reserved so the
             stack keeps one height and nothing above the composer jumps. */}
         {isolationField ? null : <View style={styles.reservedField} pointerEvents="none" />}
@@ -649,16 +658,25 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
   }
 
   return (
-    <View testID="new-workspace-ref-picker-row" style={styles.desktopRow} pointerEvents="box-none">
-      <View style={styles.desktopControl}>{projectField}</View>
-      <View style={styles.desktopControl}>{hostField}</View>
-      {isolationField ? <View style={styles.desktopControl}>{isolationField}</View> : null}
-      {baseField ? <View style={styles.desktopControl}>{baseField}</View> : null}
-      {pluginItems}
-      <View style={styles.launchSpacer} pointerEvents="none" />
-      {launchField}
-      {pickers}
-    </View>
+    <>
+      <View
+        testID="new-workspace-ref-picker-row"
+        style={styles.desktopRow}
+        pointerEvents="box-none"
+      >
+        <View style={styles.desktopControl}>{projectField}</View>
+        <View style={styles.desktopControl}>{hostField}</View>
+        {isolationField ? <View style={styles.desktopControl}>{isolationField}</View> : null}
+        {baseField ? <View style={styles.desktopControl}>{baseField}</View> : null}
+        {pluginItems}
+        <View style={styles.launchSpacer} pointerEvents="none" />
+        {launchField}
+        {pickers}
+      </View>
+      {launchTargetSlot ? (
+        <View style={styles.desktopPluginLaunchSlot}>{launchTargetSlot}</View>
+      ) : null}
+    </>
   );
 }
 
@@ -670,6 +688,11 @@ const styles = StyleSheet.create((theme) => ({
   },
   reservedField: {
     height: FIELD_HEIGHT,
+  },
+  desktopPluginLaunchSlot: {
+    marginTop: -theme.spacing[2],
+    marginBottom: theme.spacing[4],
+    paddingHorizontal: theme.spacing[4],
   },
   desktopRow: {
     flexDirection: "row",
