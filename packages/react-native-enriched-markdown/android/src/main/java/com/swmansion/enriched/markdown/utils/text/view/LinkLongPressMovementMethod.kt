@@ -38,8 +38,6 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
   var isLinkTouchActive: Boolean = false
     private set
   private var isTouchWithinTextBounds: Boolean = true
-  private var disallowsParentIntercept = false
-  private var hadSelectionOnDown = false
 
   override fun onTouchEvent(
     widget: TextView,
@@ -50,7 +48,6 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
       MotionEvent.ACTION_DOWN -> {
         startX = event.x
         startY = event.y
-        hadSelectionOnDown = widget.hasSelection()
 
         pressedLink = findLinkSpan(widget, buffer, event)
         pressedImage =
@@ -74,9 +71,12 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
         isLinkTouchActive = pressedLink != null || pressedImage != null || pressedCodeBlock != null
         isTouchWithinTextBounds = charOffsetAt(widget, event) != null || pressedCodeBlock != null
         if (!widget.isLongClickable) pressedLink?.let { scheduleLongPress(widget, it) }
-        // Keeps RNGH Pressable and scrolling parents from stealing the press before ACTION_UP.
-        disallowsParentIntercept = isLinkTouchActive
-        if (isLinkTouchActive) widget.parent?.requestDisallowInterceptTouchEvent(true)
+        // Do not call requestDisallowInterceptTouchEvent(true) on ACTION_DOWN:
+        // RNGestureHandlerRootView cancels all RNGH recognizers (such as the
+        // workspace-list drawer pan) on that call and cannot revive them mid-touch.
+        // Duplicate JS Pressable taps are prevented by cancelJSTouchForLinkTap,
+        // scroll views only intercept past touchSlop, and Editor's own
+        // disallow-intercept claim during long-press selection stays untouched.
       }
 
       MotionEvent.ACTION_MOVE -> {
@@ -89,13 +89,6 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
           pressedLink = null
           pressedImage = null
           pressedCodeBlock = null
-          // If Editor started a selection drag while the finger was held down, leave its
-          // disallow-intercept claim intact until ACTION_UP.
-          if (!hadSelectionOnDown && widget.hasSelection()) {
-            disallowsParentIntercept = false
-          } else {
-            releaseParentIntercept(widget)
-          }
         }
       }
 
@@ -108,7 +101,6 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
         pressedLink = null
         pressedImage = null
         pressedCodeBlock = null
-        releaseParentIntercept(widget)
 
         if (handleSpoilerTap(widget, buffer, event)) {
           return true
@@ -139,7 +131,6 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
         pressedLink = null
         pressedImage = null
         pressedCodeBlock = null
-        releaseParentIntercept(widget)
       }
     }
 
@@ -178,14 +169,6 @@ class LinkLongPressMovementMethod : ArrowKeyMovementMethod() {
   private fun cancelLongPress() {
     longPressRunnable?.let(handler::removeCallbacks)
     longPressRunnable = null
-  }
-
-  // Undo only our own request: a long-press drag selection relies on the Editor's
-  // request staying in place until ACTION_UP, or a scrolling parent steals the drag.
-  private fun releaseParentIntercept(widget: TextView) {
-    if (!disallowsParentIntercept) return
-    disallowsParentIntercept = false
-    widget.parent?.requestDisallowInterceptTouchEvent(false)
   }
 
   private fun charOffsetAt(

@@ -35,11 +35,13 @@ fun View.emitLinkLongPressEvent(url: String) {
 }
 
 /**
- * Cancels the JS touch for an active link tap, preventing parent
- * Pressable/TouchableOpacity from firing onPress for the same tap.
+ * Cancels the JS touch for an active link/image/code-block tap, preventing parent
+ * RN Pressable/TouchableOpacity from firing onPress for the same tap.
  *
- * Parent intercept is handled by [LinkLongPressMovementMethod], which
- * disallows it for the press and releases it when the press ends.
+ * [LinkLongPressMovementMethod] deliberately does not call
+ * `requestDisallowInterceptTouchEvent(true)` on `ACTION_DOWN`, so ancestor RNGH
+ * gesture handlers (such as the workspace-list drawer pan) stay alive when a
+ * swipe starts on a link, image, or code block.
  */
 fun TextView.cancelJSTouchForLinkTap(event: MotionEvent) {
   val currentMovementMethod = movementMethod
