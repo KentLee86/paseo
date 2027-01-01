@@ -79,6 +79,7 @@ export const en = {
     clearSearch: "Clear search",
     empty: "No matching hosts",
   },
+  androidExit: { title: "Leave Paseo?", leave: "Leave" },
   androidShare: {
     recentChats: "Share to recent chats",
     projects: "Choose a project",

@@ -80,6 +80,7 @@ export const ko: TranslationResources = {
     clearSearch: "검색 지우기",
     empty: "일치하는 호스트가 없습니다",
   },
+  androidExit: { title: "Paseo에서 나갈까요?", leave: "나가기" },
   androidShare: {
     recentChats: "최근 채팅에 공유",
     projects: "프로젝트 선택",

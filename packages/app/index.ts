@@ -15,10 +15,12 @@ import "@expo/metro-runtime";
 import "expo-router/build/fast-refresh";
 import { renderRootComponent } from "expo-router/build/renderRootComponent";
 import { startWatchdog } from "./src/watchdog";
+import { installAndroidExitConfirmation } from "./src/navigation/android-back";
 import { RootApp } from "./src/root-app";
 
 import { startAppRuntime } from "./src/bootstrap-app-runtime";
 
 startWatchdog();
 startAppRuntime();
+installAndroidExitConfirmation();
 renderRootComponent(RootApp);

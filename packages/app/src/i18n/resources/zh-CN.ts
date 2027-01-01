@@ -80,6 +80,7 @@ export const zhCN: TranslationResources = {
     clearSearch: "清除搜索",
     empty: "没有匹配的主机",
   },
+  androidExit: { title: "要退出 Paseo 吗？", leave: "退出" },
   androidShare: {
     recentChats: "分享到最近聊天",
     projects: "选择项目",

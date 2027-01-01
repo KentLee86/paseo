@@ -80,6 +80,7 @@ export const ru: TranslationResources = {
     clearSearch: "Очистить поиск",
     empty: "Подходящих хостов нет",
   },
+  androidExit: { title: "Выйти из Paseo?", leave: "Выйти" },
   androidShare: {
     recentChats: "Поделиться в недавнем чате",
     projects: "Выберите проект",

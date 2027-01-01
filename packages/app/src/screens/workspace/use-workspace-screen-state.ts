@@ -13,6 +13,7 @@ import {
 } from "@/stores/workspace-layout-store";
 import { shouldShowWorkspaceSetup } from "@/stores/workspace-setup-store";
 import { useWorkspaceRef, useWorkspaceScreenModel } from "@/workspace/context";
+import { useFileTabBack } from "@/navigation/android-back";
 import { useIsExplorerSidebarOpen } from "@/workspace-tabs/explorer-sidebar";
 import { normalizeWorkspaceTabTarget } from "@/workspace-tabs/identity";
 import { useWorkspaceGate } from "./gate";
@@ -100,6 +101,18 @@ export function useWorkspaceScreenState(isFocused: boolean) {
       }),
     [descriptor, isCheckoutStatusLoading, checkoutQuery.isError, checkoutQuery.data],
   );
+  const explorerOpen = useIsExplorerSidebarOpen({ isCompact, workspaceKey });
+  useFileTabBack(
+    focusedPane.activeTab?.descriptor,
+    {
+      isRouteFocused: isFocused && gate.isPaneRouteFocused,
+      hasWorkspace: Boolean(workspaceKey),
+      paneFocusSuspended: gate.paneFocusSuspended,
+      isMobile: isCompact,
+      isExplorerSidebarShowing: explorerOpen,
+    },
+    commands.tabs.close,
+  );
   const hasPullRequest = useWorkspacePullRequestDiscovery({
     workspaceKey,
     serverId,
@@ -107,7 +120,7 @@ export function useWorkspaceScreenState(isFocused: boolean) {
     workspaceActive: isFocused,
     isGit: headerFields.isGitCheckout,
     layoutMode,
-    explorerOpen: useIsExplorerSidebarOpen({ isCompact, workspaceKey }),
+    explorerOpen,
   });
 
   const supportsSetupObservation = useHostFeature(serverId, "workspaceSetupObservation");

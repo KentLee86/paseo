@@ -80,6 +80,7 @@ export const es: TranslationResources = {
     clearSearch: "Borrar búsqueda",
     empty: "No hay hosts que coincidan",
   },
+  androidExit: { title: "¿Salir de Paseo?", leave: "Salir" },
   androidShare: {
     recentChats: "Compartir en chats recientes",
     projects: "Elegir un proyecto",

@@ -80,6 +80,7 @@ export const ptBR: TranslationResources = {
     clearSearch: "Limpar busca",
     empty: "Nenhum host correspondente",
   },
+  androidExit: { title: "Sair do Paseo?", leave: "Sair" },
   androidShare: {
     recentChats: "Compartilhar em conversas recentes",
     projects: "Escolha um projeto",
