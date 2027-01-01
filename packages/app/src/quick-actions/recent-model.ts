@@ -82,10 +82,15 @@ export function mergeSnippets(previous: Snippets, incoming: Snippets): Snippets 
   const reply = newer(previous.reply, incoming.reply);
   return sent === previous.sent && reply === previous.reply ? previous : { sent, reply };
 }
-export function recentPosition(width: number) {
-  // Keep the center scroll button free on narrow split panes.
-  return width >= 376 ? { inset: 106, lift: 0 } : { inset: 54, lift: 56 };
+export const recentInset = 106;
+
+export function scrollArrowPosition(width: number) {
+  // Center the arrow unless it would be within 8dp of the leftmost control.
+  const reserved = 12 + recentInset + 42 + 8;
+  if (width < reserved + 48) return { right: 0, lift: 56 };
+  return { right: Math.max(0, 2 * (reserved + 24) - width), lift: 0 };
 }
+
 export function recentIndex(translationY: number, count: number) {
   return Math.max(0, Math.min(count - 1, Math.trunc(-translationY / 36)));
 }
@@ -112,7 +117,6 @@ export function recentPreviewRadius(space: number, fontScale: number) {
   return space >= 440 * Math.max(1, fontScale) ? 1 : 0;
 }
 
-// Recent chats moves up first as the pane narrows. Allow a full button plus an 8dp gap.
-export function chatTailClearance(existing: number, bottom: number, width: number) {
-  return Math.max(existing, bottom + recentPosition(width).lift + 46 + 8);
+export function chatTailClearance(existing: number, bottom: number) {
+  return Math.max(existing, bottom + 46 + 8);
 }

@@ -36,7 +36,7 @@ import {
   recentPreviewRadius,
   visitKey,
   recentIndex,
-  recentPosition,
+  recentInset,
 } from "./recent-model";
 
 const WorkspaceIcon = withUnistyles(Folder);
@@ -293,9 +293,7 @@ export function RecentChats({
   const render = useStableEvent(({ item, index }: ListRenderItemInfo<ChatVisit>) => (
     <RecentItem visit={item} current={index === 0} selected={index === 0} onSelect={choose} />
   ));
-  const { inset, lift } = recentPosition(width);
-  const anchor = bottom + lift;
-  const space = height - anchor - 62;
+  const space = height - bottom - 62;
   const { fontScale } = useWindowDimensions();
   const radius = recentPreviewRadius(space, fontScale);
   const title = t("agentStream.recentChats.title");
@@ -304,7 +302,7 @@ export function RecentChats({
       <View
         style={[
           styles.trigger,
-          { bottom: anchor + 2, marginRight: inset, opacity: peek || open ? 1 : 0.72 },
+          { bottom: bottom + 2, marginRight: recentInset, opacity: peek || open ? 1 : 0.72 },
         ]}
       >
         <GestureDetector gesture={gesture}>
@@ -333,7 +331,7 @@ export function RecentChats({
           style={[
             styles.preview,
             {
-              bottom: anchor + 54,
+              bottom: bottom + 54,
               width: Math.min(340, Math.max(1, width - 24)),
               maxHeight: space,
             },

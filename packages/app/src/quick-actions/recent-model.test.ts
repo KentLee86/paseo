@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   combineVisits,
   restoreVisits,
-  recentPosition,
+  recentInset,
+  scrollArrowPosition,
   chatTailClearance,
   recentIndex,
   recentMessageTime,
@@ -59,13 +60,14 @@ describe("recent chat picker", () => {
       0, 0, 1, 2, 2, 0, 0,
     ]);
   });
-  it.each([280, 320, 360, 375, 376, 382, 640])(
+  it.each([200, 216, 280, 320, 360, 375, 376, 382, 640])(
     "leaves room for quick actions and the scroll arrow at %i dp",
     (width) => {
-      const p = recentPosition(width);
-      const left = width - 12 - p.inset - 42;
-      expect(p.lift >= 56 || left >= width / 2 + 28).toBe(true);
-      if (width >= 376) expect(p.inset).toBeGreaterThanOrEqual(106);
+      expect(recentInset).toBe(106);
+      const { right, lift } = scrollArrowPosition(width);
+      const arrowCenter = (width - right) / 2;
+      expect(arrowCenter).toBeGreaterThanOrEqual(24);
+      expect(lift >= 56 || arrowCenter + 24 + 8 <= width - 12 - recentInset - 42).toBe(true);
     },
   );
 });
@@ -96,9 +98,8 @@ describe("recent chat metadata", () => {
 });
 
 describe("chatTailClearance", () => {
-  it("keeps the last row above both control layouts without shrinking larger gaps", () => {
-    expect(chatTailClearance(56, 48, 376)).toBe(102);
-    expect(chatTailClearance(56, 48, 375)).toBe(158);
-    expect(chatTailClearance(180, 48, 280)).toBe(180);
+  it("keeps the last row above the control row without shrinking larger gaps", () => {
+    expect(chatTailClearance(56, 48)).toBe(102);
+    expect(chatTailClearance(180, 48)).toBe(180);
   });
 });
