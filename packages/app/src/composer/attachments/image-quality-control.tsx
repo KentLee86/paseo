@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from "react";
+import { View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -54,10 +55,12 @@ export function ImageQualityControl({ disabled }: { disabled: boolean }) {
         accessibilityLabel={label}
         style={styles.trigger}
       >
-        <Text numberOfLines={1} style={styles.label}>
-          {label}
-        </Text>
-        <Chevron size={12} uniProps={chevronColor} />
+        <View testID="composer-image-quality-badge" style={styles.badge}>
+          <Text numberOfLines={1} style={styles.label}>
+            {label}
+          </Text>
+          <Chevron size={12} uniProps={chevronColor} />
+        </View>
       </DropdownMenuTrigger>
       {/* MenuRoot dismisses the keyboard. Measure only after the attachment row settles. */}
       {keyboardHeight === 0 && !disabled ? (
@@ -79,12 +82,20 @@ export function ImageQualityControl({ disabled }: { disabled: boolean }) {
 
 const styles = StyleSheet.create((theme) => ({
   trigger: {
-    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     minHeight: TOUCH_TARGET,
     minWidth: TOUCH_TARGET,
-    paddingHorizontal: theme.spacing[1],
+  },
+  badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surface2,
+    paddingVertical: theme.spacing[1],
+    paddingHorizontal: theme.spacing[1.5],
     gap: theme.spacing[1],
   },
   label: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
