@@ -199,10 +199,12 @@ interface Peek {
   index: number;
 }
 export function RecentChats({
+  gap = 0,
   bottom,
   width,
   height,
 }: {
+  gap?: number;
   bottom: number;
   width: number;
   height: number;
@@ -305,7 +307,7 @@ export function RecentChats({
           styles.trigger,
           {
             bottom: bottom + 2,
-            marginRight: recentInset,
+            marginRight: recentInset + gap,
             opacity: peek || open ? 1 : 0.72,
           },
         ]}
