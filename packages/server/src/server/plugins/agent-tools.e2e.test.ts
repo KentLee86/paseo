@@ -2162,19 +2162,19 @@ export default function contribute(server) {
       mcpServers: false,
     });
 
-    // 3. ACP default: supports HTTP MCP, does NOT apply appendSystemPrompt
+    // 3. ACP default: supports HTTP MCP and appendSystemPrompt (P072)
     expect(await openFor("acp-default")).toEqual({
       tools: true,
       disabledTools: [],
-      appendSystemPrompt: false,
+      appendSystemPrompt: true,
       mcpServers: true,
     });
 
-    // 4. ACP without HTTP MCP: tools false, mcpServers true, appendSystemPrompt false
+    // 4. ACP without HTTP MCP: tools false, mcpServers true, appendSystemPrompt true (P072)
     expect(await openFor("acp-no-http")).toEqual({
       tools: false,
       disabledTools: [],
-      appendSystemPrompt: false,
+      appendSystemPrompt: true,
       mcpServers: true,
     });
 
@@ -2182,13 +2182,13 @@ export default function contribute(server) {
     expect(await openFor("acp-default", { supportsMcpServers: false })).toEqual({
       tools: false,
       disabledTools: [],
-      appendSystemPrompt: false,
+      appendSystemPrompt: true,
       mcpServers: false,
     });
     expect(await openFor("acp-no-mcp-default")).toEqual({
       tools: false,
       disabledTools: [],
-      appendSystemPrompt: false,
+      appendSystemPrompt: true,
       mcpServers: false,
     });
 

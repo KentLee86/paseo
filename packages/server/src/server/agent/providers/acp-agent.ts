@@ -131,6 +131,7 @@ import {
 } from "../create-agent-mode.js";
 import { importSessionFromPersistence } from "../provider-session-import.js";
 import { StaleProviderSessionError } from "../stale-provider-session-error.js";
+import { composeAgentSystemPrompt } from "../system-prompt.js";
 import {
   defaultProviderExecutableError,
   checkProviderLaunchAvailable,
@@ -321,13 +322,35 @@ function pushACPStderrRow(rows: DiagnosticEntry[], stderrChunks: string[]): void
   });
 }
 
+export const ACP_APPEND_SYSTEM_PROMPT_START = "<paseo-system-instructions>";
+export const ACP_APPEND_SYSTEM_PROMPT_END = "</paseo-system-instructions>";
+
+const ACP_SYSTEM_PROMPT_PREFIX_PATTERN =
+  /^\s*<paseo-system-instructions>[\s\S]*?<\/paseo-system-instructions>(?:\r?\n)*/;
+
+export function formatACPSystemPromptPrefix(systemPrompt: string): string {
+  const trimmed = systemPrompt.trim();
+  if (!trimmed) return "";
+  return `${ACP_APPEND_SYSTEM_PROMPT_START}\n${trimmed}\n${ACP_APPEND_SYSTEM_PROMPT_END}`;
+}
+
+export function stripACPSystemPromptPrefix(text: string): string {
+  let current = text;
+  while (true) {
+    const match = ACP_SYSTEM_PROMPT_PREFIX_PATTERN.exec(current);
+    if (!match) break;
+    current = current.slice(match[0].length);
+  }
+  return current;
+}
+
 export const DEFAULT_ACP_CAPABILITIES: AgentCapabilityFlags = {
   supportsStreaming: true,
   supportsSessionPersistence: true,
   supportsSessionListing: true,
   supportsDynamicModes: true,
   supportsMcpServers: true,
-  supportsAppendSystemPrompt: false,
+  supportsAppendSystemPrompt: true,
   supportsReasoningStream: true,
   supportsToolInvocations: true,
   supportsRewindConversation: false,
@@ -623,7 +646,7 @@ interface ACPImportPromptCacheEntry extends ACPImportPromptPreviews {
   updatedAt: string | null;
 }
 
-class ACPImportHistoryCollector {
+export class ACPImportHistoryCollector {
   private readonly prompts = new Map<
     string,
     {
@@ -683,7 +706,8 @@ class ACPImportHistoryCollector {
     current: { messageId: string | null; text: string } | null;
     hasConversation: boolean;
   }): void {
-    if (state.current?.text.trim()) state.completed.push(state.current.text);
+    const cleaned = state.current ? stripACPSystemPromptPrefix(state.current.text) : "";
+    if (cleaned.trim()) state.completed.push(cleaned);
     state.current = null;
   }
 }
@@ -1195,7 +1219,7 @@ export class ACPAgentClient implements AgentClient {
     this.terminateProcess = options.terminateProcess ?? terminateWithTreeKill;
     this.spawnChildProcess = options.spawnProcess ?? spawnProcess;
     this.capabilities = {
-      supportsAppendSystemPrompt: false,
+      supportsAppendSystemPrompt: true,
       ...(options.capabilities ?? DEFAULT_ACP_CAPABILITIES),
     };
     this.logger = options.logger.child({
@@ -2178,6 +2202,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   private readonly subscribers = new Set<(event: AgentStreamEvent) => void>();
   private readonly pendingPermissions = new Map<string, PendingPermission>();
   private pendingUserMessage: PendingUserMessage | null = null;
+  private pendingAppendSystemPrompt: string | null = null;
   private submittedUserMessageTurnId: string | null = null;
   private readonly toolCalls = new Map<string, ACPToolSnapshot>();
   private readonly terminalEntries = new Map<string, TerminalEntry>();
@@ -2320,6 +2345,10 @@ export class ACPAgentSession implements AgentSession, ACPClient {
         }),
       );
       this.sessionId = response.sessionId;
+      this.pendingAppendSystemPrompt =
+        this.baseCapabilities.supportsAppendSystemPrompt === false
+          ? null
+          : (composeAgentSystemPrompt(this.config) ?? null);
       this.bootstrapThreadEventPending = true;
       this.applySessionState(response);
       for (const update of this.earlySessionUpdates.splice(0)) {
@@ -2380,6 +2409,14 @@ export class ACPAgentSession implements AgentSession, ACPClient {
       }
 
       await this.applyConfiguredOverrides();
+
+      if (
+        this.resumePurpose !== "history" &&
+        this.baseCapabilities.supportsAppendSystemPrompt !== false &&
+        this.persistedHistory.length === 0
+      ) {
+        this.pendingAppendSystemPrompt = composeAgentSystemPrompt(this.config) ?? null;
+      }
 
       if (this.resumePurpose === "history") {
         await this.releaseHistoryRuntime();
@@ -2481,6 +2518,16 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     this.pushEvent({ type: "turn_started", provider: this.provider, turnId });
     this.emitSubmittedUserMessage(prompt, messageId, turnId, options?.clientMessageId);
 
+    const injectedSystemPrompt = this.pendingAppendSystemPrompt;
+    this.pendingAppendSystemPrompt = null;
+    const formattedPrefix = injectedSystemPrompt
+      ? formatACPSystemPromptPrefix(injectedSystemPrompt)
+      : "";
+    const wireBlocks = toACPContentBlocks(prompt);
+    const promptBlocks = formattedPrefix
+      ? [{ type: "text" as const, text: formattedPrefix }, ...wireBlocks]
+      : wireBlocks;
+
     const connection = this.connection;
     const child = this.child;
     const failOnDisconnect = () => void this.failDisconnectedTurn(turnId, child);
@@ -2489,7 +2536,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
       .prompt({
         sessionId: this.sessionId,
         messageId,
-        prompt: toACPContentBlocks(prompt),
+        prompt: promptBlocks,
       })
       .then((response) => {
         if (this.closed || this.retiringForInterrupt || this.activeForegroundTurnId !== turnId) {
@@ -2499,6 +2546,9 @@ export class ACPAgentSession implements AgentSession, ACPClient {
         return;
       })
       .catch((error) => {
+        if (injectedSystemPrompt && !this.fallbackAssistantMessageId) {
+          this.pendingAppendSystemPrompt = injectedSystemPrompt;
+        }
         if (this.closed || this.retiringForInterrupt || this.activeForegroundTurnId !== turnId) {
           return;
         }
@@ -4060,10 +4110,14 @@ export class ACPAgentSession implements AgentSession, ACPClient {
       return [];
     }
     this.pendingUserMessage = null;
+    const cleanedText = stripACPSystemPromptPrefix(pending.text);
+    if (!cleanedText) {
+      return [];
+    }
     return [
       this.wrapTimeline({
         type: "user_message",
-        text: pending.text,
+        text: cleanedText,
         ...(pending.messageId ? { messageId: pending.messageId } : {}),
       }),
     ];

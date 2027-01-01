@@ -27,15 +27,20 @@ import {
 import {
   ACPAgentClient,
   ACPAgentSession,
+  ACPImportHistoryCollector,
+  ACP_APPEND_SYSTEM_PROMPT_END,
+  ACP_APPEND_SYSTEM_PROMPT_START,
   type SpawnedACPProcess,
   type SessionStateResponse,
   buildACPClientCapabilities,
   createLoggedNdJsonStream,
   deriveModelDefinitionsFromACP,
   deriveModesFromACP,
+  formatACPSystemPromptPrefix,
   mapACPUsage,
   resolveACPModeSelection,
   resolveACPModelSelection,
+  stripACPSystemPromptPrefix,
   summarizeACPRequestError,
 } from "./acp-agent.js";
 import { createIdleRuntimeCleanup } from "../idle-runtime-cleanup/index.js";
@@ -7671,5 +7676,216 @@ describe("ACPAgentSession.readTextFile", () => {
         expect(actual).toEqual({ content: referenceRead(raw, win.line, win.limit) });
       }
     }
+  });
+});
+
+function hasEventType(
+  events: readonly AgentStreamEvent[],
+  type: AgentStreamEvent["type"],
+): boolean {
+  return events.some((event) => event.type === type);
+}
+
+function countEventType(
+  events: readonly AgentStreamEvent[],
+  type: AgentStreamEvent["type"],
+): number {
+  return events.filter((event) => event.type === type).length;
+}
+
+describe("ACP appendSystemPrompt hidden first-turn injection (P072)", () => {
+  test("formats and strips single or multiple leading system instruction blocks", () => {
+    const prefix = formatACPSystemPromptPrefix("  Follow playbook rules.  ");
+    expect(prefix).toBe(
+      `${ACP_APPEND_SYSTEM_PROMPT_START}\nFollow playbook rules.\n${ACP_APPEND_SYSTEM_PROMPT_END}`,
+    );
+    expect(formatACPSystemPromptPrefix("   ")).toBe("");
+    expect(stripACPSystemPromptPrefix(`${prefix}\n\n실제 질문`)).toBe("실제 질문");
+    expect(stripACPSystemPromptPrefix(`${prefix}\n${prefix}\n\n두 번째`)).toBe("두 번째");
+    expect(stripACPSystemPromptPrefix(prefix)).toBe("");
+    expect(stripACPSystemPromptPrefix("일반 텍스트")).toBe("일반 텍스트");
+    expect(stripACPSystemPromptPrefix(`앞 문장\n${prefix}`)).toBe(`앞 문장\n${prefix}`);
+  });
+
+  test("strips injected system prompt blocks from ACPImportHistoryCollector previews", () => {
+    const collector = new ACPImportHistoryCollector();
+    const prefix = formatACPSystemPromptPrefix("Daemon instructions");
+    collector.begin("s1");
+    collector.accept({
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        messageId: "m1",
+        content: { type: "text", text: `${prefix}\n\n` },
+      },
+    });
+    collector.accept({
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        messageId: "m1",
+        content: { type: "text", text: "첫 질문" },
+      },
+    });
+    collector.accept({
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "답변" },
+      },
+    });
+    collector.accept({
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "user_message_chunk",
+        messageId: "m2",
+        content: { type: "text", text: prefix },
+      },
+    });
+    expect(collector.finish("s1")).toEqual({
+      firstPromptPreview: "첫 질문",
+      lastPromptPreview: "첫 질문",
+      hasConversation: true,
+    });
+  });
+
+  test("injects composed system prompt only on the first turn, keeps UI clean, and restores on failure before response", async () => {
+    const promptCalls: Array<Array<{ type: string; text?: string }>> = [];
+    let failFirst = true;
+    const session = new ACPAgentSession(
+      {
+        provider: "antigravity",
+        cwd: "/tmp/paseo-acp-test",
+        daemonAppendSystemPrompt: "Daemon base.",
+        pluginAppendSystemPrompt: ["Playbook overlay."],
+      },
+      {
+        provider: "antigravity",
+        logger: createTestLogger(),
+        defaultCommand: ["agy", "acp"],
+        defaultModes: [],
+        capabilities: {
+          supportsStreaming: true,
+          supportsSessionPersistence: true,
+          supportsDynamicModes: true,
+          supportsMcpServers: true,
+          supportsAppendSystemPrompt: true,
+          supportsReasoningStream: true,
+          supportsToolInvocations: true,
+        },
+      },
+    );
+    const events: AgentStreamEvent[] = [];
+    session.subscribe((ev) => events.push(ev));
+    const internals = asInternals<
+      ACPSessionInternals & { pendingAppendSystemPrompt: string | null }
+    >(session);
+    internals.sessionId = "acp-p072";
+    internals.pendingAppendSystemPrompt = "Daemon base.\n\nPlaybook overlay.";
+    internals.connection = openPromptConnection(async (input) => {
+      const req = input as { prompt: Array<{ type: string; text?: string }> };
+      promptCalls.push(req.prompt);
+      if (failFirst) {
+        failFirst = false;
+        throw new Error("transient launch error");
+      }
+      return { stopReason: "end_turn" };
+    });
+
+    // First attempt fails before any assistant chunk -> pending system prompt must be restored
+    await session.startTurn("안녕");
+    await vi.waitFor(() => {
+      expect(hasEventType(events, "turn_failed")).toBe(true);
+    });
+    expect(promptCalls).toHaveLength(1);
+    expect(promptCalls[0][0]).toEqual({
+      type: "text",
+      text: formatACPSystemPromptPrefix("Daemon base.\n\nPlaybook overlay."),
+    });
+    expect(promptCalls[0][1]).toEqual({ type: "text", text: "안녕" });
+    expect(internals.pendingAppendSystemPrompt).toBe("Daemon base.\n\nPlaybook overlay.");
+
+    // Retry succeeds -> injected again, UI message stays clean
+    await session.startTurn("안녕");
+    await vi.waitFor(() => {
+      expect(countEventType(events, "turn_completed")).toBe(1);
+    });
+    expect(promptCalls).toHaveLength(2);
+    expect(promptCalls[1][0]?.text).toContain("Playbook overlay.");
+    expect(internals.pendingAppendSystemPrompt).toBeNull();
+
+    // Second turn -> no system prompt reinjection
+    await session.startTurn("후속 질문");
+    await vi.waitFor(() => {
+      expect(countEventType(events, "turn_completed")).toBe(2);
+    });
+    expect(promptCalls).toHaveLength(3);
+    expect(promptCalls[2]).toEqual([{ type: "text", text: "후속 질문" }]);
+
+    const userTexts = events
+      .filter((e): e is Extract<AgentStreamEvent, { type: "timeline" }> => e.type === "timeline")
+      .map((e) => e.item)
+      .filter(
+        (item): item is Extract<typeof item, { type: "user_message" }> =>
+          item.type === "user_message",
+      )
+      .map((item) => item.text);
+    expect(userTexts).toEqual(["안녕", "안녕", "후속 질문"]);
+  });
+
+  test("strips replayed system prompt prefix chunks and drops prefix-only chunks", () => {
+    const session = createSession();
+    const internals = asInternals<
+      ACPSessionInternals & { flushPendingUserMessage(): AgentStreamEvent[] }
+    >(session);
+    const prefix = formatACPSystemPromptPrefix("Playbook rules.");
+
+    internals.translateSessionUpdate({
+      sessionUpdate: "user_message_chunk",
+      messageId: "m1",
+      content: { type: "text", text: `${prefix}\n\n실제 질문` },
+    });
+    const flushed1 = internals.flushPendingUserMessage();
+    expect(flushed1).toHaveLength(1);
+    expect(flushed1[0]).toMatchObject({
+      type: "timeline",
+      item: { type: "user_message", text: "실제 질문" },
+    });
+
+    internals.translateSessionUpdate({
+      sessionUpdate: "user_message_chunk",
+      messageId: "m2",
+      content: { type: "text", text: prefix },
+    });
+    expect(internals.flushPendingUserMessage()).toEqual([]);
+  });
+
+  test("defaults ACPAgentClient supportsAppendSystemPrompt to true while honoring explicit false", () => {
+    const defaultClient = new ACPAgentClient({
+      provider: "antigravity",
+      logger: createTestLogger(),
+      defaultCommand: ["agy", "acp"],
+    });
+    expect(defaultClient.capabilities.supportsAppendSystemPrompt).toBe(true);
+
+    const disabledClient = new ACPAgentClient({
+      provider: "copilot",
+      logger: createTestLogger(),
+      defaultCommand: ["copilot"],
+      capabilities: {
+        supportsStreaming: true,
+        supportsSessionPersistence: true,
+        supportsSessionListing: true,
+        supportsDynamicModes: true,
+        supportsMcpServers: true,
+        supportsAppendSystemPrompt: false,
+        supportsReasoningStream: true,
+        supportsToolInvocations: true,
+        supportsRewindConversation: false,
+        supportsRewindFiles: false,
+        supportsRewindBoth: false,
+      },
+    });
+    expect(disabledClient.capabilities.supportsAppendSystemPrompt).toBe(false);
   });
 });
