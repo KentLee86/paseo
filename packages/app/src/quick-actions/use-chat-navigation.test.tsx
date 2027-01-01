@@ -6,6 +6,7 @@ import { useChatNavigation } from "./use-chat-navigation";
 import { chatActions } from "./model";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 
+vi.mock("./recent-store", () => ({ rememberVisit: vi.fn() }));
 vi.mock("@/constants/platform", () => ({ isAndroid: true }));
 vi.mock("@/utils/navigate-to-agent", () => ({ navigateToAgent: vi.fn() }));
 vi.mock("@/stores/session-store", () => ({
