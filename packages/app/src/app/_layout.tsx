@@ -33,6 +33,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -52,6 +53,7 @@ import { PluginCommandCenterActions } from "@/plugins/command-center/registratio
 import { PluginShortcuts, pluginActionOwnerOrder } from "@/plugins/shortcuts";
 import { pluginRegistry } from "@/plugins/registry";
 import { AddProjectFlowHost } from "@/components/add-project-flow-host";
+import { indicatorPace } from "@/components/indicator-motion/pace";
 import { WorktreeSetupCalloutSource } from "@/components/worktree-setup-callout-source";
 import { DownloadToast } from "@/components/download-toast";
 import { QuittingOverlay } from "@/components/quitting-overlay";
@@ -685,6 +687,7 @@ function ProvidersWrapper({ children }: { children: ReactNode }) {
     <AppearanceProvider>
       <VoiceProvider>
         <DesktopWindowControlsSync />
+        <IndicatorPaceSync />
         <OfferLinkListener />
         <HostSessionManager />
         <FaviconStatusSync />
@@ -692,6 +695,18 @@ function ProvidersWrapper({ children }: { children: ReactNode }) {
       </VoiceProvider>
     </AppearanceProvider>
   );
+}
+
+/** Hands the user's "move indicators calmly" setting to the indicators, which read it on their own. */
+function IndicatorPaceSync() {
+  const { settings } = useAppSettings();
+  const { indicatorsAtRest } = settings;
+
+  useLayoutEffect(() => {
+    indicatorPace.set("setting", indicatorsAtRest);
+  }, [indicatorsAtRest]);
+
+  return null;
 }
 
 function DesktopWindowControlsSync() {

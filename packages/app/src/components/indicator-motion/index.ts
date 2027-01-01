@@ -43,6 +43,8 @@ function useReducedMotion(): boolean {
  *   again. A panel slides into view before it counts as showing, and an indicator that dropped to
  *   its resting frame would jump when the slide ends.
  * - `resting`: the system asks for reduced motion. It draws its resting frame and runs nothing.
+ *
+ * How fast a moving one goes is the pace's to say; see `pace.ts`.
  */
 export type IndicatorMotion = "moving" | "held" | "resting";
 

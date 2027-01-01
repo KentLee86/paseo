@@ -47,6 +47,7 @@ import {
   createEndHoldDistance,
   type EndHoldDistance,
 } from "./native-disclosure-hold";
+import { ViewportBounds } from "@/components/draw-bounds/viewport";
 import { EndPinnedScrollView, getInitialEndPinMode, type EndPinMode } from "./native-end-pin";
 import { createNewRowEstimates } from "./new-row-estimates";
 import { createInitialRowEstimates } from "./initial-row-estimate";
@@ -143,7 +144,6 @@ function distanceFromEnd(input: {
 }): number {
   return Math.max(0, input.contentHeight - input.viewportHeight - input.offsetY);
 }
-const viewportStyle: ViewStyle = { flex: 1 };
 
 function keyExtractor(item: { id: string }): string {
   return item.id;
@@ -995,7 +995,7 @@ function NativeStreamViewport(
   useNativeSplashHold(isActive && !isListPlaced);
   const canManageDrawDistance = isActive && isListPlaced && historyStartVisible;
   return (
-    <View style={viewportStyle}>
+    <ViewportBounds>
       <LegendList<StreamItem>
         ref={listRef}
         data={rows}
@@ -1051,7 +1051,7 @@ function NativeStreamViewport(
           collapse={drawDistanceExpansion.collapse}
         />
       ) : null}
-    </View>
+    </ViewportBounds>
   );
 }
 

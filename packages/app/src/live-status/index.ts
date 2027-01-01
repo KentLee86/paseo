@@ -6,6 +6,7 @@ import {
   type LiveStatusNative,
   type LiveStatusSyncTaskData,
 } from "../../modules/paseo-live-status";
+import { indicatorPace } from "@/components/indicator-motion/pace";
 import { isAndroid } from "@/constants/platform";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
@@ -88,10 +89,19 @@ function producerNative(native: LiveStatusNative): ProducerNative {
   };
 }
 
+/** Keeps the app's running indicators still while the phone saves power. */
+function followPowerSave(native: LiveStatusNative): void {
+  // Lives as long as the process. Older native builds lack the function.
+  if (typeof native.isPowerSaveMode !== "function") return;
+  native.addListener("onPowerSave", ({ on }) => indicatorPace.set("powerSave", on));
+  indicatorPace.set("powerSave", native.isPowerSaveMode());
+}
+
 /** Starts the live status producer on Android builds that ship the PaseoLiveStatus module. */
 export function startLiveStatus(): void {
   const native = liveStatusNative;
   if (!isAndroid || !native || producer) return;
+  followPowerSave(native);
   AppRegistry.registerHeadlessTask(KEEP_ALIVE_TASK, () => keepAliveTask);
   AppRegistry.registerHeadlessTask(ONE_SHOT_SYNC_TASK, () => oneShotSyncTask);
   producer = createLiveStatusProducer({

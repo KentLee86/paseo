@@ -24,6 +24,7 @@ import {
   useIsMobilePanelActive,
   useSettledMobilePanel,
 } from "./settled-panel";
+import { createPanelAtRestStore, PanelAtRestContext } from "./panel-cover";
 import { AppState, Keyboard } from "react-native";
 import type { GestureType } from "react-native-gesture-handler";
 import {
@@ -48,6 +49,7 @@ import {
   getMobilePanelAnchor,
   getMobilePanelSlideStart,
   getOpeningMobilePanel,
+  getMobilePanelAtRest,
   isMobilePanelGestureCurrent,
   transitionMobilePanel,
   type MobilePanelCommit,
@@ -224,6 +226,19 @@ export function MobilePanelsProvider({ children }: { children: ReactNode }) {
       return next;
     },
     [applyPosition, position],
+  );
+
+  const [panelAtRest] = useState(createPanelAtRestStore);
+  const publishPanelAtRest = useCallback(
+    (panel: OverlayMobilePanelView | null) => panelAtRest.setState({ panel }),
+    [panelAtRest],
+  );
+  useAnimatedReaction(
+    () => isPanelPositionHeld(position.value) ? getMobilePanelAtRest(motionState.value, position.value.to) : null,
+    (panel, previous) => {
+      if (panel !== previous) scheduleOnRN(publishPanelAtRest, panel);
+    },
+    [motionState, position, publishPanelAtRest],
   );
 
   const animateTransition = useCallback(
@@ -501,7 +516,9 @@ export function MobilePanelsProvider({ children }: { children: ReactNode }) {
     <MobilePanelsContext.Provider value={value}>
       <SettledPanelContext.Provider value={settledPanel}>
         <OpeningPanelContext.Provider value={openingPanel}>
-          {isWeb ? children : <WorkspaceSwitchProvider>{children}</WorkspaceSwitchProvider>}
+          <PanelAtRestContext.Provider value={panelAtRest}>
+            {isWeb ? children : <WorkspaceSwitchProvider>{children}</WorkspaceSwitchProvider>}
+          </PanelAtRestContext.Provider>
         </OpeningPanelContext.Provider>
       </SettledPanelContext.Provider>
     </MobilePanelsContext.Provider>

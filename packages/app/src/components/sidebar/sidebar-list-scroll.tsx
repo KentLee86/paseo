@@ -21,6 +21,7 @@ import { FlatList as GHFlatList } from "react-native-gesture-handler";
 import { StyleSheet } from "react-native-unistyles";
 import { useSidebarSurface } from "@/components/sidebar-surface";
 import { withContentDrag } from "@/components/ui/content-drag";
+import { ViewportBounds } from "@/components/draw-bounds/viewport";
 import { EdgeFade } from "@/components/ui/edge-fade";
 import { SidebarToastClearance } from "@/components/sidebar/sidebar-toast-region";
 import { isNative } from "@/constants/platform";
@@ -169,7 +170,7 @@ export function SidebarListScroll({
   const renderNativeContent = useCallback(() => content, [content]);
 
   return (
-    <View ref={viewportRef} style={styles.viewport} collapsable={false}>
+    <ViewportBounds ref={viewportRef}>
       {isNative ? (
         <ContentDragFlatList
           // Keep vertical scroll and the sidebar close pan mutually exclusive: whichever activates
@@ -210,7 +211,7 @@ export function SidebarListScroll({
           testID="sidebar-top-scrim"
         />
       ) : null}
-    </View>
+    </ViewportBounds>
   );
 }
 

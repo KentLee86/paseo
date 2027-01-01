@@ -5,17 +5,16 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { isWeb } from "@/constants/platform";
 import { useLeadingRegionLayout, useTrailingRegionLayout } from "@/shell-layout";
 import { useWindowChromeCorners, WindowChromeRootRegion } from "@/utils/desktop-window";
-import { usePanelStore, type MobilePanelView } from "@/stores/panel-store";
-import { isMobilePanelOverlayInteractive } from "./model";
+import { usePanelStore } from "@/stores/panel-store";
+import { isMobilePanelOverlayInteractive, type OverlayMobilePanelView } from "./model";
 import { PanelMotionView, usePanelMotionStyles } from "./position-driver";
+import { SidePanelContext } from "./panel-cover";
 import { useIsMobilePanelActive, useMobilePanelsRuntime } from "./provider";
-
-type OverlayPanel = Exclude<MobilePanelView, "agent">;
 
 interface MobilePanelOverlayProps {
   children: ReactNode;
   closeGesture: GestureType;
-  panel: OverlayPanel;
+  panel: OverlayMobilePanelView;
   presentation?: "overlay" | "dock";
   dockVisible?: boolean;
   panelStyle?: StyleProp<ViewStyle>;
@@ -111,7 +110,7 @@ export function MobilePanelOverlay({
 
           <PanelMotionView testID={`${panel}-panel`} style={combinedPanelStyle}>
             <WindowChromeRootRegion corners={docked ? inheritedCorners : "both"}>
-              {children}
+              <SidePanelContext.Provider value={panel}>{children}</SidePanelContext.Provider>
             </WindowChromeRootRegion>
           </PanelMotionView>
         </Animated.View>
