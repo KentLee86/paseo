@@ -1,13 +1,24 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { Fragment } from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Fragment, type PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useChatOutline } from "./use-chat-outline";
 import { createActivePromptPublisher } from "./model";
 import { ChatOutlineRail } from "./rail.js";
 
-const { platform } = vi.hoisted(() => ({ platform: { OS: "android" } }));
+const { platform, gestures, selectionAsync } = vi.hoisted(() => ({
+  platform: { OS: "android" },
+  gestures: {
+    begin: () => {},
+    start: (_: { translationY: number }) => {},
+    update: (_: { translationY: number }) => {},
+    finalize: (_: unknown, _success: boolean) => {},
+  },
+  selectionAsync: vi.fn(async () => {}),
+}));
+vi.mock("expo-haptics", () => ({ selectionAsync }));
+vi.mock("@/constants/touch-timing", () => ({ supportsTouchHaptics: true }));
 vi.mock("@/runtime/host-runtime", () => ({
   getHostRuntimeStore: () => ({
     getClient: () => ({
@@ -32,6 +43,7 @@ vi.mock("react-native", async (importOriginal) => {
   const native = await importOriginal<typeof import("react-native")>();
   return {
     ...native,
+    useWindowDimensions: () => ({ width: 392, height: 850, scale: 2.75, fontScale: 1 }),
     Platform: {
       ...native.Platform,
       get OS() {
@@ -49,11 +61,28 @@ vi.mock("react-native-gesture-handler", () => {
     activeOffsetY: () => pan,
     failOffsetX: () => pan,
     runOnJS: () => pan,
-    onStart: () => pan,
-    onUpdate: () => pan,
-    onFinalize: () => pan,
+    onBegin: (run: typeof gestures.begin) => {
+      gestures.begin = run;
+      return pan;
+    },
+    onStart: (run: typeof gestures.start) => {
+      gestures.start = run;
+      return pan;
+    },
+    onUpdate: (run: typeof gestures.update) => {
+      gestures.update = run;
+      return pan;
+    },
+    onFinalize: (run: typeof gestures.finalize) => {
+      gestures.finalize = run;
+      return pan;
+    },
   };
-  return { Gesture: { Pan: () => pan }, GestureDetector: Fragment };
+  return {
+    Gesture: { Pan: () => pan },
+    GestureDetector: Fragment,
+    GestureHandlerRootView: ({ children }: PropsWithChildren) => <>{children}</>,
+  };
 });
 
 const prompts = [{ seq: 1, timestamp: "2026-12-05T00:00:00Z", preview: "Earlier prompt" }];
@@ -82,6 +111,64 @@ describe("native chat outline entry point", () => {
     expect(screen.queryByTestId("mobile-chat-outline-open")).toBeNull();
     fireEvent.click(screen.getByText("Delegated reply"));
     expect(onJump).toHaveBeenCalledExactlyOnceWith(9);
+  });
+
+  it("shows nearby prompts before movement and ticks only when the selected prompt changes", () => {
+    platform.OS = "android";
+    selectionAsync.mockClear();
+    const activePrompt = createActivePromptPublisher();
+    activePrompt.publish(3);
+    const entries = Array.from({ length: 5 }, (_, i) => ({
+      ...prompts[0],
+      seq: i + 1,
+      preview: `Prompt ${i + 1}`,
+    }));
+    const jump = vi.fn();
+    render(
+      <ChatOutlineRail
+        prompts={entries}
+        activePrompt={activePrompt}
+        onJumpToPrompt={jump}
+        bottomOffset={80}
+      />,
+    );
+    const current = () => within(screen.getByTestId("mobile-chat-outline-current"));
+    expect(screen.getByText("Prompt 2")).toBeTruthy();
+    expect(current().getByText("Prompt 3")).toBeTruthy();
+    expect(screen.getByText("Prompt 4")).toBeTruthy();
+    expect(screen.queryByText("Prompt 5")).toBeNull();
+
+    act(() => gestures.begin());
+    expect(screen.getByText("Prompt 1")).toBeTruthy();
+    expect(screen.getByText("Prompt 5")).toBeTruthy();
+    expect(selectionAsync).not.toHaveBeenCalled();
+
+    act(() => {
+      gestures.start({ translationY: -12 });
+      gestures.update({ translationY: -35 });
+    });
+    expect(selectionAsync).not.toHaveBeenCalled();
+
+    act(() => {
+      gestures.update({ translationY: -36 });
+      gestures.update({ translationY: -40 });
+      gestures.update({ translationY: -71 });
+    });
+    expect(jump.mock.calls).toEqual([[2]]);
+    expect(selectionAsync).toHaveBeenCalledTimes(1);
+    expect(current().getByText("Prompt 2")).toBeTruthy();
+
+    act(() => {
+      gestures.update({ translationY: -72 });
+      gestures.update({ translationY: -300 });
+      gestures.finalize(null, true);
+    });
+    expect(jump.mock.calls).toEqual([[2], [1]]);
+    expect(selectionAsync).toHaveBeenCalledTimes(2);
+    expect(current().getByText("Prompt 1")).toBeTruthy();
+    expect(screen.getByTestId("mobile-chat-outline-position").textContent).toBe("1 / 5");
+    act(() => activePrompt.publish(4));
+    expect(current().getByText("Prompt 4")).toBeTruthy();
   });
 
   it.each([
