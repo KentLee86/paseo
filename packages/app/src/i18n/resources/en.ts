@@ -2994,6 +2994,13 @@ export const en = {
       failedToLoad: "Failed to load file",
       notFound: "File not found",
       failedToLoadPreview: "Failed to load file preview",
+      pdf: {
+        error: "Failed to open PDF",
+        previous: "Previous page",
+        next: "Next page",
+        fitWidth: "Fit width",
+        fitPage: "Fit page",
+      },
       editor: {
         preview: "Preview",
         source: "Source",

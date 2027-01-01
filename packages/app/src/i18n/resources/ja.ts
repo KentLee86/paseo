@@ -2976,6 +2976,13 @@ export const ja: TranslationResources = {
       failedToLoad: "ファイルの読み込みに失敗しました",
       notFound: "ファイルが見つかりません",
       failedToLoadPreview: "ファイルプレビューの読み込みに失敗しました",
+      pdf: {
+        error: "PDFを開けませんでした",
+        previous: "前のページ",
+        next: "次のページ",
+        fitWidth: "幅に合わせる",
+        fitPage: "ページに合わせる",
+      },
       editor: {
         preview: "プレビュー",
         source: "ソース",

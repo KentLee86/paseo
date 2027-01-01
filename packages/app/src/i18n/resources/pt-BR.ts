@@ -2973,6 +2973,13 @@ export const ptBR: TranslationResources = {
       failedToLoad: "Falha ao carregar arquivo",
       notFound: "Arquivo não encontrado",
       failedToLoadPreview: "Falha ao carregar prévia do arquivo",
+      pdf: {
+        error: "Falha ao abrir o PDF",
+        previous: "Página anterior",
+        next: "Próxima página",
+        fitWidth: "Ajustar à largura",
+        fitPage: "Ajustar à página",
+      },
       editor: {
         preview: "Prévia",
         source: "Fonte",

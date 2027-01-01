@@ -2993,6 +2993,13 @@ export const es: TranslationResources = {
       failedToLoad: "No se pudo cargar el archivo",
       notFound: "No se encontró el archivo",
       failedToLoadPreview: "No se pudo cargar la vista previa del archivo",
+      pdf: {
+        error: "No se pudo abrir el PDF",
+        previous: "Página anterior",
+        next: "Página siguiente",
+        fitWidth: "Ajustar al ancho",
+        fitPage: "Ajustar a la página",
+      },
       editor: {
         preview: "Vista previa",
         source: "Código fuente",

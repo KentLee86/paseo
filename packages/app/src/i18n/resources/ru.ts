@@ -3014,6 +3014,13 @@ export const ru: TranslationResources = {
       failedToLoad: "Не удалось загрузить файл",
       notFound: "Файл не найден",
       failedToLoadPreview: "Не удалось загрузить предварительный просмотр файла.",
+      pdf: {
+        error: "Не удалось открыть PDF",
+        previous: "Предыдущая страница",
+        next: "Следующая страница",
+        fitWidth: "По ширине",
+        fitPage: "По странице",
+      },
       editor: {
         preview: "Предпросмотр",
         source: "Исходный текст",

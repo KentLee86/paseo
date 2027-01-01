@@ -3005,6 +3005,13 @@ export const ar: TranslationResources = {
       failedToLoad: "فشل تحميل الملف",
       notFound: "الملف غير موجود",
       failedToLoadPreview: "فشل تحميل معاينة الملف",
+      pdf: {
+        error: "تعذر فتح ملف PDF",
+        previous: "الصفحة السابقة",
+        next: "الصفحة التالية",
+        fitWidth: "ملاءمة العرض",
+        fitPage: "ملاءمة الصفحة",
+      },
       editor: {
         preview: "معاينة",
         source: "المصدر",
