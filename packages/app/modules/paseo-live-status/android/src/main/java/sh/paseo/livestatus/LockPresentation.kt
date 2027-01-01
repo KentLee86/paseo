@@ -5,10 +5,20 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** 잠금 화면 설정 두 개. 저장은 [LiveStatusPrefs.lock]. */
-data class LockPrefs(val detailFull: Boolean = true, val promote: String = "active") {
+/** 잠금 화면 설정 세 개. 저장은 [LiveStatusPrefs.lock]. */
+data class LockPrefs(
+  val detailFull: Boolean = true,
+  val promote: String = "active",
+  val notificationStyle: String = STYLE_PICKER,
+) {
+  val normalizedStyle: String get() = if (notificationStyle == STYLE_LIVE_UPDATE) STYLE_LIVE_UPDATE else STYLE_PICKER
+  val isPickerStyle: Boolean get() = normalizedStyle == STYLE_PICKER
+
   companion object {
+    const val STYLE_PICKER = "picker"
+    const val STYLE_LIVE_UPDATE = "live_update"
     val PROMOTE_VALUES = setOf("active", "decision", "off")
+    val NOTIFICATION_STYLE_VALUES = setOf(STYLE_PICKER, STYLE_LIVE_UPDATE)
   }
 }
 
@@ -35,6 +45,71 @@ data class RowModel(
   val line2: String,
 )
 
+/** 펼침 커스텀 알림(`picker`)의 작업자 선택 한 줄. */
+data class NotifPickerRow(
+  val slotIndex: Int,
+  val requestCode: Int,
+  val target: Target,
+  val group: String,
+  val isError: Boolean,
+  val title: String,
+  val meta: String,
+) {
+  val intentKey: String get() = "agent:${target.serverId}|${target.agentId}"
+}
+
+/** 커스텀 알림(`picker`)의 접힘·펼침 표시 계획. */
+data class NotifPickerPlan(
+  val collapsedCounts: Boolean,
+  val collapsedText: String?,
+  val collapsedSubText: String?,
+  val expandable: Boolean,
+  val rows: List<NotifPickerRow>,
+  val footerText: String?,
+  val unusedRequestCodes: List<Int>,
+)
+
+/**
+ * 발행된 picker 슬롯(`300..304, 310, 311`)의 `PendingIntent` 핸들을 보관하고,
+ * 미사용 슬롯·동일 슬롯의 다른 `agentUri` 교체·모드 전환·서비스 종료 시 이전 핸들을 명시 취소한다.
+ * Android `FLAG_NO_CREATE`는 `Intent.filterEquals`(`Uri` 포함)가 다르면 조회되지 않으므로 핸들을 직접 관리한다.
+ */
+internal class PickerIntentTracker<T>(private val onCancel: (T) -> Unit) {
+  private data class Entry<T>(val key: String, val handle: T)
+  private val active = HashMap<Int, Entry<T>>()
+
+  @get:Synchronized
+  val activeRequestCodes: Set<Int> get() = active.keys.toSet()
+
+  /** [desiredKeys] 에 없거나 대상 키(`agentUri`)가 달라진 기존 슬롯 핸들을 먼저 취소한다. */
+  @Synchronized
+  fun prepare(desiredKeys: Map<Int, String>) {
+    val staleCodes = active.entries
+      .filter { (code, entry) -> desiredKeys[code] != entry.key }
+      .map { it.key }
+    for (code in staleCodes) {
+      active.remove(code)?.let { onCancel(it.handle) }
+    }
+  }
+
+  /** 새로 생성·갱신한 슬롯 핸들을 기록한다. */
+  @Synchronized
+  fun record(code: Int, key: String, handle: T) {
+    val prev = active.put(code, Entry(key, handle))
+    if (prev != null && prev.key != key && prev.handle !== handle) {
+      onCancel(prev.handle)
+    }
+  }
+
+  /** 모든 보관 슬롯 핸들을 취소하고 비운다. */
+  @Synchronized
+  fun cancelAll() {
+    val handles = active.values.map { it.handle }
+    active.clear()
+    handles.forEach(onCancel)
+  }
+}
+
 /** 스냅샷 → 알림·위젯 표시 모델. 순수 Kotlin(JVM 단위 테스트 대상). */
 data class LockPresentation(
   val decision: Int,
@@ -59,6 +134,8 @@ data class LockPresentation(
   val detailFull: Boolean,
   val enabled: Boolean,
   val decisionKeys: Set<String>,
+  val notificationStyle: String,
+  val picker: NotifPickerPlan,
   val signature: String,
 ) {
   val total: Int get() = decision + review + running
@@ -79,6 +156,39 @@ data class LockPresentation(
 
   companion object {
     const val MAX_LINES = 5
+    const val PICKER_ROW_REQ_BASE = 300
+    const val PICKER_FOOTER_REQ = 310
+    const val PICKER_HEADER_REQ = 311
+    const val PICKER_MAX_HEIGHT_DP = 236f
+    val PICKER_ROW_REQ_CODES: List<Int> = (0 until MAX_LINES).map { PICKER_ROW_REQ_BASE + it }
+    val ALL_PICKER_REQ_CODES: Set<Int> =
+      (PICKER_ROW_REQ_CODES + listOf(PICKER_FOOTER_REQ, PICKER_HEADER_REQ)).toSet()
+
+    /**
+     * 펼침 커스텀 알림(`livestatus_notif_expanded`)의 예상 높이(dp).
+     * 시스템 커스텀 확장 한도(`252dp`) 대비 OEM 헤더·패딩 여유(`16dp`)를 남겨 [PICKER_MAX_HEIGHT_DP](`236dp`) 이하로 제한한다.
+     */
+    fun notifPickerHeightDp(rows: Int, fontScale: Float, hasFooter: Boolean): Float {
+      if (rows <= 0) return 0f
+      val s = fontScale.coerceIn(0.85f, 2.0f)
+      val header = maxOf(22f, 4f + 18f * s)
+      val row = maxOf(36f, 14f + 22f * s)
+      val footer = if (hasFooter) maxOf(28f, 10f + 16f * s) else 0f
+      return header + rows * row + footer
+    }
+
+    /** [totalItems]와 [fontScale]에서 [PICKER_MAX_HEIGHT_DP](`236dp`) 안에 들어가는 최대 행 수(`1..MAX_LINES`, 0건이면 `0`). */
+    fun notifPickerVisibleRows(totalItems: Int, fontScale: Float): Int {
+      if (totalItems <= 0) return 0
+      val cap = minOf(totalItems, MAX_LINES)
+      for (n in cap downTo 1) {
+        if (notifPickerHeightDp(n, fontScale, hasFooter = totalItems > n) <= PICKER_MAX_HEIGHT_DP) {
+          return n
+        }
+      }
+      return 1
+    }
+
     /**
      * 위젯에 항목 [rows] 줄이 잘리지 않고 들어가는 최소 높이(dp). livestatus_widget_medium·row 의 치수에서 나온다:
      * 고정 여백 40 + 타일·꼬리줄 글 67sp + 줄마다 여백 6 + 글 40sp. 글 높이는 한글 글꼴의 줄 높이를 잰 값에서 올림했다.
@@ -193,11 +303,12 @@ data class LockPresentation(
       val hhmm = SimpleDateFormat("HH:mm", Locale.KOREA).apply { timeZone = zone }
 
       val sorted = s.items.sortedBy { Group.ORDER.indexOf(it.group) }
+      val validItems = sorted.filter { it.serverId.isNotBlank() && it.agentId.isNotBlank() }
       fun rowOf(it: StatusItem): RowModel {
         val detail = it.detail.ifBlank { kindLabel(it.kind) }
         val place = placeLabel(it, s.items)
         return RowModel(
-          target = Target(it.serverId, it.agentId),
+          target = Target(it.serverId.trim(), it.agentId.trim()),
           group = it.group,
           isError = it.kind == "error",
           notifLine = notifLine(it, it.project, LINE_UNITS / fontScale),
@@ -205,7 +316,7 @@ data class LockPresentation(
           line2 = listOf(detail, place).filter { p -> p.isNotBlank() }.joinToString(" · "),
         )
       }
-      val rows = sorted.take(MAX_LINES).map(::rowOf)
+      val rows = validItems.take(MAX_LINES).map(::rowOf)
 
       val countsTitle = listOfNotNull(
         if (d > 0) "🟠 결정 $d" else null,
@@ -223,7 +334,7 @@ data class LockPresentation(
         total == 0 -> ALL_CLEAR_TEXT
         !prefs.detailFull -> COUNTS_ONLY_TEXT
         // 접힌 알림의 한 줄은 시스템이 화면 폭에 맞춰 자른다. 제목이 앞에 온다.
-        rows.isNotEmpty() -> sorted.first().let { listOf(it.title.ifBlank { it.project }, it.detail.ifBlank { kindLabel(it.kind) }).joinToString(" · ") }
+        rows.isNotEmpty() -> validItems.first().let { listOf(it.title.ifBlank { it.project }, it.detail.ifBlank { kindLabel(it.kind) }).joinToString(" · ") }
         else -> countsTitle
       }
       val lines = if (state != LockState.NO_SOURCE && prefs.detailFull && rows.isNotEmpty()) rows.map { it.notifLine } else null
@@ -247,23 +358,76 @@ data class LockPresentation(
         g > 0 -> "진행 ${n(g)}"
         else -> null
       }
-      val promote = state == LockState.NORMAL && when (prefs.promote) {
+      val notificationStyle = prefs.normalizedStyle
+      val promote = !prefs.isPickerStyle && state == LockState.NORMAL && when (prefs.promote) {
         "active" -> total > 0
         "decision" -> d > 0
         else -> false
       }
       val primaryItem = if (state == LockState.NO_SOURCE) null
-      else sorted.firstOrNull { it.group == Group.DECISION } ?: sorted.firstOrNull { it.group == Group.REVIEW }
-      val urgent = sorted.filter { it.group == Group.DECISION || it.group == Group.REVIEW }
+      else validItems.firstOrNull { it.group == Group.DECISION } ?: validItems.firstOrNull { it.group == Group.REVIEW }
+      val urgent = validItems.filter { it.group == Group.DECISION || it.group == Group.REVIEW }
       val secondary = if (prefs.detailFull && state != LockState.NO_SOURCE) urgent.getOrNull(1)?.let(::rowOf) else null
-      val decisionItems = s.items.filter { it.group == Group.DECISION }
+      val decisionItems = validItems.filter { it.group == Group.DECISION }
       val whenMs = decisionItems.minOfOrNull { it.since }?.takeIf { it > 0L } ?: s.updatedAt.takeIf { it > 0L } ?: nowMs
-      val decisionKeys = decisionItems.map { "${it.serverId}|${it.agentId}" }.toSet()
-      val primary = primaryItem?.let { Target(it.serverId, it.agentId) }
+      val decisionKeys = decisionItems.map { "${it.serverId.trim()}|${it.agentId.trim()}" }.toSet()
+      val primary = primaryItem?.let { Target(it.serverId.trim(), it.agentId.trim()) }
+
+      val collapsedCounts = state != LockState.NO_SOURCE && total > 0
+      val collapsedText = when {
+        state == LockState.NO_SOURCE -> "$WAITING_TITLE · $WAITING_SHORT"
+        total == 0 -> ALL_CLEAR
+        else -> null
+      }
+      val collapsedSubText = if (state == LockState.STALE) staleLabel else null
+      val pickerExpandable = state != LockState.NO_SOURCE && total > 0 && prefs.detailFull && validItems.isNotEmpty()
+      val pickerLimit = if (pickerExpandable) notifPickerVisibleRows(maxOf(total, validItems.size), fontScale) else 0
+      val pickerRows = if (pickerExpandable) {
+        validItems.take(pickerLimit).mapIndexed { idx, it ->
+          val rowTitle = it.title.ifBlank { it.project }
+          val isErr = it.kind == "error"
+          val meta = when {
+            it.group == Group.DECISION -> kindLabel(it.kind)
+            isErr -> "오류"
+            else -> placeLabel(it, s.items).takeIf { p -> p != rowTitle } ?: ""
+          }
+          NotifPickerRow(
+            slotIndex = idx,
+            requestCode = PICKER_ROW_REQ_BASE + idx,
+            target = Target(it.serverId.trim(), it.agentId.trim()),
+            group = it.group,
+            isError = isErr,
+            title = rowTitle,
+            meta = meta,
+          )
+        }
+      } else {
+        emptyList()
+      }
+      val pickerFooter = if (pickerExpandable && total > pickerRows.size) {
+        "외 ${total - pickerRows.size}건 · Paseo 열기"
+       } else {
+        null
+      }
+      val usedPickerRowCodes = pickerRows.map { it.requestCode }.toSet()
+      val picker = NotifPickerPlan(
+        collapsedCounts = collapsedCounts,
+        collapsedText = collapsedText,
+        collapsedSubText = collapsedSubText,
+        expandable = pickerExpandable,
+        rows = pickerRows,
+        footerText = pickerFooter,
+        unusedRequestCodes = PICKER_ROW_REQ_CODES.filter { it !in usedPickerRowCodes },
+      )
 
       val signature = listOf(
         d, r, g, title, text, lines, moreLine, subText, chip, accent, promote, primary, secondary?.target,
         rows.map { it.title + "\u0002" + it.line2 + "\u0002" + it.isError }, state, staleLabel, prefs.detailFull, enabled,
+        notificationStyle, picker.collapsedCounts, picker.collapsedText, picker.collapsedSubText, picker.expandable,
+        picker.footerText,
+        picker.rows.map {
+          "${it.requestCode}\u0002${it.target.serverId}\u0002${it.target.agentId}\u0002${it.group}\u0002${it.isError}\u0002${it.title}\u0002${it.meta}"
+        },
       ).joinToString("\u0001")
 
       return LockPresentation(
@@ -271,7 +435,7 @@ data class LockPresentation(
         title = title, text = text, lines = lines, moreLine = moreLine, subText = subText, chip = chip, accent = accent,
         whenMs = whenMs, promote = promote, primary = primary, secondary = secondary, rows = rows,
         state = state, staleLabel = staleLabel, detailFull = prefs.detailFull, enabled = enabled,
-        decisionKeys = decisionKeys, signature = signature,
+        decisionKeys = decisionKeys, notificationStyle = notificationStyle, picker = picker, signature = signature,
       )
     }
   }

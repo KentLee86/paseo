@@ -41,7 +41,8 @@ export interface LiveStatusWakeEvent {
 
 export type LockscreenDetail = "full" | "counts";
 export type LockscreenPromote = "active" | "decision" | "off";
-export type LockscreenPrefKey = "lockDetail" | "promote";
+export type LockscreenNotificationStyle = "picker" | "live_update";
+export type LockscreenPrefKey = "lockDetail" | "promote" | "notificationStyle";
 export type LockscreenSettingsTarget = "promotion" | "channel" | "app";
 
 export interface LockscreenState {
@@ -57,6 +58,10 @@ export interface LockscreenState {
   pinSupported: boolean;
   lockDetail: LockscreenDetail;
   promote: LockscreenPromote;
+  notificationStyle?: LockscreenNotificationStyle;
+  postedStyle?: LockscreenNotificationStyle | null;
+  postedExpandable?: boolean;
+  postedRowCount?: number;
 }
 
 /** What `setPushConfig` stores: the ntfy topic a host's publisher plugin handed out (rollout plan 2.3). */

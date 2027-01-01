@@ -34,8 +34,13 @@ export interface LiveStatusSettingsStrings {
   lockNotificationOn: string;
   lockNotificationOff: string;
   lockNotificationAction: string;
+  notificationStyleLabel: string;
+  notificationStyleHint: string;
+  notificationStylePicker: string;
+  notificationStyleLiveUpdate: string;
   liveUpdateLabel: string;
   liveUpdateUnsupported: string;
+  liveUpdateDisabledByPicker: string;
   liveUpdateOff: string;
   liveUpdateShowing: string;
   liveUpdateAllowed: string;
@@ -94,14 +99,20 @@ const KO: LiveStatusCopy = {
     lockNotificationOn: "켜짐",
     lockNotificationOff: "꺼짐 — 알림 설정에서 '진행 상황 상시 표시'를 켜세요",
     lockNotificationAction: "알림 설정",
+    notificationStyleLabel: "알림창 표시 방식",
+    notificationStyleHint:
+      "평상시 건수만 접어 두고 내렸을 때 작업자를 바로 고르거나, 기존 Now Bar 고정을 씁니다",
+    notificationStylePicker: "접기 · 작업자 선택",
+    notificationStyleLiveUpdate: "Live Update (Now Bar·상태 바 칩)",
     liveUpdateLabel: "Live Update(Now Bar·상태 바 칩)",
     liveUpdateUnsupported: "이 Android 버전은 지원하지 않습니다",
+    liveUpdateDisabledByPicker: "'접기 · 작업자 선택' 사용 중에는 비활성",
     liveUpdateOff: "꺼져 있음",
     liveUpdateShowing: "표시 중",
     liveUpdateAllowed: "허용됨(진행 중인 채팅이 있을 때 표시)",
     liveUpdateAction: "설정 열기",
     lockDetailLabel: "채팅 제목·상태 줄 표시",
-    lockDetailHint: "끄면 잠금 화면 알림과 위젯에 건수만 보입니다",
+    lockDetailHint: "끄면 잠금 화면·펼친 알림과 위젯에 건수만 보입니다",
     widgetLabel: "위젯",
     widgetAction: "홈 화면에 위젯 추가",
     widgetCount: (count) => `${count}개 배치됨`,
@@ -151,14 +162,21 @@ const EN: LiveStatusCopy = {
     lockNotificationOn: "On",
     lockNotificationOff: "Off — turn on 'Live status' in notification settings",
     lockNotificationAction: "Notification settings",
+    notificationStyleLabel: "Notification style",
+    notificationStyleHint:
+      "Collapse to counts and pick an agent when expanded, or keep the pinned Now Bar",
+    notificationStylePicker: "Collapsible · agent picker",
+    notificationStyleLiveUpdate: "Live Update (Now Bar, status bar chip)",
     liveUpdateLabel: "Live Update (Now Bar, status bar chip)",
     liveUpdateUnsupported: "Not supported on this Android version",
+    liveUpdateDisabledByPicker: "Inactive while 'Collapsible · agent picker' is selected",
     liveUpdateOff: "Off",
     liveUpdateShowing: "Showing",
     liveUpdateAllowed: "Allowed (shown while a chat is in progress)",
     liveUpdateAction: "Open settings",
     lockDetailLabel: "Show chat titles and status lines",
-    lockDetailHint: "When off, the lock screen notification and widget show counts only",
+    lockDetailHint:
+      "When off, the lock screen, expanded notification and widget show counts only",
     widgetLabel: "Widget",
     widgetAction: "Add widget to home screen",
     widgetCount: (count) => `${count} placed`,

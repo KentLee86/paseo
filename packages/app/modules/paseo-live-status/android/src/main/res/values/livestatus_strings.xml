@@ -10,4 +10,9 @@
   <string name="livestatus_label_decision">● 결정</string>
   <string name="livestatus_label_review">● 리뷰</string>
   <string name="livestatus_label_running">● 진행</string>
+  <string name="livestatus_notif_chip_decision">결정 %1$d</string>
+  <string name="livestatus_notif_chip_review">리뷰 %1$d</string>
+  <string name="livestatus_notif_chip_running">진행 %1$d</string>
+  <string name="livestatus_notif_open_app_short">Paseo ›</string>
+  <string name="livestatus_notif_more_open">외 %1$d건 · Paseo 열기</string>
 </resources>

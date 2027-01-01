@@ -12,12 +12,18 @@ class LockPresentationTest {
   private val now = 1797800000000L // 2026-12-21 05:53:20 KST
   private val kst = TimeZone.getTimeZone("Asia/Seoul")
   private val full = LockPrefs()
+  private val liveUpdate = LockPrefs(notificationStyle = LockPrefs.STYLE_LIVE_UPDATE)
 
-  private fun of(name: String, f: Freshness = Freshness.LIVE, prefs: LockPrefs = full, s: StatusSnapshot = Fixtures.snapshot(name)) =
-    LockPresentation.of(s, now, prefs, f, kst)
+  private fun of(
+    name: String,
+    f: Freshness = Freshness.LIVE,
+    prefs: LockPrefs = full,
+    s: StatusSnapshot = Fixtures.snapshot(name),
+    fontScale: Float = 1f,
+  ) = LockPresentation.of(s, now, prefs, f, kst, fontScale = fontScale)
 
   @Test fun decisionFixture() {
-    val p = of("decision")
+    val p = of("decision", prefs = liveUpdate)
     // 색 순서는 Paseo 와 같다: 결정 호박, 검토(완료) 녹색, 실행 파랑
     assertEquals("🟠 결정 2 · 🟢 리뷰 2 · 🔵 진행 3", p.title)
     assertEquals("플로팅 창 POC · 권한 요청: adb install 실행", p.text)
@@ -72,7 +78,7 @@ class LockPresentationTest {
   }
 
   @Test fun runningOnlyAndAllClear() {
-    val g = of("clear")
+    val g = of("clear", prefs = liveUpdate)
     assertEquals("🔵 진행 3", g.title)
     assertEquals("진행 3", g.chip)
     assertNull(g.primary)
@@ -143,9 +149,189 @@ class LockPresentationTest {
   }
 
   @Test fun promotePolicy() {
-    assertFalse(of("normal", prefs = LockPrefs(promote = "decision")).promote)
-    assertTrue(of("decision", prefs = LockPrefs(promote = "decision")).promote)
-    assertFalse(of("decision", prefs = LockPrefs(promote = "off")).promote)
+    assertFalse(of("normal", prefs = LockPrefs(promote = "decision", notificationStyle = LockPrefs.STYLE_LIVE_UPDATE)).promote)
+    assertTrue(of("decision", prefs = LockPrefs(promote = "decision", notificationStyle = LockPrefs.STYLE_LIVE_UPDATE)).promote)
+    assertFalse(of("decision", prefs = LockPrefs(promote = "off", notificationStyle = LockPrefs.STYLE_LIVE_UPDATE)).promote)
+    assertFalse(of("decision", prefs = LockPrefs(promote = "active", notificationStyle = LockPrefs.STYLE_PICKER)).promote)
+  }
+
+  @Test fun pickerDefaultModeAndDecisionFixture() {
+    val p = of("decision")
+    assertEquals(LockPrefs.STYLE_PICKER, LockPrefs().notificationStyle)
+    assertEquals(LockPrefs.STYLE_PICKER, p.notificationStyle)
+    assertFalse(p.promote)
+    assertTrue(p.picker.collapsedCounts)
+    assertNull(p.picker.collapsedText)
+    assertNull(p.picker.collapsedSubText)
+    assertTrue(p.picker.expandable)
+    assertEquals(5, p.picker.rows.size)
+    assertEquals(listOf(300, 301, 302, 303, 304), p.picker.rows.map { it.requestCode })
+    assertTrue(p.picker.unusedRequestCodes.isEmpty())
+    assertEquals("외 2건 · Paseo 열기", p.picker.footerText)
+    assertEquals(listOf(Group.DECISION, Group.DECISION, Group.REVIEW, Group.REVIEW, Group.RUNNING), p.picker.rows.map { it.group })
+    assertEquals("권한 요청", p.picker.rows[0].meta)
+    assertEquals("질문", p.picker.rows[1].meta)
+    assertEquals("codecad", p.picker.rows[2].meta)
+    assertTrue(p.picker.rows[3].isError)
+    assertEquals("오류", p.picker.rows[3].meta)
+    assertEquals("formary", p.picker.rows[4].meta)
+    assertNotEquals(p.signature, of("decision", prefs = liveUpdate).signature)
+  }
+
+  @Test fun pickerSingleFiveAndLongCounts() {
+    val base = Fixtures.snapshot("clear")
+    val one = base.copy(counts = StatusCounts(0, 0, 1), items = base.items.take(1))
+    val p1 = of("clear", s = one)
+    assertTrue(p1.picker.expandable)
+    assertEquals(1, p1.picker.rows.size)
+    assertEquals(300, p1.picker.rows[0].requestCode)
+    assertEquals(listOf(301, 302, 303, 304), p1.picker.unusedRequestCodes)
+    assertNull(p1.picker.footerText)
+
+    val dec = Fixtures.snapshot("decision")
+    val five = dec.copy(counts = StatusCounts(2, 2, 1), items = dec.items.take(5))
+    val p5 = of("decision", s = five)
+    assertEquals(5, p5.picker.rows.size)
+    assertTrue(p5.picker.unusedRequestCodes.isEmpty())
+    assertNull(p5.picker.footerText)
+    assertTrue(LockPresentation.notifPickerHeightDp(5, 1.0f, false) <= LockPresentation.PICKER_MAX_HEIGHT_DP)
+
+    val pLong = of("long")
+    assertEquals(5, pLong.picker.rows.size)
+    assertEquals("외 29건 · Paseo 열기", pLong.picker.footerText)
+    assertTrue(LockPresentation.notifPickerHeightDp(5, 1.0f, true) <= LockPresentation.PICKER_MAX_HEIGHT_DP)
+  }
+
+  @Test fun pickerFontScaleFitsWithinHeightBudget() {
+    val p10 = of("decision", fontScale = 1.0f)
+    assertEquals(5, p10.picker.rows.size)
+    assertTrue(p10.picker.unusedRequestCodes.isEmpty())
+    assertEquals("외 2건 · Paseo 열기", p10.picker.footerText)
+    assertTrue(LockPresentation.notifPickerHeightDp(5, 1.0f, true) <= LockPresentation.PICKER_MAX_HEIGHT_DP)
+
+    val p13 = of("decision", fontScale = 1.3f)
+    assertEquals(4, p13.picker.rows.size)
+    assertEquals(listOf(304), p13.picker.unusedRequestCodes)
+    assertEquals("외 3건 · Paseo 열기", p13.picker.footerText)
+    assertTrue(LockPresentation.notifPickerHeightDp(4, 1.3f, true) <= LockPresentation.PICKER_MAX_HEIGHT_DP)
+    assertTrue(LockPresentation.notifPickerHeightDp(5, 1.3f, true) > LockPresentation.PICKER_MAX_HEIGHT_DP)
+
+    val p15 = of("decision", fontScale = 1.5f)
+    assertEquals(3, p15.picker.rows.size)
+    assertEquals(listOf(303, 304), p15.picker.unusedRequestCodes)
+    assertEquals("외 4건 · Paseo 열기", p15.picker.footerText)
+    assertTrue(LockPresentation.notifPickerHeightDp(3, 1.5f, true) <= LockPresentation.PICKER_MAX_HEIGHT_DP)
+    assertTrue(LockPresentation.notifPickerHeightDp(4, 1.5f, true) > LockPresentation.PICKER_MAX_HEIGHT_DP)
+    assertNotEquals(p10.signature, p13.signature)
+    assertNotEquals(p13.signature, p15.signature)
+  }
+
+  @Test fun pickerCountsOnlyEmptyStaleAndNoSource() {
+    val counts = of("decision", prefs = LockPrefs(detailFull = false, notificationStyle = LockPrefs.STYLE_PICKER))
+    assertTrue(counts.picker.collapsedCounts)
+    assertFalse(counts.picker.expandable)
+    assertTrue(counts.picker.rows.isEmpty())
+    assertNull(counts.picker.footerText)
+    assertEquals(listOf(300, 301, 302, 303, 304), counts.picker.unusedRequestCodes)
+
+    val empty = of("empty")
+    assertFalse(empty.picker.collapsedCounts)
+    assertEquals("모두 처리됨", empty.picker.collapsedText)
+    assertNull(empty.picker.collapsedSubText)
+    assertFalse(empty.picker.expandable)
+    assertTrue(empty.picker.rows.isEmpty())
+    assertEquals(listOf(300, 301, 302, 303, 304), empty.picker.unusedRequestCodes)
+
+    val stale = LockPresentation.of(
+      Fixtures.snapshot("decision"), now, full, Freshness.STALE, kst, lastLiveMs = now - 12 * 60_000L,
+    )
+    assertEquals(LockState.STALE, stale.state)
+    assertFalse(stale.promote)
+    assertTrue(stale.picker.collapsedCounts)
+    assertEquals("연결 끊김 · 05:41 기준", stale.picker.collapsedSubText)
+    assertTrue(stale.picker.expandable)
+    assertEquals(5, stale.picker.rows.size)
+
+    val ns = of("decision", Freshness.NO_SOURCE)
+    assertFalse(ns.picker.collapsedCounts)
+    assertEquals("Paseo 연결 대기 중 · 앱을 열면 표시됩니다", ns.picker.collapsedText)
+    assertFalse(ns.picker.expandable)
+    assertTrue(ns.picker.rows.isEmpty())
+    assertEquals(listOf(300, 301, 302, 303, 304), ns.picker.unusedRequestCodes)
+  }
+
+  @Test fun pickerDeduplicatesProjectEqualToTitleAndFiltersBlankTargets() {
+    val longTitle = "케이블이 지금은 SD 카드도 있고 전원도 같이 들어가는지 확인"
+    val snap = StatusSnapshot(
+      v = 1,
+      updatedAt = now,
+      hosts = HostsSummary(1, 1),
+      counts = StatusCounts(0, 0, 3),
+      items = listOf(
+        StatusItem("", "agent-bad-1", Group.RUNNING, "running", "잘못된 서버", "proj", "", "desk", 1L),
+        StatusItem("srv-1", "   ", Group.RUNNING, "running", "잘못된 에이전트", "proj", "", "desk", 2L),
+        StatusItem("srv-1", "agent-ok", Group.RUNNING, "running", longTitle, longTitle, "", "desk", 3L),
+      ),
+    )
+    val p = of("clear", s = snap)
+    assertTrue(p.picker.expandable)
+    assertEquals(1, p.picker.rows.size)
+    assertEquals(0, p.picker.rows[0].slotIndex)
+    assertEquals(300, p.picker.rows[0].requestCode)
+    assertEquals(Target("srv-1", "agent-ok"), p.picker.rows[0].target)
+    assertEquals(longTitle, p.picker.rows[0].title)
+    assertEquals("", p.picker.rows[0].meta)
+
+    val allInvalid = snap.copy(items = snap.items.take(2))
+    val pBad = of("clear", s = allInvalid)
+    assertFalse(pBad.picker.expandable)
+    assertTrue(pBad.picker.rows.isEmpty())
+  }
+
+  @Test fun pickerRequestCodesDisjointAndTrackerCancelsStaleHandles() {
+    val existingCodes = setOf(100, 101, 102, 199, 200, 201, 202, 203, 204)
+    assertEquals(setOf(300, 301, 302, 303, 304, 310, 311), LockPresentation.ALL_PICKER_REQ_CODES)
+    assertTrue(LockPresentation.ALL_PICKER_REQ_CODES.intersect(existingCodes).isEmpty())
+
+    val cancelled = mutableListOf<String>()
+    val tracker = PickerIntentTracker<String> { cancelled += it }
+
+    // 1) 7건 게시: 311(헤더) + 300..304(5행) + 310(꼬리줄)
+    val firstKeys = mapOf(
+      311 to "app",
+      300 to "agent:s1|a0",
+      301 to "agent:s1|a1",
+      302 to "agent:s1|a2",
+      303 to "agent:s1|a3",
+      304 to "agent:s1|a4",
+      310 to "app",
+    )
+    tracker.prepare(firstKeys)
+    firstKeys.forEach { (code, key) -> tracker.record(code, key, "h-$code-$key") }
+    assertTrue(cancelled.isEmpty())
+    assertEquals(setOf(300, 301, 302, 303, 304, 310, 311), tracker.activeRequestCodes)
+
+    // 2) 동일 대상 재게시: 취소 없음
+    tracker.prepare(firstKeys)
+    firstKeys.forEach { (code, key) -> tracker.record(code, key, "h-$code-$key") }
+    assertTrue(cancelled.isEmpty())
+
+    // 3) 1건 축소 + 슬롯 300 의 agentUri 변경(a0 -> a4), 꼬리줄 제거: 옛 300·301..304·310 취소, 311 유지
+    val shrunkKeys = mapOf(311 to "app", 300 to "agent:s1|a4")
+    tracker.prepare(shrunkKeys)
+    tracker.record(311, "app", "h-311-app")
+    tracker.record(300, "agent:s1|a4", "h-300-agent:s1|a4")
+    assertEquals(
+      setOf("h-300-agent:s1|a0", "h-301-agent:s1|a1", "h-302-agent:s1|a2", "h-303-agent:s1|a3", "h-304-agent:s1|a4", "h-310-app"),
+      cancelled.toSet(),
+    )
+    assertEquals(setOf(300, 311), tracker.activeRequestCodes)
+
+    // 4) live_update 전환 또는 서비스 종료: 남은 핸들 모두 취소
+    cancelled.clear()
+    tracker.cancelAll()
+    assertEquals(setOf("h-300-agent:s1|a4", "h-311-app"), cancelled.toSet())
+    assertTrue(tracker.activeRequestCodes.isEmpty())
   }
 
   @Test fun signatureIgnoresUpdatedAt() {

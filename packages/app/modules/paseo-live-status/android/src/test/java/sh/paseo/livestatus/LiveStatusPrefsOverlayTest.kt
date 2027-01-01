@@ -5,6 +5,7 @@ import io.github.kentlee86.floatingoverlay.core.OverlayState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveStatusPrefsOverlayTest {
@@ -55,5 +56,29 @@ class LiveStatusPrefsOverlayTest {
     LiveStatusPrefs.write(sp, mapOf("overlayOpacity" to "80", "overlay" to false))
     assertEquals(20, LiveStatusPrefs.read(sp).overlayOpacity)
     assertFalse(LiveStatusPrefs.read(sp).overlay)
+  }
+
+  @Test fun lockPrefsNotificationStyleDefaultsValidatesAndFallsBack() {
+    assertEquals(LockPrefs(detailFull = true, promote = "active", notificationStyle = "picker"), LiveStatusPrefs.lock(sp))
+    assertTrue(LiveStatusPrefs.setLock(sp, "notificationStyle", "live_update"))
+    assertEquals("live_update", LiveStatusPrefs.lock(sp).notificationStyle)
+
+    // 잘못된 값이나 알 수 없는 키는 거부하고 기존 저장값을 보존한다.
+    val snapshotBefore = HashMap(sp.map)
+    assertFalse(LiveStatusPrefs.setLock(sp, "notificationStyle", "group"))
+    assertFalse(LiveStatusPrefs.setLock(sp, "notificationStyle", ""))
+    assertFalse(LiveStatusPrefs.setLock(sp, "notificationStyle", "LIVE_UPDATE"))
+    assertFalse(LiveStatusPrefs.setLock(sp, "unknownKey", "picker"))
+    assertEquals(snapshotBefore, sp.map)
+    assertEquals("live_update", LiveStatusPrefs.lock(sp).notificationStyle)
+
+    // 저장소가 손상된 값이면 기본값 picker 로 안전하게 되돌아간다.
+    sp.map["notificationStyle"] = "broken"
+    assertEquals("picker", LiveStatusPrefs.lock(sp).notificationStyle)
+
+    assertTrue(LiveStatusPrefs.setLock(sp, "lockDetail", "counts"))
+    assertFalse(LiveStatusPrefs.lock(sp).detailFull)
+    assertFalse(LiveStatusPrefs.setLock(sp, "lockDetail", "invalid"))
+    assertFalse(LiveStatusPrefs.lock(sp).detailFull)
   }
 }

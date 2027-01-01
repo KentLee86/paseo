@@ -7,6 +7,7 @@ import {
   type LiveStatusNative,
   type LiveStatusPushConfigState,
   type LiveStatusStatus,
+  type LockscreenNotificationStyle,
   type LockscreenState,
   type OverlayStashStyle,
 } from "../../modules/paseo-live-status";
@@ -22,7 +23,7 @@ import { SteppedSlider } from "@/components/ui/stepped-slider";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { setLiveStatusActive } from "./index";
 import { askNotificationPermission } from "./notification-permission";
-import { pushConfigHint } from "./push-config-status";
+import { canChooseNotificationStyle, liveUpdateHint, pushConfigHint } from "./push-config-status";
 import { liveStatusCopyFor, type LiveStatusSettingsStrings } from "./strings";
 
 const OPACITY_OPTIONS = [20, 30, 40, 50, 60, 70, 80, 90, 100].map((percent) => ({
@@ -52,12 +53,6 @@ function hostLabel(serverId: string): string | null {
       .getHosts()
       .find((host) => host.serverId === serverId)?.label ?? null
   );
-}
-
-function liveUpdateHint(lock: LockscreenState, strings: LiveStatusSettingsStrings): string {
-  if (lock.canPost === null) return strings.liveUpdateUnsupported;
-  if (!lock.canPost) return strings.liveUpdateOff;
-  return lock.promotedNow ? strings.liveUpdateShowing : strings.liveUpdateAllowed;
 }
 
 function lockNotificationHint(lock: LockscreenState, strings: LiveStatusSettingsStrings): string {
@@ -139,6 +134,13 @@ export function LiveStatusSection({ native }: { native: LiveStatusNative }) {
   const setLockDetail = useCallback(
     (full: boolean) => {
       native.setLockscreenPref("lockDetail", full ? "full" : "counts");
+      refresh();
+    },
+    [native, refresh],
+  );
+  const setNotificationStyle = useCallback(
+    (style: LockscreenNotificationStyle) => {
+      native.setLockscreenPref("notificationStyle", style);
       refresh();
     },
     [native, refresh],
@@ -274,6 +276,7 @@ export function LiveStatusSection({ native }: { native: LiveStatusNative }) {
           lock={lock}
           strings={strings}
           onLockDetail={setLockDetail}
+          onNotificationStyle={setNotificationStyle}
           onPinWidget={pinWidget}
         />
       ) : null}
@@ -286,16 +289,25 @@ function LockscreenRows({
   lock,
   strings,
   onLockDetail,
+  onNotificationStyle,
   onPinWidget,
 }: {
   native: LiveStatusNative;
   lock: LockscreenState;
   strings: LiveStatusSettingsStrings;
   onLockDetail(full: boolean): void;
+  onNotificationStyle(style: LockscreenNotificationStyle): void;
   onPinWidget(): void;
 }) {
   const openChannel = useCallback(() => native.openLockscreenSettings("channel"), [native]);
   const openPromotion = useCallback(() => native.openLockscreenSettings("promotion"), [native]);
+  const notificationStyleOptions: readonly {
+    value: LockscreenNotificationStyle;
+    label: string;
+  }[] = [
+    { value: "picker", label: strings.notificationStylePicker },
+    { value: "live_update", label: strings.notificationStyleLiveUpdate },
+  ];
   return (
     <SettingsSection title={strings.lockscreenTitle} testID="live-status-lockscreen-section">
       <SettingsCard testID="live-status-lockscreen-card">
@@ -306,6 +318,16 @@ function LockscreenRows({
           onPress={openChannel}
           testID="live-status-lock-notification-row"
         />
+        {canChooseNotificationStyle(lock) ? (
+          <SettingsSelect
+            label={strings.notificationStyleLabel}
+            hint={strings.notificationStyleHint}
+            value={lock.notificationStyle}
+            options={notificationStyleOptions}
+            onValueChange={onNotificationStyle}
+            testID="live-status-notification-style-row"
+          />
+        ) : null}
         <SettingsAction
           label={strings.liveUpdateLabel}
           hint={liveUpdateHint(lock, strings)}
