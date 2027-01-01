@@ -5,9 +5,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import androidx.annotation.RequiresApi
 
 /** 상태 알림(= FGS 알림 = Live Update 원본). 채널·빌더·승격·진단. */
@@ -33,7 +38,8 @@ object StatusNotification {
   }
 
   fun presentation(ctx: Context, snapshot: StatusSnapshot): LockPresentation =
-    LockPresentation.of(snapshot, System.currentTimeMillis(), LiveStatusPrefs.lock(ctx), StatusStore.freshness(ctx), lastLiveMs = StatusStore.lastLiveAtWallClock(ctx))
+    LockPresentation.of(snapshot, System.currentTimeMillis(), LiveStatusPrefs.lock(ctx), StatusStore.freshness(ctx),
+      lastLiveMs = StatusStore.lastLiveAtWallClock(ctx), fontScale = ctx.resources.configuration.fontScale)
 
   /** 서비스의 startForeground 용. 깨우기 없음. */
   fun build(ctx: Context, snapshot: StatusSnapshot): Notification = build(ctx, presentation(ctx, snapshot), alert = false)
@@ -55,7 +61,7 @@ object StatusNotification {
             Accent.DECISION -> R.color.livestatus_decide
             Accent.REVIEW -> R.color.livestatus_review
             Accent.RUNNING -> R.color.livestatus_running
-            Accent.IDLE -> R.color.livestatus_idle
+            Accent.IDLE -> R.color.livestatus_muted
           },
         ),
       )
@@ -76,15 +82,28 @@ object StatusNotification {
       b.addAction(
         Notification.Action.Builder(
           actionIcon,
-          ctx.getString(R.string.livestatus_action_open_project, LockPresentation.clip(it.project, 12)),
+          ctx.getString(R.string.livestatus_action_open_chat, LockPresentation.clip(it.title, 10)),
           open(102, it.target),
         ).build(),
       )
     }
-    p.bigText?.let { b.setStyle(Notification.BigTextStyle().bigText(it)) }
+    p.lines?.let { b.setStyle(Notification.BigTextStyle().bigText(styledLines(it, p.moreLine))) }
     if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
     if (Build.VERSION.SDK_INT >= 36) Api36.decorate(b, p.chip, p.promote)
     return b.build()
+  }
+
+  /** 제목은 굵게, 보조 글은 작게. 글자색은 시스템 알림 테마(다크·라이트)에 맡긴다. */
+  private fun styledLines(lines: List<NotifLine>, more: String?): CharSequence {
+    val out = SpannableStringBuilder()
+    for (l in lines) {
+      if (out.isNotEmpty()) out.append('\n')
+      out.append(l.dot).append(' ')
+      out.append(l.title, StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      if (l.extra.isNotEmpty()) out.append("  ").append(l.extra, RelativeSizeSpan(0.86f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+    more?.let { out.append('\n').append(it, RelativeSizeSpan(0.86f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+    return out
   }
 
   /** JS 설정 화면·adb 진단용. */

@@ -1,20 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 오버레이·알림·위젯이 함께 쓰는 팔레트(다크 고정). 시안 src/mockups/paseo_status.py 의 C 값. -->
+<!-- 라이트 팔레트. 값은 packages/app/src/styles/theme.ts 의 lightTheme 토큰(주석의 이름)과 같아야 한다.
+     어긋나면 src/live-status/native-colors.test.ts 가 실패한다. 짝: res/values-night/livestatus_colors.xml -->
 <resources>
-  <color name="livestatus_decide">#FFFF8038</color>
-  <color name="livestatus_pulse">#FFFF5C3C</color>
-  <color name="livestatus_review">#FF529CFF</color>
-  <color name="livestatus_error">#FFFF5656</color>
-  <color name="livestatus_running">#FF40C878</color>
-  <color name="livestatus_running_text">#FFAAB0BC</color>
-  <color name="livestatus_idle">#FF969CA8</color>
-  <color name="livestatus_ink">#FFEEF0F4</color>
-  <color name="livestatus_muted">#FF969CA8</color>
-  <color name="livestatus_dim">#FF707682</color>
-  <color name="livestatus_panel_solid">#FF1E2028</color>
-  <color name="livestatus_panel2">#FF282B35</color>
-  <color name="livestatus_line">#FF3A3E4A</color>
-  <color name="livestatus_panel">#D71A1C26</color>
-  <color name="livestatus_tile">#10FFFFFF</color>
-  <color name="livestatus_tile_alert">#33FF8038</color>
+  <!-- Paseo 채팅 상태 점(src/utils/status-dot-color.ts): 결정·실패·완료(검토)·실행/대기 -->
+  <color name="livestatus_decide">#FFB37824</color> <!-- statusDotWarning -->
+  <color name="livestatus_error">#FFF12E2F</color> <!-- statusDotDanger -->
+  <color name="livestatus_review">#FF299F51</color> <!-- statusDotSuccess -->
+  <color name="livestatus_running">#FF268AE0</color> <!-- statusDotRunning -->
+  <!-- 같은 상태의 작은 글자. 라이트의 점 색은 글자 대비(4.5:1)에 못 미쳐 status* 를 쓴다 -->
+  <color name="livestatus_decide_text">#FF7B5D39</color> <!-- statusWarning -->
+  <color name="livestatus_error_text">#FF9D433B</color> <!-- statusDanger -->
+  <color name="livestatus_review_text">#FF3E704A</color> <!-- statusSuccess -->
+  <!-- 글자와 바탕 -->
+  <color name="livestatus_ink">#FF1A1A1E</color> <!-- foreground -->
+  <color name="livestatus_muted">#FF71717A</color> <!-- foregroundMuted -->
+  <color name="livestatus_dim">#FFA1A1AA</color> <!-- foregroundExtraMuted -->
+  <color name="livestatus_on_mark">#FFFFFFFF</color> <!-- surface0 -->
+  <color name="livestatus_panel_solid">#FFFAFAFA</color> <!-- surface1 -->
+  <color name="livestatus_panel2">#FFF4F4F5</color> <!-- surface2 -->
+  <color name="livestatus_line">#FFE4E4E7</color> <!-- surface3 -->
+  <!-- 위젯 전용 반투명 -->
+  <color name="livestatus_panel">#F2FAFAFA</color> <!-- surface1 95% -->
+  <color name="livestatus_tile">#0F1A1A1E</color> <!-- foreground 6% -->
+  <color name="livestatus_tile_alert">#33B37824</color> <!-- statusDotWarning 20% -->
 </resources>
