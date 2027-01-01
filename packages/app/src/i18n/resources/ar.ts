@@ -1234,6 +1234,11 @@ export const ar: TranslationResources = {
           copyFailed: "تعذر نسخ السجل",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "تؤدي أرشفة مساحة العمل إلى إغلاق محادثاتها المفتوحة ووحدات طرفيتها.",
+          archivedChatCount: "المحادثات المؤرشفة: {{count}}",
+          archivedChatCountLoading: "جارٍ حساب المحادثات المؤرشفة…",
+          archivedChatCountUnavailable: "العدد غير متاح",
           title: 'الأرشيف "{{workspaceName}}"؟',
           bulkTitle: "أرشفة {{count}} مساحات عمل؟",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",

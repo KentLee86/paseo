@@ -1207,6 +1207,11 @@ export const ptBR: TranslationResources = {
           copyFailed: "Não foi possível copiar o log",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "Arquivar fecha as conversas e os terminais abertos neste espaço de trabalho.",
+          archivedChatCount: "Conversas arquivadas: {{count}}",
+          archivedChatCountLoading: "Contando conversas arquivadas…",
+          archivedChatCountUnavailable: "Contagem indisponível",
           title: 'Arquivar "{{workspaceName}}"?',
           bulkTitle: "Arquivar {{count}} workspaces?",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",

@@ -1207,6 +1207,11 @@ export const ko: TranslationResources = {
           copyFailed: "로그를 복사할 수 없습니다",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "워크스페이스를 보관하면 열려 있는 채팅과 터미널이 닫힙니다.",
+          archivedChatCount: "보관된 채팅 {{count}}개",
+          archivedChatCountLoading: "보관된 채팅 확인 중",
+          archivedChatCountUnavailable: "보관 수 확인 불가",
           title: '"{{workspaceName}}"를 보관하시겠습니까?',
           bulkTitle: "워크스페이스 {{count}}개를 보관하시겠습니까?",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",

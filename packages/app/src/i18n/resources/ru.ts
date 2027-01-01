@@ -1226,6 +1226,11 @@ export const ru: TranslationResources = {
           copyFailed: "Не удалось скопировать журнал",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "При архивировании открытые чаты и терминалы этой рабочей области закроются.",
+          archivedChatCount: "Чатов в архиве: {{count}}",
+          archivedChatCountLoading: "Подсчёт архивных чатов…",
+          archivedChatCountUnavailable: "Число архивных чатов недоступно",
           title: "Архивировать «{{workspaceName}}»?",
           bulkTitle: "Архивировать рабочие пространства ({{count}})?",
           bulkWorkspaceReason: "{{workspaceName}}: {{reason}}",

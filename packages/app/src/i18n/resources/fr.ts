@@ -1216,6 +1216,11 @@ export const fr: TranslationResources = {
           copyFailed: "Impossible de copier le journal",
         },
         archiveWarning: {
+          workspaceArchiveDescription:
+            "L’archivage ferme les conversations et les terminaux ouverts de cet espace de travail.",
+          archivedChatCount: "Conversations archivées : {{count}}",
+          archivedChatCountLoading: "Décompte des conversations archivées…",
+          archivedChatCountUnavailable: "Décompte indisponible",
           title: "Archiver « {{workspaceName}} » ?",
           bulkTitle: "Archiver {{count}} espaces de travail ?",
           bulkWorkspaceReason: "{{workspaceName}} : {{reason}}",
