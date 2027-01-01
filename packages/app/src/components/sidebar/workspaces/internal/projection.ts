@@ -5,6 +5,7 @@ import {
   resolveSidebarGroupVisibility,
   type SidebarGroupVisibilityPolicy,
 } from "@/components/sidebar/sidebar-group-visibility";
+import { applySharedWorkspaceOrder } from "../../workspace-manual-order";
 import { resolveUngroupedSortForHosts } from "@/components/sidebar/sidebar-sort";
 import { buildStatusGroups, type StatusGroup } from "@/hooks/sidebar-status-view-model";
 import { sortUngroupedWorkspaces } from "@/hooks/sidebar-ungrouped-view-model";
@@ -463,13 +464,6 @@ function orderedGroups(input: SidebarProjectionInput) {
   if (input.groupMode === "project" && input.workspaceEntriesByKey) {
     const entriesByKey = input.workspaceEntriesByKey;
     pinnedGroups.unpinnedProjects = pinnedGroups.unpinnedProjects.map((project) => {
-      if (
-        !project.workspaces.some(
-          (workspace) => entriesByKey.get(workspace.workspaceKey)?.projectPinned,
-        )
-      ) {
-        return project;
-      }
       const pinned: SidebarProjectEntry["workspaces"] = [];
       const rest: SidebarProjectEntry["workspaces"] = [];
       for (const workspace of project.workspaces) {
@@ -485,7 +479,14 @@ function orderedGroups(input: SidebarProjectionInput) {
           left - right || (a.workspaceKey < b.workspaceKey ? -1 : a.workspaceKey > b.workspaceKey ? 1 : 0)
         );
       });
-      return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(rest) };
+      const ordered = input.workspaceSort === "manual"
+        ? applySharedWorkspaceOrder(
+            rest,
+            (key) => entriesByKey.get(key)?.workspaceOrderRank,
+          )
+        : rest;
+      if (pinned.length === 0 && ordered === rest) return project;
+      return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(ordered) };
     });
   }
   return pinnedGroups;
