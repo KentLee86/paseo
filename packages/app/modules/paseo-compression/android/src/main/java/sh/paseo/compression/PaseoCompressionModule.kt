@@ -8,6 +8,10 @@ class PaseoCompressionModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PaseoCompression")
 
+    Function("encodeBase64") { input: ByteArray ->
+      Base64.encodeToString(input, Base64.NO_WRAP)
+    }
+
     Function("decodeBase64") { input: String ->
       Base64.decode(input, Base64.DEFAULT)
     }
