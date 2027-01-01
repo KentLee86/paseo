@@ -8,6 +8,7 @@ import type { AttachmentMetadata, FindAttachmentInput } from "@/attachments/type
 import { getFileNameFromPath } from "@/attachments/utils";
 import {
   defaultWorkspaceFileCache,
+  type CachedWorkspaceFileEntry,
   type WorkspaceFileCache,
 } from "@/attachments/workspace-file-cache";
 import type { AssistantImageSourceResolution } from "@/utils/assistant-image-source";
@@ -264,6 +265,29 @@ export const defaultWorkspaceImageReadCoordinator = createWorkspaceImageReadCoor
   onClear: () => defaultWorkspaceFileCache.clear(),
 });
 
+async function resolveVerifiedCachedAttachment(
+  cached: CachedWorkspaceFileEntry | null,
+  verifiedAttachment: AttachmentMetadata | null,
+  findAttachment: (input: FindAttachmentInput) => Promise<AttachmentMetadata | null>,
+): Promise<LocatedAssistantImage | null> {
+  if (!cached || !verifiedAttachment) {
+    return null;
+  }
+  const stillExists = await findAttachment({
+    id: verifiedAttachment.id,
+    mimeType: verifiedAttachment.mimeType,
+    fileName: verifiedAttachment.fileName,
+    storageKey: verifiedAttachment.storageKey,
+  });
+  if (!stillExists) {
+    return null;
+  }
+  return {
+    attachment: stillExists,
+    preDecoded: cached.width !== undefined && cached.height !== undefined,
+  };
+}
+
 async function readAssistantImageFile(input: {
   port: AssistantImageFileAcquisitionPort;
   hostKey: string;
@@ -297,25 +321,32 @@ async function readAssistantImageFile(input: {
   }
 
   let file: FileReadResult;
-  const conditional = await port.readFileConditional(
-    cwd,
-    path,
-    cached && verifiedAttachment ? { ifRevision: cached.revision } : undefined,
-  );
+  let conditional: ConditionalFileReadResult;
+  try {
+    conditional = await port.readFileConditional(
+      cwd,
+      path,
+      cached && verifiedAttachment ? { ifRevision: cached.revision } : undefined,
+    );
+  } catch (error) {
+    const fallback = await resolveVerifiedCachedAttachment(
+      cached,
+      verifiedAttachment,
+      findAttachment,
+    );
+    if (fallback) {
+      return fallback;
+    }
+    throw error;
+  }
   if (conditional.status === "not_modified") {
-    const stillExists =
-      verifiedAttachment &&
-      (await findAttachment({
-        id: verifiedAttachment.id,
-        mimeType: verifiedAttachment.mimeType,
-        fileName: verifiedAttachment.fileName,
-        storageKey: verifiedAttachment.storageKey,
-      }));
-    if (stillExists && cached) {
-      return {
-        attachment: stillExists,
-        preDecoded: cached.width !== undefined && cached.height !== undefined,
-      };
+    const reused = await resolveVerifiedCachedAttachment(
+      cached,
+      verifiedAttachment,
+      findAttachment,
+    );
+    if (reused) {
+      return reused;
     }
     await fileCache.delete(target);
     const fullConditional = await port.readFileConditional(cwd, path);

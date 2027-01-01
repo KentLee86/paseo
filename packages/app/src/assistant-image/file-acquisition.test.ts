@@ -3,6 +3,7 @@ import { collectRetainedAttachmentIds } from "@/attachments/gc-retention";
 import { createLocalFileAttachmentStore } from "@/attachments/local-file-attachment-store";
 import { createTestAttachmentFileSystem } from "@/attachments/test-attachment-file-system";
 import type { AttachmentMetadata } from "@/attachments/types";
+import { IMAGE_DISK_CACHE_MAX_AGE_MS } from "@/attachments/image-cache-policy";
 import {
   createWorkspaceFileCache,
   type WorkspaceFileCacheStorage,
@@ -671,5 +672,128 @@ describe("assistant image file acquisition", () => {
     expect(fullPayloadsTransferred).toHaveLength(3);
     expect(conditionalCalls[3]).toEqual({ path: "shots/mockup.png", ifRevision: "rev-v1" });
     expect(res4.attachment.id).not.toBe(res1.attachment.id);
+  });
+
+  it("falls back to the valid 3-day local cache when the host file is deleted", async () => {
+    let clock = 1_000_000;
+    const saved = new Map<string, string>();
+    const storage: WorkspaceFileCacheStorage = {
+      async getItem(key) {
+        return saved.get(key) ?? null;
+      },
+      async setItem(key, value) {
+        saved.set(key, value);
+      },
+    };
+    const fileCache = createWorkspaceFileCache({
+      storage,
+      now: () => clock,
+      persistDelayMs: 0,
+    });
+    const fileSystem = createTestAttachmentFileSystem();
+    const store = createLocalFileAttachmentStore({
+      storageType: "native-file",
+      baseDirectoryName: "preview-assets",
+      fileSystem,
+      resolvePreviewUrl: async (attachment) => `file://${attachment.storageKey}`,
+    });
+    const png = makeMinimalPng(640, 480, 9);
+    let hostDeleted = false;
+    const port: AssistantImageFileAcquisitionPort = {
+      async readFileConditional(_cwd, path) {
+        if (hostDeleted) {
+          throw new Error("ENOENT: no such file or directory");
+        }
+        return {
+          status: "modified",
+          kind: "image",
+          path,
+          mime: "image/png",
+          size: png.byteLength,
+          modifiedAt: "2027-01-01T00:00:00.000Z",
+          revision: "rev-live",
+          bytes: png,
+        };
+      },
+      async findAttachment(input) {
+        return (await store.find?.(input)) ?? null;
+      },
+      async persist(input) {
+        return await store.save({
+          id: input.id,
+          mimeType: input.mimeType,
+          fileName: input.fileName,
+          source: { kind: "bytes", bytes: input.bytes },
+        });
+      },
+    };
+
+    const initial = await createAssistantImageFileAcquisition({
+      port,
+      resolution: { kind: "file_rpc", cwd: "/synthetic/repo", path: "deleted.png" },
+      serverId: "srv_1",
+      occurrenceKey: "agent-1:msg-1",
+      unavailableMessage: "Image unavailable",
+      coordinator: createWorkspaceImageReadCoordinator(),
+      fileCache,
+    })!.locate();
+    await fileCache.flush();
+
+    // Host deletes the file within the 3-day TTL -> keep serving the cached local copy.
+    hostDeleted = true;
+    clock += 60_000;
+    const fallback = await createAssistantImageFileAcquisition({
+      port,
+      resolution: { kind: "file_rpc", cwd: "/synthetic/repo", path: "deleted.png" },
+      serverId: "srv_1",
+      occurrenceKey: "agent-1:msg-2",
+      unavailableMessage: "Image unavailable",
+      coordinator: createWorkspaceImageReadCoordinator(),
+      fileCache,
+    })!.locate();
+    expect(fallback.attachment.id).toBe(initial.attachment.id);
+    expect(fallback.preDecoded).toBe(true);
+
+    // Local cached file also gone -> reject instead of returning a dangling entry.
+    await store.delete({ attachment: initial.attachment });
+    await expect(
+      createAssistantImageFileAcquisition({
+        port,
+        resolution: { kind: "file_rpc", cwd: "/synthetic/repo", path: "deleted.png" },
+        serverId: "srv_1",
+        occurrenceKey: "agent-1:msg-3",
+        unavailableMessage: "Image unavailable",
+        coordinator: createWorkspaceImageReadCoordinator(),
+        fileCache,
+      })!.locate(),
+    ).rejects.toThrow("ENOENT");
+
+    // Populate again, then expire past 3 days -> must not serve expired cache.
+    hostDeleted = false;
+    const repopulated = await createAssistantImageFileAcquisition({
+      port,
+      resolution: { kind: "file_rpc", cwd: "/synthetic/repo", path: "deleted.png" },
+      serverId: "srv_1",
+      occurrenceKey: "agent-1:msg-4",
+      unavailableMessage: "Image unavailable",
+      coordinator: createWorkspaceImageReadCoordinator(),
+      fileCache,
+    })!.locate();
+    expect(repopulated.attachment.id).toBe(initial.attachment.id);
+    await fileCache.flush();
+
+    hostDeleted = true;
+    clock += IMAGE_DISK_CACHE_MAX_AGE_MS + 1;
+    await expect(
+      createAssistantImageFileAcquisition({
+        port,
+        resolution: { kind: "file_rpc", cwd: "/synthetic/repo", path: "deleted.png" },
+        serverId: "srv_1",
+        occurrenceKey: "agent-1:msg-5",
+        unavailableMessage: "Image unavailable",
+        coordinator: createWorkspaceImageReadCoordinator(),
+        fileCache,
+      })!.locate(),
+    ).rejects.toThrow("ENOENT");
   });
 });
