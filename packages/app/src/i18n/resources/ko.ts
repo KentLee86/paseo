@@ -3034,6 +3034,13 @@ export const ko: TranslationResources = {
       failedToLoad: "파일을 불러오지 못했습니다",
       notFound: "파일을 찾을 수 없습니다",
       failedToLoadPreview: "파일 미리보기를 불러오지 못했습니다",
+      pdf: {
+        error: "PDF 열기 실패",
+        previous: "이전 페이지",
+        next: "다음 페이지",
+        fitWidth: "폭 맞춤",
+        fitPage: "페이지 맞춤",
+      },
       editor: {
         preview: "미리보기",
         source: "소스",

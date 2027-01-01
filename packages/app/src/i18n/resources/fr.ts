@@ -3054,6 +3054,13 @@ export const fr: TranslationResources = {
       failedToLoad: "Impossible de charger le fichier",
       notFound: "Fichier introuvable",
       failedToLoadPreview: "Impossible de charger l’aperçu du fichier",
+      pdf: {
+        error: "Impossible d’ouvrir le PDF",
+        previous: "Page précédente",
+        next: "Page suivante",
+        fitWidth: "Ajuster à la largeur",
+        fitPage: "Ajuster à la page",
+      },
       editor: {
         preview: "Aperçu",
         source: "Source",

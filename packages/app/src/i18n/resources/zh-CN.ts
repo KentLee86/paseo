@@ -2993,6 +2993,13 @@ export const zhCN: TranslationResources = {
       failedToLoad: "加载文件失败",
       notFound: "找不到文件",
       failedToLoadPreview: "加载文件预览失败",
+      pdf: {
+        error: "无法打开 PDF",
+        previous: "上一页",
+        next: "下一页",
+        fitWidth: "适合宽度",
+        fitPage: "适合页面",
+      },
       editor: {
         preview: "预览",
         source: "源代码",
