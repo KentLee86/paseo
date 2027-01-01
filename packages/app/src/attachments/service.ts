@@ -12,6 +12,9 @@ import type {
 } from "@/attachments/types";
 import { defaultWorkspaceFileCache } from "@/attachments/workspace-file-cache";
 import { assertUploadSize, getUploadMaxBytes } from "@/attachments/upload-limit";
+import { isRasterImageMimeType } from "@/attachments/file-types";
+import { attachmentBytesToBase64 } from "@/attachments/utils";
+import { isAndroid } from "@/constants/platform";
 
 const activePersistence = new Set<Promise<AttachmentMetadata>>();
 const persistedDuringGarbageCollection = new Set<string>();
@@ -224,7 +227,24 @@ export async function findExistingAttachment(
 
 export async function readAttachmentBytes(attachment: AttachmentMetadata): Promise<Uint8Array> {
   const store = await getAttachmentStore();
-  return await store.readBytes({ attachment });
+  try {
+    const bytes = await store.readBytes({ attachment });
+    if (bytes?.byteLength) return bytes;
+    throw new Error("Attachment has no bytes.");
+  } catch (error) {
+    if (attachment.storageType !== "native-file") throw error;
+
+    const base64 = await store.encodeBase64({ attachment });
+    if (!base64?.trim()) {
+      throw new Error("Attachment has no bytes.", { cause: error });
+    }
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return bytes;
+  }
 }
 
 /**
@@ -248,11 +268,19 @@ export async function uploadImageAttachments(input: {
       let bytes: Uint8Array;
       try {
         bytes = await readAttachmentBytes(attachment);
-      } catch (error) {
+      } catch (cause) {
+        if (attachment.storageType === "native-file") {
+          console.warn("[attachments] Could not read image bytes", {
+            fileName,
+            code: cause instanceof Error ? cause.name : typeof cause,
+            message: cause instanceof Error ? cause.message : undefined,
+          });
+          throw new Error(`Unable to read image attachment: ${fileName}`, { cause });
+        }
         // Same as encodeAttachmentsForSend: an unreadable file is dropped, the rest of the message goes.
         console.error("[attachments] Failed to read attachment for upload", {
           id: attachment.id,
-          error,
+          error: cause,
         });
         continue;
       }
@@ -308,6 +336,14 @@ export async function prepareImageAttachmentsForSend(input: {
 }
 
 export async function resolveAttachmentPreviewUrl(attachment: AttachmentMetadata): Promise<string> {
+  if (
+    isAndroid &&
+    attachment.storageType === "native-file" &&
+    isRasterImageMimeType(attachment.mimeType)
+  ) {
+    const bytes = await readAttachmentBytes(attachment);
+    return `data:${attachment.mimeType};base64,${attachmentBytesToBase64(bytes)}`;
+  }
   const store = await getAttachmentStore();
   return await store.resolvePreviewUrl({ attachment });
 }

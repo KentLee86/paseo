@@ -44,6 +44,7 @@ export function useAttachmentPreviewUrl(
     void (async () => {
       try {
         const url = await resolveAttachmentPreviewUrl(current);
+        if (!url?.trim()) throw new Error("Attachment preview URL is unavailable.");
         if (disposed) {
           await releaseAttachmentPreviewUrl({ attachment: current, url });
           return;
