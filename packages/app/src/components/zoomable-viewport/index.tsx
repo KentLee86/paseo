@@ -5,10 +5,13 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-nativ
 import { StyleSheet } from "react-native-unistyles";
 import {
   FIT_TRANSFORM,
+  clampTransform,
   fitContentSize,
   isActivePinchUpdate,
+  isAtFitScale,
   isPointInsideTransformedContent,
   panContent,
+  resolveFitSwipeStep,
   zoomContentAtPoint,
   type ViewportSize,
 } from "./geometry";
@@ -66,7 +69,7 @@ export function ZoomableViewport({
         .onBegin(() => {
           startX.value = translateX.value;
           startY.value = translateY.value;
-          startedAtFit.value = Math.abs(scale.value - FIT_TRANSFORM.scale) < 0.001;
+          startedAtFit.value = isAtFitScale(scale.value);
         })
         .onTouchesDown((event) => {
           if (event.numberOfTouches > 1) startedAtFit.value = false;
@@ -84,18 +87,11 @@ export function ZoomableViewport({
           translateY.value = next.y;
         })
         .onEnd((event, success) => {
-          if (
-            panMode === "free" ||
-            !success ||
-            !onFitSwipe ||
-            !startedAtFit.value ||
-            !fittedContent
-          )
-            return;
-          if (Math.abs(scale.value - FIT_TRANSFORM.scale) >= 0.001) return;
-          const dx = Math.abs(event.translationX);
-          if (dx >= 56 && dx > Math.abs(event.translationY) * 1.5) {
-            runOnJS(onFitSwipe)(event.translationX < 0 ? 1 : -1);
+          if (!success || !onFitSwipe || !startedAtFit.value || !fittedContent) return;
+          if (!isAtFitScale(scale.value)) return;
+          const step = resolveFitSwipeStep({ x: event.translationX, y: event.translationY });
+          if (step !== null) {
+            runOnJS(onFitSwipe)(step);
           }
         }),
     [
@@ -147,11 +143,15 @@ export function ZoomableViewport({
           const contentPointY = (pinchFocalY.value - centerY - startY.value) / startScale.value;
           const nextX = event.focalX - centerX - contentPointX * nextScale;
           const nextY = event.focalY - centerY - contentPointY * nextScale;
-          const maxX = Math.max(0, (fittedContent.width * nextScale - viewport.width) / 2);
-          const maxY = Math.max(0, (fittedContent.height * nextScale - viewport.height) / 2);
-          scale.value = nextScale;
-          translateX.value = panMode === "free" ? nextX : Math.min(maxX, Math.max(-maxX, nextX));
-          translateY.value = panMode === "free" ? nextY : Math.min(maxY, Math.max(-maxY, nextY));
+          const next = clampTransform(
+            { scale: nextScale, x: nextX, y: nextY },
+            fittedContent,
+            viewport,
+            { minScale, maxScale, panMode },
+          );
+          scale.value = next.scale;
+          translateX.value = next.x;
+          translateY.value = next.y;
         })
         .onFinalize(() => {
           pinchTouchCount.value = 0;
@@ -272,7 +272,7 @@ export function ZoomableViewport({
         maxScale={maxScale}
         minScale={minScale}
         onReset={reset}
-        resetEnabled={panMode === "free" || toolbarScale !== 1}
+        resetEnabled={!isAtFitScale(toolbarScale)}
         onZoomIn={zoomIn}
         onZoomOut={zoomOut}
         scale={toolbarScale}
