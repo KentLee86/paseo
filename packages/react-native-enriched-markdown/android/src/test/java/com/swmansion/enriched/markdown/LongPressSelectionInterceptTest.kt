@@ -30,8 +30,12 @@ import com.swmansion.enriched.markdown.renderer.SpanStyleCache
 import com.swmansion.enriched.markdown.segments.RenderedSegment
 import com.swmansion.enriched.markdown.segments.SegmentViewCreators
 import com.swmansion.enriched.markdown.segments.TableContainerView
+import com.swmansion.enriched.markdown.spans.CodeBlockSpan
+import com.swmansion.enriched.markdown.spans.ImageSpan
 import com.swmansion.enriched.markdown.spans.LinkSpan
 import com.swmansion.enriched.markdown.styles.StyleConfig
+import com.swmansion.enriched.markdown.utils.text.view.CodeBlockPressHost
+import com.swmansion.enriched.markdown.utils.text.view.ImagePressHost
 import com.swmansion.enriched.markdown.utils.text.view.SelectionMenuConfig
 import com.swmansion.enriched.markdown.test.MarkdownRenderTestSupport.render
 import com.swmansion.enriched.markdown.test.TestAstFactory.paragraph
@@ -50,6 +54,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import kotlin.math.abs
 
 /**
  * Verifies Android parent touch-interception ownership during long-press selection drags and
@@ -90,10 +95,14 @@ class LongPressSelectionInterceptTest {
     context: Context,
   ) : FrameLayout(context),
     RootView {
+    var nativeGestureStartedCount = 0
+
     override fun onChildStartedNativeGesture(
       childView: View?,
       ev: MotionEvent,
-    ) = Unit
+    ) {
+      nativeGestureStartedCount++
+    }
 
     override fun onChildEndedNativeGesture(
       childView: View,
@@ -101,6 +110,97 @@ class LongPressSelectionInterceptTest {
     ) = Unit
 
     override fun handleException(t: Throwable) = throw t
+  }
+
+  /**
+   * Stands in for RNGestureHandlerRootView + a root horizontal drawer Pan gesture.
+   * Calling requestDisallowInterceptTouchEvent cancels the pan for the whole touch
+   * (mirroring RNGestureHandlerRootHelper.tryCancelAllHandlers), whereas
+   * onChildStartedNativeGesture only cancels JS Pressable responders.
+   */
+  private class FakeRngHRoot(
+    context: Context,
+  ) : FrameLayout(context),
+    RootView {
+    var nativeGestureStartedCount = 0
+    var panCancelled = false
+    var panActive = false
+    private var downX = 0f
+    private var downY = 0f
+
+    override fun onChildStartedNativeGesture(
+      childView: View?,
+      ev: MotionEvent,
+    ) {
+      nativeGestureStartedCount++
+    }
+
+    override fun onChildEndedNativeGesture(
+      childView: View,
+      ev: MotionEvent,
+    ) = Unit
+
+    override fun handleException(t: Throwable) = throw t
+
+    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+      panCancelled = true
+      super.requestDisallowInterceptTouchEvent(disallowIntercept)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+      when (ev.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+          panCancelled = false
+          panActive = false
+          downX = ev.x
+          downY = ev.y
+        }
+
+        MotionEvent.ACTION_MOVE -> {
+          if (panActive) return true
+          val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+          val dx = abs(ev.x - downX)
+          val dy = abs(ev.y - downY)
+          if (!panCancelled && dx > slop * 2f && dx > dy) {
+            panActive = true
+            val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+            return true
+          }
+        }
+
+        MotionEvent.ACTION_UP -> {
+          if (panActive) return true
+        }
+      }
+      return super.dispatchTouchEvent(ev)
+    }
+  }
+
+  private class RecordingPressHost(
+    context: Context,
+  ) : FrameLayout(context),
+    ImagePressHost,
+    CodeBlockPressHost {
+    override var imagePressEnabled = true
+    override var codeBlockPressEnabled = true
+    val pressedImages = mutableListOf<Pair<String, String>>()
+    val pressedCodeBlocks = mutableListOf<Pair<String, String>>()
+
+    override fun emitOnImagePress(
+      url: String,
+      altText: String,
+    ) {
+      pressedImages.add(url to altText)
+    }
+
+    override fun emitOnCodeBlockPress(
+      code: String,
+      language: String,
+    ) {
+      pressedCodeBlocks.add(code to language)
+    }
   }
 
   private fun createStyleConfig(): StyleConfig {
@@ -149,6 +249,11 @@ class LongPressSelectionInterceptTest {
         "cellPaddingVertical", 4.0,
         "horizontalOverflow", 0.0,
         "align", "left",
+        "height", 120.0,
+        "maxHeight", 0.0,
+        "aspectRatio", 0.0,
+        "resizeMode", "contain",
+        "size", 24.0,
       )
     val styles = JavaOnlyMap()
     ELEMENTS.forEach { styles.putMap(it, element) }
@@ -235,6 +340,54 @@ class LongPressSelectionInterceptTest {
     root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ViewConfiguration.getLongPressTimeout() + 100L))
     root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x, y))
+  }
+
+  private fun showInRoot(
+    root: ViewGroup,
+    view: View,
+    width: Int = 600,
+    height: Int = 400,
+  ) {
+    root.addView(view, FrameLayout.LayoutParams(width, height))
+    Robolectric.buildActivity(Activity::class.java).setup().get().setContentView(root)
+    shadowOf(Looper.getMainLooper()).idle()
+    root.measure(
+      MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+      MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+    )
+    root.layout(0, 0, width, height)
+  }
+
+  private fun imageSpannable(
+    url: String = "https://example.com/photo.png",
+    alt: String = "Photo",
+    trailingText: String = " prose",
+  ): SpannableStringBuilder {
+    val style = createStyleConfig()
+    return SpannableStringBuilder("\uFFFC$trailingText").apply {
+      setSpan(
+        ImageSpan(context, url, style, isInline = true, altText = alt, measureOnly = true),
+        0,
+        1,
+        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+      )
+    }
+  }
+
+  private fun codeBlockSpannable(
+    code: String = "echo hi",
+    language: String = "sh",
+  ): SpannableStringBuilder {
+    val style = createStyleConfig()
+    val cache = SpanStyleCache(style)
+    return SpannableStringBuilder(code).apply {
+      setSpan(
+        CodeBlockSpan(style.codeBlockStyle, context, cache, code = code, language = language),
+        0,
+        code.length,
+        Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+      )
+    }
   }
 
   private fun linkSpannable(
@@ -512,37 +665,56 @@ class LongPressSelectionInterceptTest {
   }
 
   @Test
-  fun linkTapDisallowsParentInterceptOnDownAndReleasesOnUp() {
+  fun linkTapFiresWithoutDisallowingParentInterceptAndCancelsJsTouch() {
     var pressedUrl: String? = null
     val view = EnrichedMarkdownInternalText(context)
     view.applyStyledText(linkSpannable("Example link prose", 12) { url, _ -> pressedUrl = url })
-    val parent = layoutInParent(view)
-    val (x, y) = pointOnChar(view, 2)
+    val parent = RecordingParent(context)
+    parent.addView(view)
+    val root = ReactRoot(context)
+    showInRoot(root, parent)
+    val (x, y) = pointInRoot(root, view, 2)
     val downTime = SystemClock.uptimeMillis()
 
-    view.onTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
-    assertTrue("Link press must claim parent intercept on ACTION_DOWN", parent.disallowIntercept)
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
+    assertFalse("Link press must not disallow parent intercept on ACTION_DOWN", parent.disallowIntercept)
+    assertTrue("Link press must leave parent intercept calls untouched on ACTION_DOWN", parent.calls.isEmpty())
+    assertEquals("Link press must still cancel JS Pressable touches", 1, root.nativeGestureStartedCount)
 
-    view.onTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x, y))
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x, y))
     assertEquals("https://example.com", pressedUrl)
-    assertFalse("Link press must release parent intercept on ACTION_UP", parent.disallowIntercept)
+    assertFalse(parent.disallowIntercept)
   }
 
   @Test
-  fun scrollStartingOnLinkReleasesParentInterceptPastTouchSlop() {
+  fun verticalScrollStartingOnLinkScrollsWithoutFiringLinkPress() {
     var pressed = false
+    val trailingLines = (1..30).joinToString("\n") { "Additional scrollable line $it" }
     val view = EnrichedMarkdownInternalText(context)
-    view.applyStyledText(linkSpannable("Example link prose", 12) { _, _ -> pressed = true })
-    val parent = layoutInParent(view)
+    view.applyStyledText(linkSpannable("Example link prose\n$trailingLines", 12) { _, _ -> pressed = true })
+    val scrollView = ScrollView(context)
+    val parent = RecordingParent(context)
+    parent.addView(view)
+    scrollView.addView(parent)
+    scrollView.measure(
+      MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY),
+      MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY),
+    )
+    scrollView.layout(0, 0, scrollView.measuredWidth, scrollView.measuredHeight)
     val (x, y) = pointOnChar(view, 2)
     val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     val downTime = SystemClock.uptimeMillis()
 
-    view.onTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
-    assertTrue(parent.disallowIntercept)
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
+    assertFalse(parent.disallowIntercept)
 
-    view.onTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, x, y + slop * 2f))
-    assertFalse("Dragging past slop without selection must re-allow parent scroll", parent.disallowIntercept)
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, x, y - slop * 2f))
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, x, y - slop * 4f))
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, x, y - slop * 8f))
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x, y - slop * 8f))
+
+    assertFalse(parent.disallowIntercept)
+    assertTrue("Parent ScrollView must scroll when vertical drag starts on a link", scrollView.scrollY > 0)
     assertFalse(pressed)
   }
 
@@ -556,7 +728,7 @@ class LongPressSelectionInterceptTest {
     val downTime = SystemClock.uptimeMillis()
 
     view.onTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
-    assertTrue(parent.disallowIntercept)
+    assertFalse("Link press must not disallow parent intercept on ACTION_DOWN", parent.disallowIntercept)
 
     // Simulate Editor starting a selection drag while the finger was held on the link/image.
     Selection.setSelection(view.text as Spannable, 0, 7)
@@ -569,18 +741,164 @@ class LongPressSelectionInterceptTest {
   }
 
   @Test
-  fun cancelledLinkTouchReleasesParentIntercept() {
+  fun cancelledLinkTouchDoesNotFireTapOrTouchParentIntercept() {
+    var pressed = false
     val view = EnrichedMarkdownInternalText(context)
-    view.applyStyledText(linkSpannable("Example link prose", 12) { _, _ -> })
+    view.applyStyledText(linkSpannable("Example link prose", 12) { _, _ -> pressed = true })
     val parent = layoutInParent(view)
     val (x, y) = pointOnChar(view, 2)
     val downTime = SystemClock.uptimeMillis()
 
     view.onTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
-    assertTrue(parent.disallowIntercept)
-
     view.onTouchEvent(motionEvent(downTime, MotionEvent.ACTION_CANCEL, x, y))
-    assertFalse("Cancelled link touch must release parent intercept", parent.disallowIntercept)
+    view.onTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x, y))
+
+    assertTrue("Cancelled link touch must never alter parent intercept state", parent.calls.isEmpty())
+    assertFalse(pressed)
+  }
+
+  @Test
+  fun horizontalSwipeStartingOnImageActivatesAncestorPanWithoutFiringImagePress() {
+    val internalView = EnrichedMarkdownInternalText(context)
+    internalView.applyStyledText(imageSpannable())
+    val host = RecordingPressHost(context)
+    host.addView(internalView)
+    val internalRoot = FakeRngHRoot(context)
+    showInRoot(internalRoot, host)
+
+    val (ix, iy) = pointInRoot(internalRoot, internalView, 0)
+    val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    val downTime = SystemClock.uptimeMillis()
+
+    internalRoot.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, ix, iy))
+    assertFalse("Image ACTION_DOWN must not cancel ancestor RNGH pan", internalRoot.panCancelled)
+    internalRoot.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, ix + slop * 3f, iy))
+    assertTrue("Horizontal swipe on inline image must activate ancestor RNGH pan", internalRoot.panActive)
+    internalRoot.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, ix + slop * 3f, iy))
+    assertTrue("Swiping on image must not emit image press", host.pressedImages.isEmpty())
+
+    val markdownView = EnrichedMarkdownText(context).apply {
+      setText(imageSpannable(), TextView.BufferType.SPANNABLE)
+      setIsSelectable(true)
+      setEnableImagePress(true)
+    }
+    val markdownRoot = FakeRngHRoot(context)
+    showInRoot(markdownRoot, markdownView)
+
+    val (mx, my) = pointInRoot(markdownRoot, markdownView, 0)
+    val mdDownTime = SystemClock.uptimeMillis()
+    markdownRoot.dispatchTouchEvent(motionEvent(mdDownTime, MotionEvent.ACTION_DOWN, mx, my))
+    assertFalse("EnrichedMarkdownText image ACTION_DOWN must not cancel ancestor RNGH pan", markdownRoot.panCancelled)
+    markdownRoot.dispatchTouchEvent(motionEvent(mdDownTime, MotionEvent.ACTION_MOVE, mx + slop * 3f, my))
+    assertTrue("Horizontal swipe on EnrichedMarkdownText image must activate ancestor RNGH pan", markdownRoot.panActive)
+    markdownRoot.dispatchTouchEvent(motionEvent(mdDownTime, MotionEvent.ACTION_UP, mx + slop * 3f, my))
+  }
+
+  @Test
+  fun imageTapFiresImagePressAndCancelsJsTouchWithoutDisallowingParentIntercept() {
+    val view = EnrichedMarkdownInternalText(context)
+    view.applyStyledText(imageSpannable())
+    val host = RecordingPressHost(context)
+    host.addView(view)
+    val root = FakeRngHRoot(context)
+    showInRoot(root, host)
+    val (x, y) = pointInRoot(root, view, 0)
+    val downTime = SystemClock.uptimeMillis()
+
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
+    assertFalse(root.panCancelled)
+    assertEquals("Image press must still cancel JS Pressable touches", 1, root.nativeGestureStartedCount)
+
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x, y))
+    assertFalse(root.panActive)
+    assertEquals(listOf("https://example.com/photo.png" to "Photo"), host.pressedImages)
+  }
+
+  @Test
+  fun verticalScrollStartingOnImageScrollsWithoutFiringImagePress() {
+    val trailingLines = (1..30).joinToString("\n") { "Additional scrollable line $it" }
+    val view = EnrichedMarkdownInternalText(context)
+    view.applyStyledText(imageSpannable(trailingText = " prose\n$trailingLines"))
+    val host = RecordingPressHost(context)
+    host.addView(view)
+    val scrollView = ScrollView(context)
+    scrollView.addView(host)
+    scrollView.measure(
+      MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY),
+      MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY),
+    )
+    scrollView.layout(0, 0, scrollView.measuredWidth, scrollView.measuredHeight)
+    val (x, y) = pointOnChar(view, 0)
+    val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    val downTime = SystemClock.uptimeMillis()
+
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, x, y - slop * 2f))
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, x, y - slop * 4f))
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, x, y - slop * 8f))
+    scrollView.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x, y - slop * 8f))
+
+    assertTrue("Parent ScrollView must scroll when vertical drag starts on an image", scrollView.scrollY > 0)
+    assertTrue("Vertical scroll on image must not emit image press", host.pressedImages.isEmpty())
+  }
+
+  @Test
+  fun horizontalSwipeStartingOnLinkActivatesAncestorPanWithoutFiringLinkPress() {
+    var pressed = false
+    val view = EnrichedMarkdownInternalText(context)
+    view.applyStyledText(linkSpannable("Example link prose", 12) { _, _ -> pressed = true })
+    val root = FakeRngHRoot(context)
+    showInRoot(root, view)
+    val (x, y) = pointInRoot(root, view, 2)
+    val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    val downTime = SystemClock.uptimeMillis()
+
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
+    assertFalse("Link ACTION_DOWN must not cancel ancestor RNGH pan", root.panCancelled)
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, x + slop * 3f, y))
+    assertTrue("Horizontal swipe on link must activate ancestor RNGH pan", root.panActive)
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x + slop * 3f, y))
+    assertFalse("Swiping on link must not emit link press", pressed)
+  }
+
+  @Test
+  fun horizontalSwipeStartingOnCodeBlockActivatesAncestorPanWithoutFiringCodeBlockPress() {
+    val view = EnrichedMarkdownInternalText(context)
+    view.applyStyledText(codeBlockSpannable())
+    val host = RecordingPressHost(context)
+    host.addView(view)
+    val root = FakeRngHRoot(context)
+    showInRoot(root, host)
+    val (x, y) = pointInRoot(root, view, 1)
+    val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    val downTime = SystemClock.uptimeMillis()
+
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
+    assertFalse("Code block ACTION_DOWN must not cancel ancestor RNGH pan", root.panCancelled)
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_MOVE, x + slop * 3f, y))
+    assertTrue("Horizontal swipe on code block must activate ancestor RNGH pan", root.panActive)
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x + slop * 3f, y))
+    assertTrue("Swiping on code block must not emit code block press", host.pressedCodeBlocks.isEmpty())
+  }
+
+  @Test
+  fun codeBlockTapFiresCodeBlockPressWithoutDisallowingParentIntercept() {
+    val view = EnrichedMarkdownInternalText(context)
+    view.applyStyledText(codeBlockSpannable())
+    val host = RecordingPressHost(context)
+    host.addView(view)
+    val root = FakeRngHRoot(context)
+    showInRoot(root, host)
+    val (x, y) = pointInRoot(root, view, 1)
+    val downTime = SystemClock.uptimeMillis()
+
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_DOWN, x, y))
+    assertFalse(root.panCancelled)
+    assertEquals("Code block press must still cancel JS Pressable touches", 1, root.nativeGestureStartedCount)
+
+    root.dispatchTouchEvent(motionEvent(downTime, MotionEvent.ACTION_UP, x, y))
+    assertFalse(root.panActive)
+    assertEquals(listOf("echo hi" to "sh"), host.pressedCodeBlocks)
   }
 
   private fun <T : View> findFirstViewOfType(
