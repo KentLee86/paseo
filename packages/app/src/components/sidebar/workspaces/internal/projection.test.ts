@@ -1044,3 +1044,34 @@ it("keeps project pins out of No project and the seven ordinary slots", () => {
   );
   expect(buildSidebarShortcutsProjection(input).shortcuts).toEqual(projection.shortcuts);
 });
+
+it("projects pending ranks immediately for both views, only for the matching host project", () => {
+  const rows = Array.from({ length: 4 }, (_, i) => makeWorkspace(String(i)));
+  for (const [i, row] of rows.entries()) {
+    row.entry.projectPinned = i < 2;
+    row.entry.projectPinRank = i;
+    row.entry.workspaceOrderRank = i;
+  }
+  const token = Symbol();
+  const input = baseInput({
+    projects: [makeProject(rows.map((row) => row.placement))],
+    workspaceSort: "manual",
+    workspaceEntriesByKey: new Map(rows.map(({ entry }) => [entry.workspaceKey, entry])),
+    pendingProjectPinRanks: new Map([["srv:1", { rank: -1, token }]]),
+    pendingWorkspaceOrderRanks: new Map([
+      ["srv:2", { rank: -2, token, projectId: "other" }],
+      ["srv:3", { rank: -1, token, projectId: "project" }],
+    ]),
+  });
+  const projection = buildSidebarProjection(input);
+  const keys = ["srv:1", "srv:0", "srv:3", "srv:2"];
+  expect(collectVisibleKeys(projection.sections, null)).toEqual(keys);
+  expect([
+    ...buildSidebarShortcutsProjection(input).shortcuts.shortcutIndexByWorkspaceKey.keys(),
+  ]).toEqual(keys);
+  const restored = buildSidebarProjection(
+    { ...input, pendingProjectPinRanks: new Map(), pendingWorkspaceOrderRanks: new Map() },
+    projection,
+  );
+  expect(collectVisibleKeys(restored.sections, null)).toEqual(["srv:0", "srv:1", "srv:2", "srv:3"]);
+});
