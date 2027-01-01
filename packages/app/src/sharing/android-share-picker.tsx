@@ -1,5 +1,8 @@
 import { router } from "expo-router";
 import { clearSharedPayloads, getSharedPayloads } from "expo-sharing";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronUp from "lucide-react-native/icons/chevron-up";
+import Star from "lucide-react-native/icons/star";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Linking, Platform, Pressable, Text, View } from "react-native";
@@ -18,12 +21,15 @@ import { useDraftStore } from "@/stores/draft-store";
 import { buildNewWorkspaceRoute } from "@/utils/host-routes";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { addAndroidShareToDraft } from "./android-share-draft";
+import { useAndroidShareFavoritesStore } from "./android-share-favorites-store";
 import {
+  buildShareProjectKey,
   filterShareDestinations,
   getShareChatDate,
   isAndroidShareLink,
   isSmallJobsProject,
   parseAndroidShare,
+  sortShareProjectRows,
   type AndroidShare,
 } from "./android-share-model";
 
@@ -113,6 +119,11 @@ function ShareDestinationSheet({
   const busyRef = useRef(false);
   const { agents, isInitialLoad } = useAggregatedAgents({ demand: page === "chats" });
   const { projects, isLoading } = useProjects({ enabled: page === "projects" });
+  const favoriteProjectKeys = useAndroidShareFavoritesStore((state) => state.favoriteProjectKeys);
+  const toggleFavoriteProject = useAndroidShareFavoritesStore(
+    (state) => state.toggleFavoriteProject,
+  );
+  const moveFavoriteProject = useAndroidShareFavoritesStore((state) => state.moveFavoriteProject);
   const loading = page === "chats" ? isInitialLoad : isLoading;
   const timeFormat = new Intl.DateTimeFormat(i18n.language, {
     month: "short",
@@ -162,20 +173,20 @@ function ShareDestinationSheet({
         t("androidShare.untitled"),
     }));
 
-  const projectRows = projects
-    .flatMap((project) =>
+  const favoriteKeySet = new Set(favoriteProjectKeys);
+
+  const projectRows = sortShareProjectRows(
+    projects.flatMap((project) =>
       project.hosts.map((host) => ({
+        key: buildShareProjectKey(host.serverId, host.projectId),
         host,
+        isOnline: host.isOnline,
         title: project.projectCustomName || project.projectName,
         preferred: isSmallJobsProject(project.projectName, host.projectName, host.repoRoot),
       })),
-    )
-    .sort(
-      (a, b) =>
-        Number(b.host.isOnline) - Number(a.host.isOnline) ||
-        Number(b.preferred) - Number(a.preferred) ||
-        a.title.localeCompare(b.title),
-    );
+    ),
+    favoriteProjectKeys,
+  );
 
   const chats = filterShareDestinations(chatRows, query, ({ agent, title }) => [
     title,
@@ -188,6 +199,12 @@ function ShareDestinationSheet({
     host.repoRoot,
     host.serverName,
   ]);
+  const visibleOnlineFavoriteKeys = destinations
+    .filter((row) => row.isOnline && favoriteKeySet.has(row.key))
+    .map((row) => row.key);
+  const visibleOfflineFavoriteKeys = destinations
+    .filter((row) => !row.isOnline && favoriteKeySet.has(row.key))
+    .map((row) => row.key);
 
   return (
     <AdaptiveModalSheet
@@ -271,28 +288,44 @@ function ShareDestinationSheet({
             <Text style={styles.empty}>{t("androidShare.noChats")}</Text>
           )
         ) : destinations.length > 0 ? (
-          destinations.map(({ host, title }) => (
-            <DestinationRow
-              key={`${host.serverId}:${host.projectId}`}
-              title={host.isOnline ? title : `${title} (offline)`}
-              subtitle={`${host.serverName} · ${host.repoRoot}`}
-              disabled={busy || !ready || !host.isOnline}
-              testID={`android-share-project-${host.projectId}`}
-              onPress={() => {
-                const draftId = generateDraftId();
-                const route = buildNewWorkspaceRoute({
-                  serverId: host.serverId,
-                  sourceDirectory: host.repoRoot,
-                  displayName: title,
-                  projectId: host.projectId,
-                  draftId,
-                });
-                void choose(host.serverId, buildNewWorkspaceDraftKey(draftId), () =>
-                  router.push(route),
-                );
-              }}
-            />
-          ))
+          destinations.map(({ key, host, title }) => {
+            const isFavorite = favoriteKeySet.has(key);
+            const groupFavorites = host.isOnline
+              ? visibleOnlineFavoriteKeys
+              : visibleOfflineFavoriteKeys;
+            const groupIndex = isFavorite ? groupFavorites.indexOf(key) : -1;
+            const canMoveUp = groupIndex > 0;
+            const canMoveDown = groupIndex >= 0 && groupIndex < groupFavorites.length - 1;
+            return (
+              <ProjectDestinationRow
+                key={key}
+                title={host.isOnline ? title : `${title} (offline)`}
+                subtitle={`${host.serverName} · ${host.repoRoot}`}
+                disabled={busy || !ready || !host.isOnline}
+                actionsDisabled={busy}
+                isFavorite={isFavorite}
+                canMoveUp={canMoveUp}
+                canMoveDown={canMoveDown}
+                onToggleFavorite={() => toggleFavoriteProject(key)}
+                onMoveUp={() => moveFavoriteProject(key, "up", groupFavorites)}
+                onMoveDown={() => moveFavoriteProject(key, "down", groupFavorites)}
+                testID={`android-share-project-${host.projectId}`}
+                onPress={() => {
+                  const draftId = generateDraftId();
+                  const route = buildNewWorkspaceRoute({
+                    serverId: host.serverId,
+                    sourceDirectory: host.repoRoot,
+                    displayName: title,
+                    projectId: host.projectId,
+                    draftId,
+                  });
+                  void choose(host.serverId, buildNewWorkspaceDraftKey(draftId), () =>
+                    router.push(route),
+                  );
+                }}
+              />
+            );
+          })
         ) : (
           <Text style={styles.empty}>{t("androidShare.noProjects")}</Text>
         )}
@@ -336,6 +369,117 @@ function DestinationRow({
   );
 }
 
+function ProjectDestinationRow({
+  title,
+  subtitle,
+  onPress,
+  disabled,
+  actionsDisabled,
+  isFavorite,
+  canMoveUp,
+  canMoveDown,
+  onToggleFavorite,
+  onMoveUp,
+  onMoveDown,
+  testID,
+}: {
+  title: string;
+  subtitle?: string;
+  onPress: () => void;
+  disabled: boolean;
+  actionsDisabled: boolean;
+  isFavorite: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onToggleFavorite: () => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+  const { theme } = useUnistyles();
+
+  return (
+    <View style={styles.projectRow}>
+      <Pressable
+        accessibilityRole="button"
+        disabled={disabled}
+        onPress={onPress}
+        testID={testID}
+        style={({ pressed }) => [
+          styles.projectMain,
+          pressed && styles.pressed,
+          disabled && styles.disabled,
+        ]}
+      >
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </Pressable>
+      <View style={styles.projectActions}>
+        {isFavorite ? (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("androidShare.moveFavoriteUp")}
+              disabled={actionsDisabled || !canMoveUp}
+              onPress={onMoveUp}
+              testID={`${testID}-move-up`}
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && styles.pressed,
+                (actionsDisabled || !canMoveUp) && styles.iconDisabled,
+              ]}
+            >
+              <ChevronUp size={16} color={theme.colors.foregroundMuted} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("androidShare.moveFavoriteDown")}
+              disabled={actionsDisabled || !canMoveDown}
+              onPress={onMoveDown}
+              testID={`${testID}-move-down`}
+              style={({ pressed }) => [
+                styles.iconButton,
+                pressed && styles.pressed,
+                (actionsDisabled || !canMoveDown) && styles.iconDisabled,
+              ]}
+            >
+              <ChevronDown size={16} color={theme.colors.foregroundMuted} />
+            </Pressable>
+          </>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t(
+            isFavorite ? "androidShare.unfavoriteProject" : "androidShare.favoriteProject",
+          )}
+          accessibilityState={{ selected: isFavorite }}
+          disabled={actionsDisabled}
+          onPress={onToggleFavorite}
+          testID={`${testID}-favorite`}
+          style={({ pressed }) => [
+            styles.iconButton,
+            pressed && styles.pressed,
+            actionsDisabled && styles.iconDisabled,
+          ]}
+        >
+          <Star
+            size={17}
+            color={isFavorite ? theme.colors.accent : theme.colors.foregroundMuted}
+            fill={isFavorite ? theme.colors.accent : "none"}
+          />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create((theme) => ({
   content: { gap: theme.spacing[2], paddingBottom: theme.spacing[3] },
   summary: { gap: theme.spacing[1], paddingVertical: theme.spacing[2] },
@@ -348,6 +492,36 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: theme.borderRadius.md,
     backgroundColor: theme.colors.surface1,
   },
+  projectRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 46,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surface1,
+    overflow: "hidden",
+  },
+  projectMain: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[3],
+    justifyContent: "center",
+    gap: theme.spacing[1],
+  },
+  projectActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingRight: theme.spacing[2],
+  },
+  iconButton: {
+    width: 32,
+    height: 32,
+    borderRadius: theme.borderRadius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconDisabled: { opacity: 0.3 },
   pressed: { backgroundColor: theme.colors.surface2 },
   disabled: { opacity: 0.6 },
   title: { color: theme.colors.foreground, fontSize: 15, fontWeight: "600" },
