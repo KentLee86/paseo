@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "updatedAt": 1797800000000,
+  "hosts": {
+    "total": 3,
+    "online": 3
+  },
+  "counts": {
+    "decision": 0,
+    "review": 0,
+    "running": 3
+  },
+  "items": [
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-formary",
+      "group": "running",
+      "kind": "running",
+      "title": "PDF 내보내기",
+      "project": "formary",
+      "detail": "테스트 실행 중",
+      "host": "gtr9",
+      "since": 1797799760000
+    },
+    {
+      "serverId": "srv-nel",
+      "agentId": "agent-ai-sot-config",
+      "group": "running",
+      "kind": "running",
+      "title": "문서 정리",
+      "project": "ai-sot-config",
+      "detail": "실행 중",
+      "host": "nel",
+      "since": 1797799940000
+    },
+    {
+      "serverId": "srv-gtr9",
+      "agentId": "agent-cadmo",
+      "group": "running",
+      "kind": "waiting",
+      "title": "렌더 벤치",
+      "project": "cadmo",
+      "detail": "백그라운드 작업 대기",
+      "host": "gtr9",
+      "since": 1797799460000
+    }
+  ]
+}
