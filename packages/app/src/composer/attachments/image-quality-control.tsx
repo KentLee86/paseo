@@ -90,10 +90,9 @@ const styles = StyleSheet.create((theme) => ({
   badge: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
+    borderWidth: theme.borderWidth[1],
     borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    backgroundColor: theme.colors.surface2,
+    borderRadius: theme.borderRadius.xl,
     paddingVertical: theme.spacing[1],
     paddingHorizontal: theme.spacing[1.5],
     gap: theme.spacing[1],

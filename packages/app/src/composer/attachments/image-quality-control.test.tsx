@@ -20,7 +20,8 @@ vi.mock("@/keyboard/shift", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/keyboard/shift")>()),
   useSettledKeyboardHeight: keyboardHeight,
 }));
-vi.mock("react-i18next", () => ({
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string) => key.split(".").at(-1) }),
 }));
 vi.mock("@/components/ui/menu/menu-overlay", () => ({
@@ -37,6 +38,10 @@ it("shows only the current choice until tapped and honors the composer lock", as
   const badge = screen.getByTestId("composer-image-quality-badge");
   expect(trigger.contains(badge)).toBe(true);
   expect(badge.textContent).toContain("standard");
+  expect(getComputedStyle(badge).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(getComputedStyle(badge).borderTopLeftRadius || getComputedStyle(badge).borderRadius).toBe(
+    "12px",
+  );
   expect(screen.queryByTestId("image-quality-low")).toBeNull();
   expect(screen.queryByTestId("image-quality-original")).toBeNull();
   keyboardHeight.mockReturnValue(280);
