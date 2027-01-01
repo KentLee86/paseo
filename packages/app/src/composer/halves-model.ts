@@ -55,6 +55,11 @@ export function composerModelFromHalves(input: {
       if (!composerInput.isRevealed()) throw new Error("The composer is not on screen.");
       await composerInput.focus(options);
     },
+    async submit() {
+      assertUnlocked(composerInput.isLocked);
+      if (!composerInput.isLive()) throw new Error("The composer is not on screen.");
+      if (!composerInput.submit()) throw new Error("The composer cannot send now.");
+    },
     changeAttachments(updater) {
       assertUnlocked(composerInput.isLocked);
       composerInput.changeAttachments(updater);
