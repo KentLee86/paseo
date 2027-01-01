@@ -19,6 +19,7 @@ export type SidebarRowVisibility<Row, Order = unknown> =
     }
   | {
       kind: "truncated";
+      preserveSelectionOrder: boolean;
       expanded: boolean;
       /** Full ordered rows in this section (shown when expanded or sole overflow is active). */
       allItems: readonly Row[];
@@ -133,6 +134,7 @@ export function partitionSidebarGroupRows<Item, Row, Order>(args: {
 
   return {
     kind: "truncated",
+    preserveSelectionOrder: policy.kind === "workspaces",
     expanded,
     allItems,
     baselineItems,
@@ -195,9 +197,11 @@ export function resolveSidebarGroupVisibility<Row extends { key: string }, Order
             : null,
         };
       }
+      const selected = rows.preserveSelectionOrder ? matchedOverflow : null;
+      const visible = selected ? new Set([...rows.baselineItems, selected]) : null;
       return {
-        leading: matchedOverflow,
-        items: rows.baselineItems,
+        leading: selected ? null : matchedOverflow,
+        items: visible ? rows.allItems.filter((row) => visible.has(row)) : rows.baselineItems,
         order: rows.order,
         listTestID: rows.listTestID,
         more: { expanded: false, hiddenCount, testID: rows.moreTestID },

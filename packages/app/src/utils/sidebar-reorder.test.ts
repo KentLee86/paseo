@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hasVisibleOrderChanged, mergeWithRemainder } from "./sidebar-reorder";
+import { hasVisibleOrderChanged, mergeWithRemainder, moveWorkspaceToEdge } from "./sidebar-reorder";
 
 describe("hasVisibleOrderChanged", () => {
   it("returns false when visible order is unchanged", () => {
@@ -48,5 +48,36 @@ describe("mergeWithRemainder", () => {
         reorderedVisibleKeys: [],
       }),
     ).toEqual(["stale", "hidden"]);
+  });
+});
+
+describe("moveWorkspaceToEdge", () => {
+  it("moves across rows beyond the display limit and leaves other groups in order", () => {
+    const order = ["pinned-a", "top", "shown", "filtered", "pinned-b", "hidden"];
+    const ordinary = ["top", "shown", "filtered", "hidden"];
+
+    expect(moveWorkspaceToEdge(order, ordinary, "shown", "bottom")).toEqual([
+      "pinned-a",
+      "top",
+      "filtered",
+      "pinned-b",
+      "hidden",
+      "shown",
+    ]);
+    expect(moveWorkspaceToEdge(order, ordinary, "hidden", "top")).toEqual([
+      "pinned-a",
+      "hidden",
+      "top",
+      "shown",
+      "filtered",
+      "pinned-b",
+    ]);
+  });
+
+  it("keeps endpoints stable and ignores rows that cannot move in this group", () => {
+    const keys = ["a", "b"];
+    expect(moveWorkspaceToEdge(keys, keys, "a", "top")).toEqual(keys);
+    expect(moveWorkspaceToEdge(keys, keys, "missing", "bottom")).toBeNull();
+    expect(moveWorkspaceToEdge(keys, ["a"], "a", "bottom")).toBeNull();
   });
 });
