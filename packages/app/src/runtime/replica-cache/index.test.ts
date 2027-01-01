@@ -416,6 +416,27 @@ async function expectLegacyWorkspaceRefresh({
   expect(refreshed.checkpoint).toEqual(baseline.checkpoint);
 }
 
+it("bounds a legacy whole-turn cache on first read after upgrading", async () => {
+  const storage = new MemoryStorage();
+  const writer = createCache(storage);
+  writer.commitTimeline(SERVER_ID, "agent-1", timeline());
+  await writer.flush();
+  const row = requireTimelineRow(storage);
+  const payload = JSON.parse(row.payload);
+  payload.items = Array.from({ length: 600 }, (_, index) => ({
+    ...payload.items[0],
+    id: `legacy-${index}`,
+  }));
+  storage.rows.set(`${row.serverId}:${row.kind}:${row.id}`, {
+    ...row,
+    payload: JSON.stringify(payload),
+  });
+  const restored = await createCache(storage).readTimeline(SERVER_ID, "agent-1");
+  expect(restored?.items).toHaveLength(50);
+  expect(restored?.items[0]?.id).toBe("legacy-550");
+  expect(restored?.range).toBeNull();
+});
+
 describe("ReplicaCache", () => {
   function turnItems(turnId: string, fromSeq: number, count: number, text?: string): StreamItem[] {
     return Array.from({ length: count }, (_, index) => ({
@@ -452,7 +473,7 @@ describe("ReplicaCache", () => {
     ]);
   }
 
-  it.each([52, 200])("keeps the coverage of a chat of %i rows", async (count) => {
+  it.each([40, 50])("keeps the coverage of a chat of %i rows", async (count) => {
     const storage = new MemoryStorage();
     const writer = createCache(storage);
     const items = turnItems("only", 100, count);
@@ -466,7 +487,7 @@ describe("ReplicaCache", () => {
     expect(restored?.hasOlder).toBe(false);
   });
 
-  it("stores the newest 200 rows, without coverage and with older history available", async () => {
+  it("stores the newest 50 rows, without coverage and with older history available", async () => {
     const storage = new MemoryStorage();
     const writer = createCache(storage);
     const items = turnItems("only", 100, 201);
@@ -479,7 +500,7 @@ describe("ReplicaCache", () => {
     await writer.flush();
 
     const restored = await createCache(storage).readTimeline(SERVER_ID, "agent-1");
-    expect(restored?.items.map((item) => item.id)).toEqual(items.slice(1).map((item) => item.id));
+    expect(restored?.items.map((item) => item.id)).toEqual(items.slice(-50).map((item) => item.id));
     expect(restored?.range).toBeNull();
     expect(restored?.hasOlder).toBe(true);
   });

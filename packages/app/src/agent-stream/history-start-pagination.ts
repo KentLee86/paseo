@@ -105,6 +105,7 @@ export function isHistoryStartLoadingOperation(state: HistoryStartPaginationStat
 /** Owns one pagination operation, including the initial viewport reveal. */
 export function createHistoryStartPagination(input: {
   initiallyVisible: boolean;
+  fillOnMount?: boolean;
   read: () => HistoryStartPaginationInput | null;
   load: () => Promise<boolean>;
   changed: (state: HistoryStartPaginationState) => void;
@@ -214,7 +215,7 @@ export function createHistoryStartPagination(input: {
     }
     if (state.status === "failed" || !geometry.isReady) return;
     const atStart = geometry.distanceFromHistoryStart <= HISTORY_START_THRESHOLD_PX;
-    if (state.status === "dormant" && !geometry.isUnderfilled) {
+    if (state.status === "dormant" && (input.fillOnMount === false || !geometry.isUnderfilled)) {
       publish("dormant", true);
       return;
     }

@@ -107,7 +107,7 @@ export interface CachedTimeline {
 }
 
 const PERSIST_DELAY_MS = 1_000;
-const MAX_TIMELINE_ITEMS = 200;
+const MAX_TIMELINE_ITEMS = 50;
 // UTF-8 bytes of one chat's stored payload. A chat that outgrows the host budget would evict every
 // other row of its host.
 const MAX_TIMELINE_BYTES = 2 * 1024 * 1024;
@@ -1119,6 +1119,11 @@ function parseStoredPayload<Value>(schema: z.ZodType<Value>, payload: string): V
 function parseTimelineRow(row: ReplicaRow, agentId: string): CachedTimeline | null {
   const stored = parseStoredPayload(StoredTimelineSchema, row.payload);
   if (stored.agentId !== agentId) return null;
+  if (stored.items.length > MAX_TIMELINE_ITEMS) {
+    stored.items = stored.items.slice(-MAX_TIMELINE_ITEMS);
+    stored.range = null;
+    stored.hasOlder = true;
+  }
   return deserializeTimeline(stored);
 }
 

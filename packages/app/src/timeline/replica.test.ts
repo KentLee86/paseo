@@ -36,6 +36,7 @@ import { normalizeAgentSnapshot } from "@/utils/agent-snapshots";
 import type { StreamItem } from "@/types/stream";
 import type { AgentStreamReducerEvent } from "./session-stream-reducers";
 import {
+  planTimelineOpenFetch,
   planTimelineTailFetch,
   type ProjectedTimelineForwardFetchPlan,
 } from "./timeline-sync-plan";
@@ -3108,7 +3109,7 @@ describe("overflow catch-up replacement", () => {
 
     try {
       const tailFetch = await chat.nextFetch();
-      expect(tailFetch.request).toEqual(planTimelineTailFetch());
+      expect(tailFetch.request).toEqual(planTimelineOpenFetch());
       expect(tailTexts()).toEqual(["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"]);
       expect(useSessionStore.getState().sessions[SERVER_ID]?.initializingAgents.get(AGENT_ID)).toBe(
         true,
@@ -4323,11 +4324,11 @@ describe("restart after a tail page larger than the cache item target", () => {
     cache.setHosts([SERVER_ID]);
     cache.commitTimeline(SERVER_ID, AGENT_ID, {
       agentId: AGENT_ID,
-      items: Array.from({ length: 52 }, (_, index) => ({
+      items: Array.from({ length: 50 }, (_, index) => ({
         ...item(`row-${index + 1}`, `row ${index + 1}`, index + 1),
         turnId: "long-turn",
       })),
-      range: { epoch: "epoch-1", startSeq: 1, endSeq: 52 },
+      range: { epoch: "epoch-1", startSeq: 1, endSeq: 50 },
       hasOlder: true,
     });
     await cache.flush();
@@ -4341,7 +4342,7 @@ describe("restart after a tail page larger than the cache item target", () => {
       owner.replaceVisibleAgentIds("test", [AGENT_ID]);
       await expect
         .poll(() => requests)
-        .toMatchObject([{ direction: "after", cursor: { epoch: "epoch-1", seq: 52 } }]);
+        .toMatchObject([{ direction: "after", cursor: { epoch: "epoch-1", seq: 50 } }]);
     } finally {
       owner.dispose();
       await cache.flush();

@@ -9,7 +9,7 @@ import { useClientActivity } from "@/hooks/use-client-activity";
 import { useAppVisible } from "@/hooks/use-app-visible";
 import { startPushNotifications } from "@/push-notifications";
 import { rejectInitDeferredsForServer } from "@/utils/agent-initialization";
-import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
+import { planTimelineOpenFetch } from "@/timeline/timeline-sync-plan";
 import { requestTimelineReplacement } from "@/timeline/timeline-replacement";
 import { type ViewedTimelineOwner } from "@/timeline/viewed-timeline-sync";
 import type { SessionOutboundMessage } from "@getpaseo/protocol/messages";
@@ -323,7 +323,7 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
         return { hasNewer: page.hasNewer, endCursor: page.endCursor, outcome };
       },
       fetchLatestTail: async (agentId) => {
-        await getHostRuntimeStore().fetchAgentTimeline(serverId, agentId, planTimelineTailFetch());
+        await getHostRuntimeStore().fetchAgentTimeline(serverId, agentId, planTimelineOpenFetch());
       },
       reportError: (error) => {
         console.warn("[Session] viewed timeline synchronization failed", { serverId, error });
