@@ -98,6 +98,7 @@ export async function persistAttachmentFromBytes(input: {
 }
 
 export async function persistAttachmentFromFileUri(input: {
+  pickerTemporary?: boolean;
   uri: string;
   mimeType?: string;
   fileName?: string | null;
@@ -107,7 +108,7 @@ export async function persistAttachmentFromFileUri(input: {
     id: input.id,
     mimeType: input.mimeType,
     fileName: input.fileName,
-    source: { kind: "file_uri", uri: input.uri },
+    source: { kind: "file_uri", uri: input.uri, pickerTemporary: input.pickerTemporary },
   });
 }
 

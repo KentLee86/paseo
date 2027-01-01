@@ -2087,6 +2087,7 @@ export const es: TranslationResources = {
     failed: "No se pudo cargar el historial anterior",
   },
   imageAttachmentPicker: {
+    preparing: "Preparando fotos…",
     permissionTitle: "Permiso requerido",
     permissionMessage: "Permita el acceso a su biblioteca de fotos para adjuntar imágenes.",
     cameraPermissionMessage: "Permita el acceso a la cámara para tomar una foto.",

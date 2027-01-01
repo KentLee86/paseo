@@ -142,7 +142,7 @@ export type AttachmentDataSource =
   | { kind: "bytes"; bytes: Uint8Array }
   | { kind: "blob"; blob: Blob }
   | { kind: "data_url"; dataUrl: string }
-  | { kind: "file_uri"; uri: string };
+  | { kind: "file_uri"; uri: string; pickerTemporary?: boolean };
 
 export interface SaveAttachmentInput {
   id?: string;

@@ -2074,6 +2074,7 @@ export const ptBR: TranslationResources = {
     failed: "Não foi possível carregar o histórico mais antigo",
   },
   imageAttachmentPicker: {
+    preparing: "Preparando fotos…",
     permissionTitle: "Permissão obrigatória",
     permissionMessage: "Permita acesso à sua biblioteca de fotos para anexar imagens.",
     cameraPermissionMessage: "Permita acesso à câmera para tirar uma foto.",

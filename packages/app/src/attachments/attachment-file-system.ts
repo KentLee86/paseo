@@ -11,6 +11,7 @@ export interface AttachmentFileSystem {
   makeDirectory(uri: string, options: { intermediates: boolean }): Promise<void>;
   writeBase64?(uri: string, base64: string): Promise<void>;
   writeBytes(uri: string, bytes: Uint8Array): Promise<void>;
+  movePickerFile?(input: { from: string; to: string }): Promise<boolean>;
   copy(input: { from: string; to: string }): Promise<void>;
   readAsBase64(uri: string): Promise<string>;
   readBytes(uri: string): Promise<Uint8Array>;
@@ -42,6 +43,19 @@ export function createExpoAttachmentFileSystem(): AttachmentFileSystem {
     },
     async writeBytes(uri, bytes) {
       new File(uri).write(bytes);
+    },
+    async movePickerFile({ from, to }) {
+      const cache = FileSystem.cacheDirectory;
+      if (!cache) return false;
+      const prefix = `${cache}ImagePicker/`;
+      if (!from.startsWith(prefix) || !/^[a-f0-9-]+\.[a-z0-9]+$/i.test(from.slice(prefix.length)))
+        return false;
+      try {
+        await FileSystem.moveAsync({ from, to });
+        return true;
+      } catch {
+        return false;
+      }
     },
     async copy(input) {
       await FileSystem.copyAsync(input);
