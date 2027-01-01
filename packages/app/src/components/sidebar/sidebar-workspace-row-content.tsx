@@ -158,7 +158,8 @@ export type SidebarWorkspaceRowSubject = Pick<
   | "waitingOn"
   | "heartbeatCount"
   | "prHint"
->;
+> &
+  Partial<Pick<SidebarWorkspaceEntry, "projectPinned" | "pinnedAt">>;
 
 // A selection checkbox while selecting, the project icon on rows that sit outside their project's
 // group, and the workspace status otherwise. A workspace with no project has no icon to show.
@@ -210,6 +211,10 @@ function WorkspaceRowLeadingVisual({
       reserveIdleSpace={reserveIdleStatusIndicatorSpace}
     />
   );
+}
+
+function showProjectPin(workspace: SidebarWorkspaceRowSubject, titleEditor: ReactNode) {
+  return workspace.projectPinned && workspace.pinnedAt == null && !titleEditor;
 }
 
 export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowContent({
@@ -291,7 +296,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
         </View>
         <View style={styles.workspaceContentColumn}>
           <View style={styles.workspaceTitleRow}>
-            {workspace.projectPinned && workspace.pinnedAt == null && !titleEditor ? (
+            {showProjectPin(workspace, titleEditor) ? (
               <View
                 pointerEvents="none"
                 style={styles.projectPin}
