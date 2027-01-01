@@ -5,12 +5,14 @@ import android.content.SharedPreferences
 import java.net.URI
 import sh.paseo.livestatus.push.WatchConfig
 
-/** JS 의 `LiveStatusConfig` 와 같은 네 값. 부팅 수신기·JS 없이 재생성된 서비스도 읽는다. */
+/** JS 의 `LiveStatusConfig` 와 같은 값. 부팅 수신기·JS 없이 재생성된 서비스도 읽는다. */
 data class LiveStatusConfig(
   val enabled: Boolean,
   val overlay: Boolean,
   val showInApp: Boolean,
   val startOnBoot: Boolean,
+  /** 플로팅 창 불투명도(%). */
+  val overlayOpacity: Int = 100,
 )
 
 /**
@@ -33,24 +35,32 @@ data class PushConfig(
 internal object LiveStatusPrefs {
   const val FILE = "paseo_live_status"
   private val CONFIG_KEYS = setOf("enabled", "overlay", "showInApp", "startOnBoot")
+  private val OPACITY = 20..100
   private val DEFAULTS = LiveStatusConfig(enabled = false, overlay = true, showInApp = false, startOnBoot = true)
 
   fun sp(ctx: Context): SharedPreferences = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-  fun read(ctx: Context): LiveStatusConfig {
-    val sp = sp(ctx)
+  fun read(ctx: Context): LiveStatusConfig = read(sp(ctx))
+
+  fun read(sp: SharedPreferences): LiveStatusConfig {
     return LiveStatusConfig(
       enabled = sp.getBoolean("enabled", DEFAULTS.enabled),
       overlay = sp.getBoolean("overlay", DEFAULTS.overlay),
       showInApp = sp.getBoolean("showInApp", DEFAULTS.showInApp),
       startOnBoot = sp.getBoolean("startOnBoot", DEFAULTS.startOnBoot),
+      overlayOpacity = sp.getInt("overlayOpacity", DEFAULTS.overlayOpacity).coerceIn(OPACITY),
     )
   }
 
-  /** 모르는 키·boolean 이 아닌 값은 무시한다. */
-  fun write(ctx: Context, patch: Map<String, Any?>) {
-    val e = sp(ctx).edit()
-    for ((k, v) in patch) if (k in CONFIG_KEYS && v is Boolean) e.putBoolean(k, v)
+  fun write(ctx: Context, patch: Map<String, Any?>) = write(sp(ctx), patch)
+
+  /** 모르는 키·형이 다른 값은 무시한다. 숫자는 JS 에서 Double 로 온다. */
+  fun write(sp: SharedPreferences, patch: Map<String, Any?>) {
+    val e = sp.edit()
+    for ((k, v) in patch) {
+      if (k in CONFIG_KEYS && v is Boolean) e.putBoolean(k, v)
+      if (k == "overlayOpacity" && v is Number && !v.toDouble().isNaN()) e.putInt(k, v.toInt().coerceIn(OPACITY))
+    }
     e.commit()
   }
 
@@ -73,15 +83,20 @@ internal object LiveStatusPrefs {
     return ok
   }
 
-  /** 알약 위치. edge 는 "left"|"right", y 는 범위 안 비율 0~1. */
-  fun readPos(ctx: Context, bucket: String): Pair<String, Float>? {
-    val sp = sp(ctx)
+  fun readPos(ctx: Context, bucket: String): Pair<Float, Float>? = readPos(sp(ctx), bucket)
+
+  /** 알약 위치(x, y). 움직일 수 있는 범위 안의 비율 0~1. 가장자리에만 붙던 버전의 `edge` 값도 읽는다. */
+  fun readPos(sp: SharedPreferences, bucket: String): Pair<Float, Float>? {
+    val y = sp.getFloat("pos.$bucket.y", 0.3f)
+    if (sp.contains("pos.$bucket.x")) return sp.getFloat("pos.$bucket.x", 1f) to y
     val edge = sp.getString("pos.$bucket.edge", null) ?: return null
-    return edge to sp.getFloat("pos.$bucket.y", 0.3f)
+    return (if (edge == "left") 0f else 1f) to y
   }
 
-  fun writePos(ctx: Context, bucket: String, edge: String, yFrac: Float) {
-    sp(ctx).edit().putString("pos.$bucket.edge", edge).putFloat("pos.$bucket.y", yFrac).apply()
+  fun writePos(ctx: Context, bucket: String, xFrac: Float, yFrac: Float) = writePos(sp(ctx), bucket, xFrac, yFrac)
+
+  fun writePos(sp: SharedPreferences, bucket: String, xFrac: Float, yFrac: Float) {
+    sp.edit().putFloat("pos.$bucket.x", xFrac).putFloat("pos.$bucket.y", yFrac).remove("pos.$bucket.edge").apply()
   }
 
   // ---------- push(2단계). 운영 빌드는 JS 의 setPushConfig(플러그인 RPC 응답)로만 켠다 ----------

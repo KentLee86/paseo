@@ -1,6 +1,5 @@
 package sh.paseo.livestatus.overlay
 
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.app.Service
@@ -65,6 +64,7 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     PixelFormat.TRANSLUCENT,
   ).apply {
     title = "PaseoStatusPill"
+    gravity = Gravity.TOP or Gravity.LEFT
     windowAnimations = 0
     if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
   }
@@ -73,8 +73,11 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
   private var pillAttached = false
   private var snapshot: StatusSnapshot = StatusStore.current(service)
   private var freshness: Freshness = StatusStore.freshness(service)
-  private var edge = Edge.RIGHT
+  /** 움직일 수 있는 범위 안의 비율 0~1. */
+  private var xFrac = 1f
   private var yFrac = 0.3f
+  private var touching = false
+  private var dragging = false
   private var lastReason = ""
   private var pulseStarts = 0
   private var lastPulseKey: String? = null
@@ -132,10 +135,14 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
 
   fun sync(reason: String) {
     lastReason = reason
+    params.alpha = windowAlpha()
     val show = shouldShow()
     if (show && !pillAttached) attachPill()
     else if (!show && pillAttached) detachPill()
-    else if (show && reason == "screen_on") maybeStartPulse()
+    else if (show) {
+      updateWindow()
+      if (reason == "screen_on") maybeStartPulse()
+    }
     Log.i(TAG, "pill visible=$pillAttached reason=$reason")
   }
 
@@ -171,6 +178,8 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
   private fun detachPill() {
     panel?.collapse(animate = false)
     pill.stopPulse()
+    dragging = false
+    touching = false
     main.removeCallbacks(staleTick)
     runCatching { wm.removeViewImmediate(root) }
     pillAttached = false
@@ -191,18 +200,19 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
 
   fun onDisplayChanged() {
     panel?.collapse(animate = false)
+    dragging = false
     loadPosition()
     if (pillAttached) {
       pill.maxPillWidthPx = maxPillWidth(bounds())
       pill.model?.let { pill.bind(it) }
       applyPosition()
-      runCatching { wm.updateViewLayout(root, params) }
+      updateWindow()
     }
   }
 
   private fun relayout() {
-    measurePill()
-    runCatching { wm.updateViewLayout(root, params) }
+    if (dragging) measurePill() else applyPosition()
+    updateWindow()
   }
 
   private fun measurePill() {
@@ -213,7 +223,10 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
   internal fun bounds(): Bounds {
     if (Build.VERSION.SDK_INT >= 30) {
       val m = wm.currentWindowMetrics
-      val ins = m.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+      val ins = m.windowInsets.getInsetsIgnoringVisibility(
+        // 홈 제스처 구역에서 시작한 끌기는 시스템이 가로채므로 그 구역도 뺀다.
+        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.mandatorySystemGestures(),
+      )
       return Bounds(m.bounds.width(), m.bounds.height(), ins.top, ins.bottom, ins.left, ins.right)
     }
     @Suppress("DEPRECATION")
@@ -226,8 +239,6 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
 
   private fun maxPillWidth(b: Bounds) = minOf((b.w * OverlayTheme.MAX_WIDTH_FRAC).toInt(), theme.dpi(OverlayTheme.MAX_WIDTH_DP))
 
-  private fun sideInset(b: Bounds, e: Edge) = if (e == Edge.LEFT) b.left else b.right
-
   private fun bucket(): String {
     val cfg = windowCtx.resources.configuration
     return OverlayGeometry.bucket(cfg.smallestScreenWidthDp, cfg.orientation == Configuration.ORIENTATION_LANDSCAPE)
@@ -235,21 +246,31 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
 
   private fun loadPosition() {
     val saved = LiveStatusPrefs.readPos(service, bucket())
-    edge = if (saved?.first == "left") Edge.LEFT else Edge.RIGHT
+    xFrac = saved?.first ?: 1f
     yFrac = saved?.second ?: 0.3f
   }
+
+  private fun edgeGap() = theme.dpi(OverlayTheme.EDGE_GAP_DP)
 
   private fun applyPosition() {
     val b = bounds()
     measurePill()
-    params.gravity = Gravity.TOP or (if (edge == Edge.RIGHT) Gravity.RIGHT else Gravity.LEFT)
-    params.x = sideInset(b, edge)
-    params.y = OverlayGeometry.yFromFrac(yFrac, b, pill.measuredHeight, theme.dpi(OverlayTheme.EDGE_GAP_DP))
+    params.x = OverlayGeometry.xFromFrac(xFrac, b, pill.measuredWidth)
+    params.y = OverlayGeometry.yFromFrac(yFrac, b, pill.measuredHeight, edgeGap())
   }
 
-  /** 현재 창의 화면 왼쪽 x. */
-  private fun absoluteLeft(b: Bounds): Int =
-    if (params.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.RIGHT) b.w - params.x - pill.measuredWidth else params.x
+  /** 손을 대고 있는 동안은 설정과 관계없이 또렷하게 보인다. */
+  private fun windowAlpha(): Float = if (touching) 1f else LiveStatusPrefs.read(service).overlayOpacity / 100f
+
+  private fun setTouching(on: Boolean) {
+    touching = on
+    params.alpha = windowAlpha()
+    updateWindow()
+  }
+
+  private fun updateWindow() {
+    if (pillAttached) runCatching { wm.updateViewLayout(root, params) }
+  }
 
   private inner class DragTouch : View.OnTouchListener {
     private val slop = ViewConfiguration.get(windowCtx).scaledTouchSlop
@@ -259,74 +280,56 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     private var downAt = 0L
     private var startLeft = 0
     private var startTop = 0
-    private var dragging = false
-    private var snapAnim: ValueAnimator? = null
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, e: MotionEvent): Boolean {
       when (e.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
-          snapAnim?.cancel()
           downX = e.rawX; downY = e.rawY; downAt = SystemClock.uptimeMillis()
-          startLeft = absoluteLeft(bounds()); startTop = params.y; dragging = false
+          startLeft = params.x; startTop = params.y; dragging = false
+          setTouching(true)
         }
         MotionEvent.ACTION_MOVE -> {
           val dx = e.rawX - downX
           val dy = e.rawY - downY
-          if (!dragging && (kotlin.math.abs(dx) > slop || kotlin.math.abs(dy) > slop)) {
-            dragging = true
-            params.gravity = Gravity.TOP or Gravity.LEFT
-          }
-          if (dragging) {
-            params.x = startLeft + dx.toInt()
-            params.y = startTop + dy.toInt()
-            runCatching { wm.updateViewLayout(root, params) }
-          }
+          if (kotlin.math.abs(dx) > slop || kotlin.math.abs(dy) > slop) dragging = true
+          if (dragging) moveTo(e)
         }
         MotionEvent.ACTION_UP -> {
-          if (dragging) snap()
-          else if (OverlayGeometry.isTap(e.rawX - downX, e.rawY - downY, slop, SystemClock.uptimeMillis() - downAt, longPress)) {
+          // MOVE 좌표는 보간된 값이다. 정확한 마지막 자리는 UP 에만 있다.
+          if (dragging) moveTo(e)
+          val tap = !dragging &&
+            OverlayGeometry.isTap(e.rawX - downX, e.rawY - downY, slop, SystemClock.uptimeMillis() - downAt, longPress)
+          finishTouch()
+          if (tap) {
             v.performClick()
             expand()
           }
         }
-        MotionEvent.ACTION_CANCEL -> if (dragging) snap()
+        MotionEvent.ACTION_CANCEL -> finishTouch()
       }
       return true
     }
 
-    private fun snap() {
-      dragging = false
+    private fun moveTo(e: MotionEvent) {
       val b = bounds()
-      val w = pill.measuredWidth
-      val h = pill.measuredHeight
-      val newEdge = OverlayGeometry.snapEdge(params.x + w / 2, b)
-      val targetLeft = if (newEdge == Edge.LEFT) sideInset(b, Edge.LEFT) else b.w - sideInset(b, Edge.RIGHT) - w
-      val targetY = OverlayGeometry.clampY(params.y, b, h, theme.dpi(OverlayTheme.EDGE_GAP_DP))
-      val fromX = params.x
-      val fromY = params.y
-      fun finish() {
-        edge = newEdge
-        yFrac = OverlayGeometry.fracFromY(targetY, b, h, theme.dpi(OverlayTheme.EDGE_GAP_DP))
-        LiveStatusPrefs.writePos(service, bucket(), if (edge == Edge.LEFT) "left" else "right", yFrac)
-        applyPosition()
-        runCatching { wm.updateViewLayout(root, params) }
-        Log.i(TAG, "pill snapped edge=$edge y=$yFrac")
+      params.x = OverlayGeometry.clampX(startLeft + (e.rawX - downX).toInt(), b, pill.measuredWidth)
+      params.y = OverlayGeometry.clampY(startTop + (e.rawY - downY).toInt(), b, pill.measuredHeight, edgeGap())
+      updateWindow()
+    }
+
+    /** 놓은 자리에 그대로 둔다. */
+    private fun finishTouch() {
+      if (dragging) {
+        dragging = false
+        val b = bounds()
+        xFrac = OverlayGeometry.fracFromX(params.x, b, pill.measuredWidth)
+        yFrac = OverlayGeometry.fracFromY(params.y, b, pill.measuredHeight, edgeGap())
+        LiveStatusPrefs.writePos(service, bucket(), xFrac, yFrac)
+        applyPosition() // 끄는 동안 바뀐 알약 폭을 반영한다.
+        Log.i(TAG, "pill moved x=$xFrac y=$yFrac")
       }
-      if (!animationsOn()) { finish(); return }
-      snapAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = OverlayTheme.SNAP_MS
-        addUpdateListener {
-          val f = it.animatedFraction
-          params.x = (fromX + (targetLeft - fromX) * f).toInt()
-          params.y = (fromY + (targetY - fromY) * f).toInt()
-          runCatching { wm.updateViewLayout(root, params) }
-        }
-        addListener(object : android.animation.AnimatorListenerAdapter() {
-          override fun onAnimationEnd(animation: android.animation.Animator) = finish()
-        })
-        start()
-      }
+      setTouching(false)
     }
   }
 
@@ -339,8 +342,9 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     }
     val p = panel ?: PanelController(windowCtx, wm, theme, ::openItem, ::openApp, ::onPanelClosed).also { panel = it }
     val b = bounds()
+    val side = OverlayGeometry.sideOf(params.x + pill.measuredWidth / 2, b)
     pill.visibility = View.INVISIBLE
-    p.expand(snapshot, freshness, b, pill.pillFrame(), edge, windowCtx.resources.configuration.smallestScreenWidthDp)
+    p.expand(snapshot, freshness, b, pill.pillFrame(), side, windowCtx.resources.configuration.smallestScreenWidthDp)
   }
 
   private fun onPanelClosed() {
@@ -365,7 +369,8 @@ internal class OverlaySurface(private val service: Service) : StatusSurface {
     pw.println("ls.pill.reason=$lastReason")
     pw.println("ls.pill.mode=${pill.model?.mode}")
     if (pillAttached) pw.println("ls.pill.frame=${pill.pillFrame().joinToString(",")}")
-    pw.println("ls.pill.edge=$edge")
+    pw.println("ls.pill.xFrac=$xFrac")
+    pw.println("ls.pill.alpha=${params.alpha}")
     pw.println("ls.pill.yFrac=$yFrac")
     pw.println("ls.pill.pulse=${pill.pulsing}")
     pw.println("ls.pill.pulseStarts=$pulseStarts")

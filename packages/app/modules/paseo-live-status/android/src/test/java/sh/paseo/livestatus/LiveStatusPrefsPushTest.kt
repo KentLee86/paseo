@@ -9,7 +9,7 @@ import org.junit.Test
 
 class LiveStatusPrefsPushTest {
   /** 메모리 SharedPreferences. commit·apply 는 바로 반영한다. */
-  private class FakePrefs : SharedPreferences {
+  internal class FakePrefs : SharedPreferences {
     val map = HashMap<String, Any?>()
     override fun getAll(): MutableMap<String, *> = HashMap(map)
     override fun getString(key: String, defValue: String?) = map[key] as? String ?: defValue
