@@ -415,6 +415,7 @@ export const ar: TranslationResources = {
     },
   },
   agentStream: {
+    quickDirections: en.agentStream.quickDirections,
     quickActions: "إجراءات سريعة",
     empty: "ابدأ الدردشة مع هذا الوكيل...",
     scrollToBottom: "قم بالتمرير إلى الأسفل",

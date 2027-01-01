@@ -7,7 +7,8 @@ import {
   SettingsSelect,
   SettingsSwitch,
 } from "@/components/settings";
-import { isNative } from "@/constants/platform";
+import { QuickActionsSection } from "./quick-actions-section";
+import { isAndroid, isNative } from "@/constants/platform";
 import { useAppSettings, type ChatDisplay } from "@/hooks/use-settings";
 
 const CHAT_DISPLAYS: readonly ChatDisplay[] = ["full", "collapseToolCalls", "collapseTurns"];
@@ -40,6 +41,7 @@ export function ChatSection() {
 
   return (
     <View>
+      {isAndroid ? <QuickActionsSection /> : null}
       <SettingsSection title={t("settings.appearance.detailLevel.title")}>
         <SettingsCard>
           <SettingsSwitch
