@@ -10,6 +10,8 @@ export interface LiveStatusSyncTaskData {
   serverIds: string[];
 }
 
+export type OverlayStashStyle = "peek" | "handle";
+
 /** Stored in the native `paseo_live_status` preferences so boot and sticky restarts can read them without JS. */
 export interface LiveStatusConfig {
   enabled: boolean;
@@ -18,6 +20,8 @@ export interface LiveStatusConfig {
   startOnBoot: boolean;
   /** Floating window opacity in percent, 20 to 100. */
   overlayOpacity: number;
+  /** Appearance while stashed at a screen edge. */
+  overlayStashStyle: OverlayStashStyle;
 }
 
 export interface LiveStatusStatus extends LiveStatusConfig {
