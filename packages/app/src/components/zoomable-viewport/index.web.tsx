@@ -44,6 +44,7 @@ export function ZoomableViewport({
   fit,
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
+  panMode = "bounded",
   onPressOutsideContent,
   style,
   testID,
@@ -67,7 +68,7 @@ export function ZoomableViewport({
     isPointInsideContent,
     canPan,
     canPanAtCurrentTransform,
-  } = useDesktopViewport({ contentSize, fit, maxScale, minScale });
+  } = useDesktopViewport({ contentSize, fit, maxScale, minScale, panMode });
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocusWithin, setIsFocusWithin] = useState(false);
@@ -260,6 +261,7 @@ export function ZoomableViewport({
           maxScale={maxScale}
           minScale={minScale}
           onReset={reset}
+          resetEnabled={panMode === "free" || transform.scale !== 1}
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
           scale={transform.scale}
