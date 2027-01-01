@@ -1,3 +1,4 @@
+import { QuickActionsSection } from "./quick-actions-section";
 import { useCallback, useMemo } from "react";
 import { View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -7,7 +8,7 @@ import {
   SettingsSelect,
   SettingsSwitch,
 } from "@/components/settings";
-import { isNative } from "@/constants/platform";
+import { getIsElectronMac, isNative } from "@/constants/platform";
 import { useAppSettings, type ChatDisplay } from "@/hooks/use-settings";
 
 const CHAT_DISPLAYS: readonly ChatDisplay[] = ["full", "collapseToolCalls", "collapseTurns"];
@@ -40,6 +41,7 @@ export function ChatSection() {
 
   return (
     <View>
+      {getIsElectronMac() ? <QuickActionsSection /> : null}
       <SettingsSection title={t("settings.appearance.detailLevel.title")}>
         <SettingsCard>
           <SettingsSwitch

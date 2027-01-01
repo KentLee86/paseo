@@ -1,4 +1,5 @@
 import { useActionHandler } from "@/actions";
+import { useChatNavigation } from "@/quick-actions/use-chat-navigation";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { AfterWorkspaceSwitch } from "@/mobile-panels/switch-cover";
@@ -93,6 +94,14 @@ function BoundWorkspaceActions({
   const pullRequestOpenLocation = useSettings((settings) => settings.pullRequestOpenLocation);
   const toggleFocusMode = usePanelStore((state) => state.toggleFocusMode);
   const workspaceKey = workspace.key;
+  useChatNavigation({
+    serverId: workspace.serverId,
+    workspaceId: workspace.workspaceId,
+    active: focusedPane.activeTab?.descriptor,
+    tabs: focusedPane.tabs.map((tab) => tab.descriptor),
+    enabled,
+    navigateToTabId: commands.tabs.reveal,
+  });
 
   const host: WorkspaceActionHost = {
     readFocusedTabId: () => readFocusedTabIdNow(workspaceKey),
