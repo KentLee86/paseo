@@ -58,6 +58,17 @@ class LiveStatusPrefsOverlayTest {
     assertFalse(LiveStatusPrefs.read(sp).overlay)
   }
 
+  @Test fun revealDefaultsToAllForFiveSecondsAndIsLimited() {
+    assertEquals("all", LiveStatusPrefs.read(sp).overlayReveal)
+    assertEquals(5, LiveStatusPrefs.read(sp).overlayRevealSeconds)
+    LiveStatusPrefs.write(sp, mapOf("overlayReveal" to "off", "overlayRevealSeconds" to 10.0)) // JS 숫자
+    assertEquals("off", LiveStatusPrefs.read(sp).overlayReveal)
+    assertEquals(10, LiveStatusPrefs.read(sp).overlayRevealSeconds)
+    LiveStatusPrefs.write(sp, mapOf("overlayReveal" to "sometimes", "overlayRevealSeconds" to 0.0))
+    assertEquals("off", LiveStatusPrefs.read(sp).overlayReveal)
+    assertEquals(1, LiveStatusPrefs.read(sp).overlayRevealSeconds) // 0초면 나오자마자 들어간다
+  }
+
   @Test fun lockPrefsNotificationStyleDefaultsValidatesAndFallsBack() {
     assertEquals(LockPrefs(detailFull = true, promote = "active", notificationStyle = "picker"), LiveStatusPrefs.lock(sp))
     assertTrue(LiveStatusPrefs.setLock(sp, "notificationStyle", "live_update"))

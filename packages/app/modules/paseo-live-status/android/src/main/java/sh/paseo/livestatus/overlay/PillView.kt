@@ -118,6 +118,16 @@ internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
     }
     fun divider() { segs += Seg.Gap(t.dp(8f)); segs += Seg.Divider(t.line, t.dp(1f)); segs += Seg.Gap(t.dp(8f)) }
 
+    /** 남는 폭에 한 줄을 넣는다. [after] 는 뒤에 올 것의 폭. */
+    fun headline(head: String?, after: Float = 0f) {
+      if (head.isNullOrBlank()) return
+      val hp = textPaint(13f, t.ink)
+      val avail = maxPillWidthPx - 2 * padH - segs.sumOf { it.w.toDouble() }.toFloat() - t.dp(17f) - after
+      if (avail <= t.dp(24f)) return
+      val text = TextUtils.ellipsize(head, hp, avail, TextUtils.TruncateAt.END).toString()
+      divider(); segs += Seg.Text(text, hp, hp.measureText(text))
+    }
+
     when (m.mode) {
       PillMode.DECISION -> {
         pillH = t.dp(40f); padH = t.dp(14f); bgAlpha = 0.96f; contentAlpha = 1f
@@ -127,27 +137,19 @@ internal class PillView(ctx: Context, private val t: OverlayTheme) : View(ctx) {
         if (m.review > 0) chip(Mark.REVIEW, m.review, t.ink, 13f)
         if (m.running > 0) chip(Mark.RUNNING, m.running, t.muted, 13f)
         tail += segs; segs.clear(); segs += saved
-        val head = m.headline
-        if (!head.isNullOrBlank()) {
-          val hp = textPaint(13f, t.ink)
-          val fixed = segs.sumOf { it.w.toDouble() }.toFloat() + t.dp(17f) +
-            (if (tail.isNotEmpty()) t.dp(17f) + tail.sumOf { it.w.toDouble() }.toFloat() else 0f)
-          val avail = maxPillWidthPx - 2 * padH - fixed
-          if (avail > t.dp(24f)) {
-            val text = TextUtils.ellipsize(head, hp, avail, TextUtils.TruncateAt.END).toString()
-            divider(); segs += Seg.Text(text, hp, hp.measureText(text))
-          }
-        }
+        headline(m.headline, if (tail.isNotEmpty()) t.dp(17f) + tail.sumOf { it.w.toDouble() }.toFloat() else 0f)
         if (tail.isNotEmpty()) { divider(); segs += tail }
       }
       PillMode.NORMAL -> {
         pillH = t.dp(38f); padH = t.dp(14f); bgAlpha = 0.94f; contentAlpha = 1f
         chip(Mark.REVIEW, m.review, t.ink, 14f)
         if (m.running > 0) chip(Mark.RUNNING, m.running, t.muted, 14f)
+        headline(m.headline)
       }
       PillMode.CLEAR -> {
         pillH = t.dp(36f); padH = t.dp(12f); bgAlpha = 0.80f; contentAlpha = 0.85f
         chip(Mark.RUNNING, m.running, t.muted, 14f, tint = if (m.running == 0) t.dim else null)
+        headline(m.headline)
       }
       PillMode.STALE -> {
         pillH = t.dp(36f); padH = t.dp(12f); bgAlpha = 0.80f; contentAlpha = 0.85f

@@ -11,7 +11,7 @@ data class PillModel(
   val decision: Int,
   val review: Int,
   val running: Int,
-  /** DECISION 의 한 줄("플로팅 창 POC · 권한 요청"). 폭이 모자라면 뒤(요청 종류)부터 잘린다. */
+  /** DECISION 의 한 줄("플로팅 창 POC · 권한 요청"). 폭이 모자라면 뒤(요청 종류)부터 잘린다. 잠깐 나온 동안은 [withChange]. */
   val headline: String?,
   /** STALE 의 꼬리("12분" 또는 "열기"). */
   val tail: String?,
@@ -19,6 +19,9 @@ data class PillModel(
   val topDecisionKey: String?,
   val description: String,
 )
+
+/** 잠깐 나온 동안 바뀐 채팅을 한 줄로 보여준다. 끊김 표시에는 넣지 않는다. */
+fun PillModel.withChange(line: String?): PillModel = if (line == null || mode == PillMode.STALE) this else copy(headline = line)
 
 /** 알약·패널 문구. 런타임은 리소스(values / values-ko)에서, 단위 테스트는 [KO] 를 쓴다. */
 data class PillStrings(
@@ -31,6 +34,9 @@ data class PillStrings(
   val descFmt: String,
   val descStale: String,
   val descNoSource: String,
+  val goneDecision: String,
+  val goneReview: String,
+  val goneRunning: String,
 ) {
   companion object {
     val KO = PillStrings(
@@ -43,6 +49,9 @@ data class PillStrings(
       descFmt = "Paseo 상태: 결정 %1\$d, 리뷰 %2\$d, 진행 %3\$d. 두 번 탭하면 목록 열기",
       descStale = "연결 끊김",
       descNoSource = "Paseo가 실행 중이 아님",
+      goneDecision = "처리됨",
+      goneReview = "확인됨",
+      goneRunning = "끝남",
     )
   }
 }

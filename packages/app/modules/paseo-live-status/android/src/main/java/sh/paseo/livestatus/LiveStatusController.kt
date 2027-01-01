@@ -23,6 +23,8 @@ internal object LiveStatusController {
       "startOnBoot" to c.startOnBoot,
       "overlayOpacity" to c.overlayOpacity,
       "overlayStashStyle" to c.overlayStashStyle,
+      "overlayReveal" to c.overlayReveal,
+      "overlayRevealSeconds" to c.overlayRevealSeconds,
       "canDrawOverlays" to Settings.canDrawOverlays(ctx),
       "notificationsEnabled" to ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
       "ignoringBatteryOptimizations" to pm.isIgnoringBatteryOptimizations(ctx.packageName),

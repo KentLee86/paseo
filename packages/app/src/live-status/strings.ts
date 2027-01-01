@@ -16,6 +16,13 @@ export interface LiveStatusSettingsStrings {
   overlayStashStyleHint: string;
   overlayStashStylePeek: string;
   overlayStashStyleHandle: string;
+  overlayRevealLabel: string;
+  overlayRevealHint: string;
+  overlayRevealAll: string;
+  overlayRevealImportant: string;
+  overlayRevealOff: string;
+  overlayRevealSecondsLabel: string;
+  overlayRevealSeconds(seconds: number): string;
   overlayPermissionLabel: string;
   overlayPermissionHint: string;
   overlayPermissionAction: string;
@@ -79,6 +86,13 @@ const KO: LiveStatusCopy = {
     overlayStashStyleHint: "창을 좌우 화면 끝으로 밀어 숨겼을 때 보이는 형태",
     overlayStashStylePeek: "본체 살짝 보이기 (PiP)",
     overlayStashStyleHandle: "얇은 손잡이 탭",
+    overlayRevealLabel: "숨긴 창 잠깐 보이기",
+    overlayRevealHint: "가장자리에 숨긴 동안 내용이 바뀌면 잠깐 나와 보여주고 다시 들어갑니다",
+    overlayRevealAll: "바뀔 때마다",
+    overlayRevealImportant: "결정 필요·완료만",
+    overlayRevealOff: "나오지 않음",
+    overlayRevealSecondsLabel: "나와 있는 시간",
+    overlayRevealSeconds: (seconds) => `${seconds}초`,
     overlayPermissionLabel: "다른 앱 위에 표시",
     overlayPermissionHint:
       "스위치가 회색이거나 '제한된 설정' 안내가 뜨면: 앱 정보 → 오른쪽 위 ⋮ → '제한된 설정 허용'을 누른 뒤 다시 시도하세요",
@@ -142,6 +156,13 @@ const EN: LiveStatusCopy = {
     overlayStashStyleHint: "How the window looks when tucked past the left or right edge",
     overlayStashStylePeek: "Peek original (PiP)",
     overlayStashStyleHandle: "Slim handle tab",
+    overlayRevealLabel: "Peek out on changes",
+    overlayRevealHint: "While tucked at the edge, slide out briefly when something changes",
+    overlayRevealAll: "Every change",
+    overlayRevealImportant: "Decisions and finishes only",
+    overlayRevealOff: "Stay hidden",
+    overlayRevealSecondsLabel: "Time shown",
+    overlayRevealSeconds: (seconds) => `${seconds} s`,
     overlayPermissionLabel: "Display over other apps",
     overlayPermissionHint:
       "If the switch is grey or a 'Restricted setting' notice appears: App info → ⋮ (top right) → 'Allow restricted settings', then try again",

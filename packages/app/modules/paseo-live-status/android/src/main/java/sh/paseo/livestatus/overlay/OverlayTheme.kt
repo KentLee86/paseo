@@ -35,6 +35,8 @@ internal class OverlayTheme(private val ctx: Context) {
     const val EDGE_GAP_DP = 8f
     const val MAX_WIDTH_DP = 300f
     const val MAX_WIDTH_FRAC = 0.72f
+    /** 가장자리에서 잠깐 나올 때의 최대 폭. 쓰던 화면을 덜 가리게 더 좁다. */
+    const val REVEAL_WIDTH_DP = 240f
     const val PULSE_FRAME_MS = 83L
     const val PULSE_PERIOD_MS = 1000.0
     const val PULSE_BURST_MS = 30_000L

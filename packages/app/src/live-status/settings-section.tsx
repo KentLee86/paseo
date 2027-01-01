@@ -9,6 +9,7 @@ import {
   type LiveStatusStatus,
   type LockscreenNotificationStyle,
   type LockscreenState,
+  type OverlayReveal,
   type OverlayStashStyle,
 } from "../../modules/paseo-live-status";
 import {
@@ -31,6 +32,8 @@ const OPACITY_OPTIONS = [20, 30, 40, 50, 60, 70, 80, 90, 100].map((percent) => (
   label: `${percent}%`,
   testID: `live-status-opacity-${percent}`,
 }));
+
+const REVEAL_SECONDS = [2, 3, 5, 7, 10, 15, 20, 30];
 
 interface NativeState {
   status: LiveStatusStatus;
@@ -111,6 +114,24 @@ export function LiveStatusSection({ native }: { native: LiveStatusNative }) {
     { value: "peek", label: strings.overlayStashStylePeek },
     { value: "handle", label: strings.overlayStashStyleHandle },
   ];
+  const setOverlayReveal = useCallback(
+    (overlayReveal: OverlayReveal) => applyConfig({ overlayReveal }),
+    [applyConfig],
+  );
+  const setOverlayRevealSeconds = useCallback(
+    (seconds: string) => applyConfig({ overlayRevealSeconds: Number(seconds) }),
+    [applyConfig],
+  );
+  const revealOptions: readonly { value: OverlayReveal; label: string }[] = [
+    { value: "all", label: strings.overlayRevealAll },
+    { value: "important", label: strings.overlayRevealImportant },
+    { value: "off", label: strings.overlayRevealOff },
+  ];
+  const revealSecondsOptions = REVEAL_SECONDS.map((seconds) => ({
+    value: String(seconds),
+    label: strings.overlayRevealSeconds(seconds),
+    testID: `live-status-reveal-seconds-${seconds}`,
+  }));
   const setStartOnBoot = useCallback(
     (startOnBoot: boolean) => applyConfig({ startOnBoot }),
     [applyConfig],
@@ -238,6 +259,30 @@ export function LiveStatusSection({ native }: { native: LiveStatusNative }) {
             disabled={!overlayAvailable}
             testID="live-status-stash-style-row"
           />
+          <SettingsSelect
+            label={strings.overlayRevealLabel}
+            hint={strings.overlayRevealHint}
+            value={status.overlayReveal}
+            options={revealOptions}
+            onValueChange={setOverlayReveal}
+            disabled={!overlayAvailable}
+            testID="live-status-reveal-row"
+          />
+          <SettingsRow
+            label={strings.overlayRevealSecondsLabel}
+            hint={strings.overlayRevealSeconds(status.overlayRevealSeconds)}
+            controlLayout="fill"
+            testID="live-status-reveal-seconds-row"
+          >
+            <SteppedSlider
+              options={revealSecondsOptions}
+              value={String(status.overlayRevealSeconds)}
+              onValueChange={setOverlayRevealSeconds}
+              disabled={!overlayAvailable || status.overlayReveal === "off"}
+              accessibilityLabel={strings.overlayRevealSecondsLabel}
+              testID="live-status-reveal-seconds-slider"
+            />
+          </SettingsRow>
           <SettingsSwitch
             label={strings.showInAppLabel}
             value={status.showInApp}

@@ -6,6 +6,7 @@ import io.github.kentlee86.floatingoverlay.android.EdgeStashPrefs
 import io.github.kentlee86.floatingoverlay.core.OverlayState
 import io.github.kentlee86.floatingoverlay.core.StashStyle
 import java.net.URI
+import sh.paseo.livestatus.overlay.RevealMode
 import sh.paseo.livestatus.push.WatchConfig
 
 /** JS 의 `LiveStatusConfig` 와 같은 값. 부팅 수신기·JS 없이 재생성된 서비스도 읽는다. */
@@ -18,6 +19,10 @@ data class LiveStatusConfig(
   val overlayOpacity: Int = 100,
   /** 가장자리 숨김 모양("peek" | "handle"). */
   val overlayStashStyle: String = StashStyle.PEEK.storageValue,
+  /** 숨긴 동안 내용이 바뀌면 잠깐 꺼내 보일 범위([RevealMode]). */
+  val overlayReveal: String = RevealMode.ALL.storageValue,
+  /** 잠깐 꺼내 보이는 시간(초). */
+  val overlayRevealSeconds: Int = 5,
 )
 
 /**
@@ -41,6 +46,7 @@ internal object LiveStatusPrefs {
   const val FILE = "paseo_live_status"
   private val CONFIG_KEYS = setOf("enabled", "overlay", "showInApp", "startOnBoot")
   private val OPACITY = 20..100
+  private val REVEAL_SECONDS = 1..60
   private val STASH_STYLES = setOf(StashStyle.PEEK.storageValue, StashStyle.HANDLE.storageValue)
   private val DEFAULTS = LiveStatusConfig(enabled = false, overlay = true, showInApp = false, startOnBoot = true)
 
@@ -57,6 +63,8 @@ internal object LiveStatusPrefs {
       overlayOpacity = sp.getInt("overlayOpacity", DEFAULTS.overlayOpacity).coerceIn(OPACITY),
       overlayStashStyle = sp.getString("overlayStashStyle", DEFAULTS.overlayStashStyle)
         ?.takeIf { it in STASH_STYLES } ?: DEFAULTS.overlayStashStyle,
+      overlayReveal = RevealMode.of(sp.getString("overlayReveal", null))?.storageValue ?: DEFAULTS.overlayReveal,
+      overlayRevealSeconds = sp.getInt("overlayRevealSeconds", DEFAULTS.overlayRevealSeconds).coerceIn(REVEAL_SECONDS),
     )
   }
 
@@ -69,6 +77,8 @@ internal object LiveStatusPrefs {
       if (k in CONFIG_KEYS && v is Boolean) e.putBoolean(k, v)
       if (k == "overlayOpacity" && v is Number && !v.toDouble().isNaN()) e.putInt(k, v.toInt().coerceIn(OPACITY))
       if (k == "overlayStashStyle" && v is String && v in STASH_STYLES) e.putString(k, v)
+      if (k == "overlayReveal" && v is String && RevealMode.of(v) != null) e.putString(k, v)
+      if (k == "overlayRevealSeconds" && v is Number && !v.toDouble().isNaN()) e.putInt(k, v.toInt().coerceIn(REVEAL_SECONDS))
     }
     e.commit()
   }

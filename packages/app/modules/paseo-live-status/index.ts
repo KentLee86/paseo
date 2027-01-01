@@ -11,6 +11,8 @@ export interface LiveStatusSyncTaskData {
 }
 
 export type OverlayStashStyle = "peek" | "handle";
+/** Which changes slide a stashed window out for a moment: any, decisions and finishes, or none. */
+export type OverlayReveal = "all" | "important" | "off";
 
 /** Stored in the native `paseo_live_status` preferences so boot and sticky restarts can read them without JS. */
 export interface LiveStatusConfig {
@@ -22,6 +24,9 @@ export interface LiveStatusConfig {
   overlayOpacity: number;
   /** Appearance while stashed at a screen edge. */
   overlayStashStyle: OverlayStashStyle;
+  overlayReveal: OverlayReveal;
+  /** How long a stashed window stays out after a change, 1 to 60 seconds. */
+  overlayRevealSeconds: number;
 }
 
 export interface LiveStatusStatus extends LiveStatusConfig {
