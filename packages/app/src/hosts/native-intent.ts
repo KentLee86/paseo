@@ -1,3 +1,4 @@
+import { isAndroidShareLink } from "@/sharing/android-share-model";
 import { isImportableConnectionLink } from "@/components/direct-connection-host";
 
 /**
@@ -12,7 +13,7 @@ export function redirectSystemPath({
   path: string;
   initial: boolean;
 }): string | null {
-  if (!isImportableConnectionLink(path)) return path;
+  if (!isImportableConnectionLink(path) && !isAndroidShareLink(path)) return path;
   // A launch needs somewhere to start; a running app stays where it is.
   return initial ? "/" : null;
 }
