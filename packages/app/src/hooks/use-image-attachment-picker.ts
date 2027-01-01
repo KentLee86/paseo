@@ -8,7 +8,7 @@ import {
   pickImagesWithDesktopDialog,
   type PickedImageAttachmentInput,
 } from "@/hooks/image-attachment-picker";
-import { isWeb } from "@/constants/platform";
+import { isAndroid, isWeb } from "@/constants/platform";
 import { takePhotoOrOfferSettings } from "@/hooks/take-photo";
 import { capturePhoto } from "@/photo-capture";
 import { confirmDialog } from "@/utils/confirm-dialog";
@@ -90,6 +90,7 @@ export function useImageAttachmentPicker(): UseImageAttachmentPickerResult {
         const result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ["images"] as ImagePicker.MediaType[],
           allowsMultipleSelection: true,
+          ...(isAndroid ? { paseoBatch: true } : {}),
           quality: 1,
         });
 

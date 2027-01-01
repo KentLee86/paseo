@@ -1,0 +1,48 @@
+diff --git a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ImagePickerOptions.kt b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ImagePickerOptions.kt
+--- a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ImagePickerOptions.kt
++++ b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/ImagePickerOptions.kt
+@@ -21,6 +21,9 @@
+ 
+   @Field
+   var allowsMultipleSelection: Boolean = false
++
++  @Field
++  var paseoBatch: Boolean = false
+ 
+   @Field
+   @FloatRange(from = 0.0, to = 1.0)
+diff --git a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/MediaHandler.kt b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/MediaHandler.kt
+--- a/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/MediaHandler.kt
++++ b/node_modules/expo-image-picker/android/src/main/java/expo/modules/imagepicker/MediaHandler.kt
+@@ -12,6 +12,12 @@
+ import expo.modules.imagepicker.exporters.RawImageExporter
+ import expo.modules.kotlin.providers.AppContextProvider
+ import java.io.File
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.async
++import kotlinx.coroutines.awaitAll
++import kotlinx.coroutines.coroutineScope
++import kotlinx.coroutines.sync.Semaphore
++import kotlinx.coroutines.sync.withPermit
+ 
+ internal class MediaHandler(
+   private val appContextProvider: AppContextProvider
+@@ -23,6 +29,18 @@
+     bareResult: MediaList,
+     options: ImagePickerOptions
+   ): ImagePickerResponse {
++    // Only raw stills: never parallelize full bitmap compression or Base64 conversion.
++    if (options.paseoBatch && bareResult.size > 1 && options.quality == ImagePickerConstants.MAXIMUM_QUALITY &&
++      !options.base64 && !options.exif && bareResult.all { it.first == MediaType.IMAGE }) {
++      val slots = Semaphore(2)
++      val images = coroutineScope {
++        bareResult.map { (_, uri) ->
++          async(Dispatchers.IO) { slots.withPermit { handleImage(uri, options) } }
++        }.awaitAll()
++      }
++      return ImagePickerResponse(canceled = false, assets = images)
++    }
++
+     val results = bareResult.map { (mediaType, uri) ->
+       when (mediaType) {
+         MediaType.VIDEO -> handleVideo(uri)

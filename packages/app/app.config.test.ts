@@ -659,7 +659,7 @@ describe("F-Droid shared-root Android autolinking", () => {
 
       const fdroidPkg = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8"));
       expect(fdroidPkg.expo?.autolinking?.android).toEqual({
-        buildFromSource: [".*"],
+        buildFromSource: ["expo-image-picker", ".*"],
         exclude: EXCLUDED_ANDROID_MODULES,
       });
       expect(fdroidPkg.expo?.autolinking?.nativeModulesDir).toBeUndefined();
@@ -679,7 +679,7 @@ describe("F-Droid shared-root Android autolinking", () => {
       for (const excluded of EXCLUDED_ANDROID_MODULES) {
         expect(fdroidModuleNames).not.toContain(excluded);
       }
-      expect(fdroidResolved.configuration?.buildFromSource).toEqual([".*"]);
+      expect(fdroidResolved.configuration?.buildFromSource).toEqual(["expo-image-picker", ".*"]);
 
       // Repeated F-Droid prebuild stays identical.
       const pkgAfterFirst = readFileSync(join(appDir, "package.json"), "utf8");
@@ -700,7 +700,7 @@ describe("F-Droid shared-root Android autolinking", () => {
     try {
       const originalPackageJson = readFileSync(join(appDir, "package.json"), "utf8");
       const baselineNormal = await resolveAndroidAutolinking(androidDir);
-      expect(baselineNormal.configuration?.buildFromSource).toBeUndefined();
+      expect(baselineNormal.configuration?.buildFromSource).toEqual(["expo-image-picker"]);
       expect(baselineNormal.modules.map((m) => m.packageName)).toEqual(
         expect.arrayContaining(["expo-camera", "expo-notifications"]),
       );
@@ -719,7 +719,7 @@ describe("F-Droid shared-root Android autolinking", () => {
       expect(afterNormal.modules.map((m) => m.packageName).sort()).toEqual(
         baselineNormal.modules.map((m) => m.packageName).sort(),
       );
-      expect(afterNormal.configuration?.buildFromSource).toBeUndefined();
+      expect(afterNormal.configuration?.buildFromSource).toEqual(["expo-image-picker"]);
 
       // Pre-existing autolinking settings (including buildFromSource or exclude) survive untouched.
       const customPkg = JSON.parse(originalPackageJson);
