@@ -49,6 +49,25 @@ export function CompactAttachments({
     () => (viewedImage ? { type: "attachment", metadata: viewedImage } : null),
     [viewedImage],
   );
+  const galleryImages = useMemo(
+    () =>
+      room === undefined
+        ? []
+        : entries.flatMap(({ open }) => (open?.type === "image" ? [open.metadata] : [])),
+    [room, entries],
+  );
+  const galleryIndex = galleryImages.findIndex((image) => image.id === viewedImage?.id);
+  const gallery = useMemo(
+    () =>
+      galleryIndex < 0
+        ? undefined
+        : {
+            index: galleryIndex,
+            count: galleryImages.length,
+            select: (index: number) => setViewedImage(galleryImages[index] ?? null),
+          },
+    [galleryImages, galleryIndex],
+  );
   const closeViewer = useCallback(() => setViewedImage(null), []);
   const lineRef = useRef<View>(null);
   // A chip with nothing to open still has its detail, such as a file's path, which it shows in
@@ -111,7 +130,7 @@ export function CompactAttachments({
         anchorRef={lineRef}
         placement={listPlacement}
       />
-      <AttachmentLightbox source={viewedImageSource} onClose={closeViewer} />
+      <AttachmentLightbox source={viewedImageSource} onClose={closeViewer} gallery={gallery} />
     </>
   );
 }
