@@ -34,6 +34,7 @@ import { openExternalUrl } from "@/utils/open-external-url";
 import type { MarkdownMatcherPattern } from "@/markdown-matchers/pattern";
 import { useOptionalToast } from "@/contexts/toast-context";
 import { AttachmentLightbox } from "@/components/attachment-lightbox";
+import { ChatImageRowContext } from "@/agent-stream/image-gallery/context";
 import type { Theme } from "@/styles/theme";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isWeb } from "@/constants/platform";
@@ -568,12 +569,21 @@ function MarkdownPartWithImages({
     imageOccurrence,
     { ephemeral: ephemeralOccurrence },
   );
+  const chatImage = useContext(ChatImageRowContext);
   const [gallery, setGallery] = useState<{ urls: readonly string[]; index: number } | null>(null);
   const selectImage = useStableEvent((index: number) => {
     setGallery((current) => (current === null ? null : { ...current, index }));
   });
   const pressImage = useStableEvent(({ url }: { url: string }) => {
     if (url === PENDING_MARKDOWN_IMAGE) return;
+    if (chatImage) {
+      chatImage.open({
+        cursor: chatImage.cursor,
+        identity: source.imageSources[url] ?? url,
+        preview: { type: "uri", uri: url },
+      });
+      return;
+    }
     const urls = source.readyImageUrls();
     const index = urls.indexOf(url);
     setGallery(index < 0 ? { urls: [url], index: 0 } : { urls, index });

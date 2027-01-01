@@ -17,6 +17,8 @@ export interface PaneCommands {
   setCurrentTabState: (state: JsonValue) => void;
   openFileInWorkspace: (request: WorkspaceFileOpenRequest) => void;
   openImportSheet: () => void;
+  openNewAgent?: () => void;
+  copyAgentId?: (agentId: string) => Promise<void>;
 }
 
 /**
@@ -100,6 +102,10 @@ export function usePaneContext(): PaneContextValue {
   const value = useContext(PaneContext);
   invariant(value, "PaneContext is required");
   return value;
+}
+
+export function useOptionalPaneContext(): PaneContextValue | null {
+  return useContext(PaneContext);
 }
 
 /** What the pane's tab shows. */

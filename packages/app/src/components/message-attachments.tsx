@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { ChatImageRowContext } from "@/agent-stream/image-gallery/context";
+import { useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -31,6 +32,7 @@ export function CompactMessageAttachments({
   room: MeasuredWidthReader;
 }) {
   const { t } = useTranslation();
+  const chatImage = useContext(ChatImageRowContext);
   const uploads = useMemo(() => images.filter(isDaemonUpload), [images]);
   const downloaded = useDaemonUploadedImages({ images: uploads, client, serverId });
   const entries = useMemo(() => {
@@ -39,13 +41,27 @@ export function CompactMessageAttachments({
     const untitled = t("composer.attachments.untitledImage");
     const imageEntries = images.map((image): AttachmentEntry => {
       const metadata = isDaemonUpload(image) ? (downloadedById.get(image.id) ?? null) : image;
+      const localOpen: AttachmentEntry["open"] = metadata ? { type: "image", metadata } : null;
       return imageEntry({
         key: `image:${image.id}`,
         metadata,
         fileName: image.fileName,
         mimeType: image.mimeType,
         untitled,
-        open: metadata ? { type: "image", metadata } : null,
+        open: chatImage
+          ? {
+              type: "call",
+              run: () =>
+                chatImage.open({
+                  cursor: chatImage.cursor,
+                  identity: image.id,
+                  label: image.fileName ?? undefined,
+                  preview: isDaemonUpload(image)
+                    ? { type: "upload", image, client, serverId }
+                    : { type: "attachment", metadata: image },
+                }),
+            }
+          : localOpen,
         openLabel,
         onRemove: null,
         removeLabel: "",
@@ -55,7 +71,7 @@ export function CompactMessageAttachments({
       sentAttachmentEntry(attachment, index, t),
     );
     return [...imageEntries, ...attachmentEntries];
-  }, [attachments, downloaded, images, t, uploads]);
+  }, [attachments, chatImage, client, downloaded, images, serverId, t, uploads]);
   return <CompactAttachments entries={entries} room={room} />;
 }
 
