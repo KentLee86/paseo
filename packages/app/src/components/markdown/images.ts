@@ -154,7 +154,7 @@ export function useResolvedMarkdownImages(
   /** Identity of this occurrence's image acquisitions. Defaults to context or one per call site. */
   occurrence?: string,
   options?: { ephemeral?: boolean },
-): ResolvedMarkdownSource {
+): ResolvedMarkdownSource & { readyImageUrls(): string[] } {
   const ownOccurrence = useId();
   const occurrenceContext = useMarkdownOccurrenceContext();
   const explicitOccurrence = occurrence ?? occurrenceContext.occurrenceKey;
@@ -318,6 +318,10 @@ export function useResolvedMarkdownImages(
     isBuiltInLink: prepared.isBuiltInLink,
     builtInLinkPattern: prepared.builtInLinkPattern,
     imageSources: Object.fromEntries([...resolved].map(([source, url]) => [url, source])),
+    readyImageUrls: () =>
+      displayUrls.filter(
+        (url, index): url is string => url !== undefined && statuses[index] === "ready",
+      ),
   };
 }
 
