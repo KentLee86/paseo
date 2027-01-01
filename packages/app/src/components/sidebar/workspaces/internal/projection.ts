@@ -49,6 +49,27 @@ import type {
   WorkspaceRef,
 } from "./types";
 
+function orderProjectRows(input: SidebarProjectionInput, groups: PinnedSidebarGroups) {
+  if (input.groupMode !== "project") return;
+  const entries = input.workspaceEntriesByKey;
+  groups.unpinnedProjects = groups.unpinnedProjects.map((project) => {
+    const pinned: SidebarWorkspacePlacement[] = [];
+    const rest: SidebarWorkspacePlacement[] = [];
+    for (const item of project.workspaces) {
+      (entries.get(item.workspaceKey)?.projectPinned ? pinned : rest).push(item);
+    }
+    pinned.sort((a, b) => {
+      const left = entries.get(a.workspaceKey)?.projectPinRank;
+      const right = entries.get(b.workspaceKey)?.projectPinRank;
+      if (left === undefined) return right === undefined ? 0 : 1;
+      if (right === undefined) return -1;
+      return left - right || (a.workspaceKey < b.workspaceKey ? -1 : 1);
+    });
+    if (!pinned.length) return project;
+    return { ...project, projectPinnedCount: pinned.length, workspaces: pinned.concat(rest) };
+  });
+}
+
 const UNGROUPED_GROUP_KEY = "all";
 /** The project-mode group of workspaces that belong to no project. Folds like any group. */
 export const NO_PROJECT_GROUP_KEY = "no-project";
@@ -82,6 +103,7 @@ function buildReuseIndex(previous: SidebarProjection | undefined): ProjectionReu
 
   const visit = (section: SidebarSection) => {
     sections.set(section.key, section);
+    if (section.projectPins) indexRowList(section.key, section.projectPins);
     if (section.rows) {
       switch (section.rows.kind) {
         case "all":
@@ -340,6 +362,7 @@ function reuseSection(reuse: ProjectionReuseIndex, next: SidebarSection): Sideba
     prev.orderKey === next.orderKey &&
     prev.expandKey === next.expandKey &&
     prev.header === header &&
+    areArraysShallowEqual(prev.projectPins ?? EMPTY_ROWS, next.projectPins ?? EMPTY_ROWS) &&
     prev.rows === rows &&
     prev.body === body &&
     prev.layout === next.layout &&
@@ -515,6 +538,7 @@ export function buildSidebarShortcutsProjection(
     keys: input.pinnedKeys,
     pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
   });
+  orderProjectRows(input, pinnedGroups);
   const dynamic = buildDynamicGrouping(input);
   const shortcuts = reuseShortcuts(
     previousShortcuts,
@@ -565,6 +589,7 @@ export function collectVisibleKeys(
 ): string[] {
   const keys: string[] = [];
   const visit = (section: SidebarSection) => {
+    for (const pin of section.projectPins ?? EMPTY_ROWS) keys.push(pin.key);
     const resolved = resolveSidebarGroupVisibility(section.rows, activeSelectionKey);
     if (resolved.leading) {
       keys.push(resolved.leading.key);
@@ -707,6 +732,7 @@ export function buildSidebarProjection(
     keys: input.pinnedKeys,
     pinnedWorkspaceOrder: input.pinnedWorkspaceOrder,
   });
+  orderProjectRows(input, pinnedGroups);
   const dynamic = buildDynamicGrouping(input);
   const shortcuts = reuseShortcuts(
     previous?.shortcuts,
@@ -1106,6 +1132,10 @@ function buildProjectModeBody(args: {
         }
       : null;
 
+    const pinCount = collapsed ? 0 : (project.projectPinnedCount ?? 0);
+    const projectPins = pinCount ? project.workspaces.slice(0, pinCount)
+      .map((item) => makeRowFromPlacement(projectKey, item, "none"))
+      .filter((row) => row !== null) : undefined;
     let projectRows: SectionRowVisibility | null = null;
     let body: readonly Block[] = EMPTY_BLOCKS;
     if (collapsed) {
@@ -1122,7 +1152,7 @@ function buildProjectModeBody(args: {
       });
     } else if (project.workspaces.length > 0) {
       projectRows = partitionSidebarGroupRows({
-        items: project.workspaces,
+        items: pinCount ? project.workspaces.slice(pinCount) : project.workspaces,
         collapsed: false,
         expanded: projectExpanded,
         policy: workspacePolicy,
@@ -1168,6 +1198,7 @@ function buildProjectModeBody(args: {
         testID: `sidebar-project-row-${project.viewKey}`,
         inlineChevronTestID: `sidebar-project-chevron-${project.viewKey}`,
       },
+      projectPins,
       rows: projectRows,
       body,
     });

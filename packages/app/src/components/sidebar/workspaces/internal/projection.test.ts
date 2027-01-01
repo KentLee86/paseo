@@ -1027,3 +1027,20 @@ describe("buildSidebarProjection (unified Phase 2 data model)", () => {
     });
   });
 });
+
+it("keeps project pins out of No project and the seven ordinary slots", () => {
+  const rows = Array.from({ length: 10 }, (_, i) => makeWorkspace(String(i)));
+  rows[8]!.entry.projectPinned = rows[9]!.entry.projectPinned = true;
+  rows[9]!.entry.projectPinRank = 1;
+  const lone = makeUnownedWorkspace("lone");
+  const input = baseInput({
+    projects: [makeProject(rows.map((row) => row.placement))],
+    unownedWorkspaces: [lone.placement],
+    workspaceEntriesByKey: new Map([...rows, lone].map(({ entry }) => [entry.workspaceKey, entry])),
+  });
+  const projection = buildSidebarProjection(input);
+  expect(collectVisibleKeys(projection.sections, null)).toEqual(
+    ["lone", "9", "8", "0", "1", "2", "3", "4", "5", "6"].map((id) => "srv:" + id),
+  );
+  expect(buildSidebarShortcutsProjection(input).shortcuts).toEqual(projection.shortcuts);
+});
