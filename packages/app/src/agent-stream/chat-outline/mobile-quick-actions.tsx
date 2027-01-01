@@ -5,7 +5,15 @@ import { useTranslation } from "react-i18next";
 import Plus from "lucide-react-native/icons/plus";
 import X from "lucide-react-native/icons/x";
 import { useOptionalToast } from "@/contexts/toast-context";
-import { arrows, directions, copyId, newAgent, chatActions } from "@/quick-actions/model";
+import {
+  arrows,
+  directions,
+  copyId,
+  newAgent,
+  chatActions,
+  bindingLabel,
+  insertPhraseAction,
+} from "@/quick-actions/model";
 import { useQuickBindings } from "@/quick-actions/preferences";
 import { useQuickCatalog } from "@/quick-actions/catalog";
 import { StyleSheet } from "react-native-unistyles";
@@ -95,6 +103,12 @@ export function MobileQuickActions({
     close();
     const id = bindings[selected];
     if (!id) return;
+    if (typeof id === "object") {
+      if (!actions.dispatch(insertPhraseAction, { index: directions.indexOf(selected) })) {
+        toast?.show(t("agentStream.quickDirections.unavailable"));
+      }
+      return;
+    }
     if (id === newAgent) {
       onOpenNewAgent();
       return;
@@ -140,7 +154,7 @@ export function MobileQuickActions({
   const entries: Entry[] = open
     ? directions.flatMap((dir) => {
         const id = bindings[dir];
-        return id ? [{ dir, label: describe(id).label }] : [];
+        return id ? [{ dir, label: bindingLabel(id, describe) }] : [];
       })
     : [];
   const cardBottom = bottom + lift + 55;
