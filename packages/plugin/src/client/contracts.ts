@@ -12,7 +12,10 @@ import type {
   PluginComposerItemContribution,
   PluginComposerSelector,
 } from "./composer.js";
-import type { PluginNewWorkspaceItemContribution } from "./new-workspace.js";
+import type {
+  PluginNewWorkspaceItemContribution,
+  PluginNewWorkspaceLaunchTargetContribution,
+} from "./new-workspace.js";
 import type {
   PluginRpcContract,
   PluginSubscribeOptions,
@@ -396,6 +399,9 @@ export interface PluginClientContext extends PluginCommandCapabilities, PluginCl
   addAttachmentSource(contribution: PluginAttachmentSourceContribution<PluginText>): PluginCleanup;
   addComposerItem(contribution: PluginComposerItemContribution): PluginCleanup;
   addNewWorkspaceItem(contribution: PluginNewWorkspaceItemContribution): PluginCleanup;
+  addNewWorkspaceLaunchTarget(
+    contribution: PluginNewWorkspaceLaunchTargetContribution<PluginText>,
+  ): PluginCleanup;
   addTheme(contribution: PluginThemeContribution<PluginText>): PluginCleanup;
   addFilePanel(contribution: PluginFilePanelContribution<PluginText>): PluginCleanup;
   addChatFooterItem(contribution: PluginChatFooterItemContribution): PluginCleanup;

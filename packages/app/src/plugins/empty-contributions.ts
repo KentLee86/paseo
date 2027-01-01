@@ -13,6 +13,7 @@ export function emptyPluginContributions(): Omit<EvaluatedPlugin, "id" | "cleanu
     composerItems: [],
     composerPillItems: [],
     newWorkspaceItems: [],
+    newWorkspaceLaunchTargets: [],
     workspacePanels: [],
     actions: [],
     keybindings: [],

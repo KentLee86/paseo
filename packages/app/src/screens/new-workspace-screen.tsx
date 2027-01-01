@@ -36,6 +36,8 @@ import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { resolveTerminalProfiles } from "@getpaseo/protocol/terminal-profiles";
 import type { TerminalProfile } from "@getpaseo/protocol/messages";
 import {
+  formatLaunchTarget,
+  isPluginLaunchTarget,
   parseLaunchTarget,
   resolveLaunchTarget,
   type LaunchTarget,
@@ -118,6 +120,8 @@ import {
 } from "./new-workspace-picker-state";
 import {
   PluginNewWorkspaceItems,
+  PluginNewWorkspaceLaunchTargetSlot,
+  usePluginNewWorkspaceLaunchTargets,
   type NewWorkspaceItemsScreen,
 } from "@/plugins/new-workspace-items";
 import {
@@ -960,13 +964,29 @@ export function NewWorkspaceScreen({
   // reads live from preferences so the async load can't race a frozen
   // initializer. Both go through `resolveLaunchTarget`, so a profile deleted
   // daemon-side falls back to chat rather than leaving a dead selection.
+  const pluginLaunchTargets = usePluginNewWorkspaceLaunchTargets(selectedServerId);
   const [manualLaunchTarget, setManualLaunchTarget] = useState<LaunchTarget | null>(() =>
     parseLaunchTarget(launch),
   );
   const launchTarget = useMemo(
-    () => resolveLaunchTarget(manualLaunchTarget ?? formPreferences.launchTarget, terminalProfiles),
-    [manualLaunchTarget, formPreferences.launchTarget, terminalProfiles],
+    () =>
+      resolveLaunchTarget(
+        manualLaunchTarget ?? formPreferences.launchTarget,
+        terminalProfiles,
+        pluginLaunchTargets,
+      ),
+    [manualLaunchTarget, formPreferences.launchTarget, pluginLaunchTargets, terminalProfiles],
   );
+  const activePluginLaunchTarget = useMemo(
+    () =>
+      isPluginLaunchTarget(launchTarget)
+        ? (pluginLaunchTargets.find(
+            (item) => item.pluginId === launchTarget.pluginId && item.id === launchTarget.targetId,
+          ) ?? null)
+        : null,
+    [launchTarget, pluginLaunchTargets],
+  );
+  const [pluginLaunchDetail, setPluginLaunchDetail] = useState<string | null>(null);
   const terminalDraft = useAgentInputDraft({
     draftKey: buildNewWorkspaceTerminalDraftKey(draftId),
   });
@@ -1148,7 +1168,11 @@ export function NewWorkspaceScreen({
     [checkoutStatus, selectedItem, workspaceStart],
   );
   const dictationTarget = useNewWorkspaceDictationTarget({
-    draftKeys: { chat: draftKey, terminal: buildNewWorkspaceTerminalDraftKey(draftId) },
+    draftKeys: {
+      chat: draftKey,
+      plugin: draftKey,
+      terminal: buildNewWorkspaceTerminalDraftKey(draftId),
+    },
     launchTarget,
     selectLaunchTarget: setManualLaunchTarget,
     currentRoute: {
@@ -1199,6 +1223,23 @@ export function NewWorkspaceScreen({
   const pluginScreen = useMemo<NewWorkspaceItemsScreen>(
     () => ({ project: pluginProject, isolation: effectiveIsolation, baseItem, locked: isPending }),
     [baseItem, effectiveIsolation, isPending, pluginProject],
+  );
+  const launchTargetKey = formatLaunchTarget(launchTarget);
+  useEffect(() => {
+    setPluginLaunchDetail(null);
+  }, [selectedServerId, pluginProject?.id, launchTargetKey]);
+  const launchTargetSlot = useMemo(
+    () =>
+      activePluginLaunchTarget ? (
+        <PluginNewWorkspaceLaunchTargetSlot
+          serverId={selectedServerId}
+          target={launchTarget}
+          screen={pluginScreen}
+          setup={setup}
+          onDetailChange={setPluginLaunchDetail}
+        />
+      ) : null,
+    [activePluginLaunchTarget, launchTarget, pluginScreen, selectedServerId, setup],
   );
 
   const handleSelectOption = useCallback(
@@ -1395,7 +1436,9 @@ export function NewWorkspaceScreen({
       try {
         setErrorMessage(null);
         await composerState?.persistFormPreferences();
-        await updateFormPreferences({ launchTarget });
+        if (!activePluginLaunchTarget || activePluginLaunchTarget.persist) {
+          await updateFormPreferences({ launchTarget });
+        }
         if (isEmptyWorkspaceSubmission(payload)) {
           setPendingAction("empty");
           let outcome: SubmitOutcome = "background";
@@ -1452,6 +1495,7 @@ export function NewWorkspaceScreen({
       }
     },
     [
+      activePluginLaunchTarget,
       composerState,
       draftContextScopeKey,
       creationIdentity,
@@ -1591,6 +1635,7 @@ export function NewWorkspaceScreen({
     pluginItems: (
       <PluginNewWorkspaceItems serverId={selectedServerId} screen={pluginScreen} setup={setup} />
     ),
+    launchTargetSlot,
     project: {
       anchorRef: projectPickerAnchorRef,
       open: openProjectPicker,
@@ -1656,6 +1701,8 @@ export function NewWorkspaceScreen({
       target: launchTarget,
       onChange: setManualLaunchTarget,
       profiles: terminalProfiles,
+      pluginTargets: pluginLaunchTargets,
+      pluginDetail: pluginLaunchDetail,
       disabled: isPending,
     },
   });

@@ -1,11 +1,21 @@
 import { Fragment, useMemo } from "react";
-import type { PluginHostProps } from "@getpaseo/plugin/client";
+import type {
+  PluginHostProps,
+  PluginIcon,
+  PluginNewWorkspaceLaunchTargetContribution,
+  PluginText,
+} from "@getpaseo/plugin/client";
 import { PluginNewWorkspaceProvider } from "@getpaseo/plugin/client/host";
 import { withUnistyles } from "react-native-unistyles";
 import {
   ComposerControlLockProvider,
   ComposerControlSurfaceProvider,
 } from "@/composer/agent-controls/composer-control";
+import {
+  isPluginLaunchTarget,
+  type LaunchTarget,
+  type PluginLaunchTargetRef,
+} from "@/new-workspace-launch/target";
 import type { PickerItem } from "@/screens/new-workspace-picker-item";
 import {
   useNewWorkspaceSetupState,
@@ -14,6 +24,7 @@ import {
 import { PluginItemList, pluginThemeMapping, usePluginItemHost } from "../item-host";
 import { PluginEnvironmentProvider } from "../popover";
 import { useInstalledPlugins } from "../registry";
+import { SurfaceErrorBoundary } from "../surface-error-boundary";
 import type { InstalledPlugin } from "../types";
 import { toPluginNewWorkspace } from "./model";
 
@@ -23,6 +34,49 @@ export interface NewWorkspaceItemsScreen {
   isolation: "local" | "worktree";
   baseItem: PickerItem | null;
   locked: boolean;
+}
+
+export interface PluginNewWorkspaceLaunchTargetOption extends PluginLaunchTargetRef {
+  readonly title: string;
+  readonly icon?: PluginIcon;
+  readonly description?: string;
+  readonly persist: boolean;
+}
+
+export function resolvePluginLaunchTargetOptions(
+  installed: readonly InstalledPlugin[],
+  serverId: string,
+): PluginNewWorkspaceLaunchTargetOption[] {
+  const options: PluginNewWorkspaceLaunchTargetOption[] = [];
+  for (const plugin of installed) {
+    if (plugin.serverId !== serverId || plugin.newWorkspaceLaunchTargets.length === 0) continue;
+    for (const target of plugin.newWorkspaceLaunchTargets) {
+      const title = plugin.i18n.resolve(target.title, plugin.locale);
+      const description =
+        target.description !== undefined
+          ? plugin.i18n.resolve(target.description, plugin.locale)
+          : undefined;
+      options.push({
+        pluginId: plugin.id,
+        id: target.id,
+        title,
+        ...(target.icon !== undefined ? { icon: target.icon } : {}),
+        ...(description ? { description } : {}),
+        persist: target.persist === true,
+      });
+    }
+  }
+  return options;
+}
+
+export function usePluginNewWorkspaceLaunchTargets(
+  serverId: string,
+): PluginNewWorkspaceLaunchTargetOption[] {
+  const installed = useInstalledPlugins();
+  return useMemo(
+    () => resolvePluginLaunchTargetOptions(installed, serverId),
+    [installed, serverId],
+  );
 }
 
 function useServerPlugins(serverId: string): InstalledPlugin[] {
@@ -111,3 +165,95 @@ function PluginNewWorkspaceItemsHost({
 }
 
 const ThemedPluginNewWorkspaceItems = withUnistyles(PluginNewWorkspaceItemsHost);
+
+/**
+ * Renders the active plugin-provided New workspace launch target configuration panel.
+ * Remounts when host, project, plugin, or target ID changes so stale selections never leak.
+ */
+export function PluginNewWorkspaceLaunchTargetSlot({
+  serverId,
+  target,
+  screen,
+  setup,
+  onDetailChange,
+}: {
+  serverId: string;
+  target: LaunchTarget;
+  screen: NewWorkspaceItemsScreen;
+  setup: NewWorkspaceSetup;
+  onDetailChange: (detail: string | null) => void;
+}) {
+  const installed = useInstalledPlugins();
+  if (!isPluginLaunchTarget(target)) return null;
+  const plugin = installed.find(
+    (item) => item.serverId === serverId && item.id === target.pluginId,
+  );
+  const contribution = plugin?.newWorkspaceLaunchTargets.find(
+    (item) => item.id === target.targetId,
+  );
+  if (!plugin || !contribution) return null;
+
+  return (
+    <ComposerControlSurfaceProvider value="field">
+      <ComposerControlLockProvider value={screen.locked}>
+        <ThemedPluginLaunchTargetHost
+          key={`${serverId}\n${screen.project?.id ?? ""}\n${target.pluginId}\n${target.targetId}`}
+          plugin={plugin}
+          contribution={contribution}
+          serverId={serverId}
+          screen={screen}
+          setup={setup}
+          onDetailChange={onDetailChange}
+          uniProps={pluginThemeMapping}
+        />
+      </ComposerControlLockProvider>
+    </ComposerControlSurfaceProvider>
+  );
+}
+
+function PluginLaunchTargetHost({
+  plugin,
+  contribution,
+  theme,
+  serverId,
+  screen,
+  setup,
+  onDetailChange,
+}: {
+  plugin: InstalledPlugin;
+  contribution: PluginNewWorkspaceLaunchTargetContribution<PluginText>;
+  theme: PluginHostProps["theme"];
+  serverId: string;
+  screen: NewWorkspaceItemsScreen;
+  setup: NewWorkspaceSetup;
+  onDetailChange: (detail: string | null) => void;
+}) {
+  const { environment, props } = usePluginItemHost(plugin, theme);
+  const { branch, metadata } = useNewWorkspaceSetupState(setup);
+  const projectId = screen.project?.id ?? null;
+  const commands = useMemo(
+    () => setup.commandsFor({ serverId, projectId }),
+    [setup, serverId, projectId],
+  );
+  const newWorkspace = useMemo(
+    () =>
+      toPluginNewWorkspace({
+        host: props.host,
+        view: { ...screen, branch, metadata },
+        commands,
+      }),
+    [branch, metadata, props.host, screen, commands],
+  );
+  const Component = contribution.Component;
+  return (
+    <PluginEnvironmentProvider environment={environment}>
+      <PluginNewWorkspaceProvider newWorkspace={newWorkspace}>
+        <SurfaceErrorBoundary installation={plugin} Surface={Component}>
+          <Component {...props} setDetail={onDetailChange} />
+        </SurfaceErrorBoundary>
+      </PluginNewWorkspaceProvider>
+    </PluginEnvironmentProvider>
+  );
+}
+
+const ThemedPluginLaunchTargetHost = withUnistyles(PluginLaunchTargetHost);

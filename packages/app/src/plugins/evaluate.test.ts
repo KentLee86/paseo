@@ -1750,3 +1750,63 @@ describe("code block renderer registration", () => {
     expect(plugin.codeBlockRenderers.map((renderer) => renderer.id)).toEqual(["table"]);
   });
 });
+
+describe("New workspace launch target registration (P071)", () => {
+  it("registers, defaults persist to false, deduplicates, validates, and removes idempotently", () => {
+    const plugin = evaluatePluginClientBundle(
+      "playbook-rooms",
+      bundle(`
+        function Target() { return null; }
+        globalThis.__removeLaunchTarget = plugin.addNewWorkspaceLaunchTarget({
+          id: "playbook",
+          title: "플레이북",
+          icon: "BookOpen",
+          description: "플레이북 지침·스킬로 채팅 시작",
+          Component: Target,
+        });
+      `),
+    );
+    expect(plugin.newWorkspaceLaunchTargets).toHaveLength(1);
+    expect(plugin.newWorkspaceLaunchTargets[0]).toMatchObject({
+      id: "playbook",
+      title: "플레이북",
+      icon: "BookOpen",
+      description: "플레이북 지침·스킬로 채팅 시작",
+      persist: false,
+    });
+    const remove = (globalThis as { __removeLaunchTarget?: () => void }).__removeLaunchTarget;
+    remove?.();
+    remove?.();
+    expect(plugin.newWorkspaceLaunchTargets).toEqual([]);
+
+    expect(() =>
+      evaluatePluginClientBundle(
+        "dup-target",
+        bundle(`
+          function Target() { return null; }
+          plugin.addNewWorkspaceLaunchTarget({ id: "playbook", title: "A", Component: Target });
+          plugin.addNewWorkspaceLaunchTarget({ id: "playbook", title: "B", Component: Target });
+        `),
+      ),
+    ).toThrow("Duplicate New workspace launch target: playbook");
+
+    expect(() =>
+      evaluatePluginClientBundle(
+        "bad-title",
+        bundle(`
+          function Target() { return null; }
+          plugin.addNewWorkspaceLaunchTarget({ id: "playbook", title: "   ", Component: Target });
+        `),
+      ),
+    ).toThrow();
+
+    expect(() =>
+      evaluatePluginClientBundle(
+        "bad-component",
+        bundle(`
+          plugin.addNewWorkspaceLaunchTarget({ id: "playbook", title: "A", Component: "nope" });
+        `),
+      ),
+    ).toThrow("New workspace launch target playbook is not a component");
+  });
+});
