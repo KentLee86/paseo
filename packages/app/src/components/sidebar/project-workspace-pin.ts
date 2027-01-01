@@ -1,11 +1,16 @@
 export const PROJECT_WORKSPACE_PIN_KEY = "paseo-patch.projectPinned";
 export const PROJECT_WORKSPACE_PIN_RANK_KEY = "paseo-patch.projectPinRank";
 
-const RANK_STEP = 1024;
+export const RANK_STEP = 1024;
 
 export interface RankedPin {
   workspaceKey: string;
   rank?: number;
+}
+
+export interface RankUpdate {
+  workspaceKey: string;
+  rank: number;
 }
 
 export function readProjectPinRank(value: unknown): number | undefined {
@@ -22,11 +27,47 @@ export function compareProjectPinOrder(left: RankedPin, right: RankedPin): numbe
   return left.workspaceKey < right.workspaceKey ? -1 : 1;
 }
 
+export function isRankSequenceOrdered(items: readonly RankedPin[]): boolean {
+  for (let i = 0; i < items.length; i += 1) {
+    const current = items[i]!;
+    if (current.rank === undefined) return false;
+    if (i === 0) continue;
+    const previous = items[i - 1]!;
+    if (previous.rank! > current.rank) return false;
+    if (previous.rank === current.rank && previous.workspaceKey >= current.workspaceKey) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function computeRankBetween(
+  low: number | undefined,
+  high: number | undefined,
+): number | undefined {
+  let candidate: number;
+  if (low === undefined) {
+    candidate = (high ?? RANK_STEP) - RANK_STEP;
+  } else if (high === undefined) {
+    candidate = low + RANK_STEP;
+  } else {
+    candidate = low + (high - low) / 2;
+  }
+  if (
+    readProjectPinRank(candidate) === undefined ||
+    (low !== undefined && !(candidate > low)) ||
+    (high !== undefined && !(candidate < high))
+  ) {
+    return undefined;
+  }
+  return candidate;
+}
+
 export function planProjectPinReorder(
   current: readonly RankedPin[],
   nextKeys: readonly string[],
   movedKey: string,
-): Array<{ workspaceKey: string; rank: number }> {
+): RankUpdate[] {
   const from = current.findIndex((pin) => pin.workspaceKey === movedKey);
   const to = nextKeys.indexOf(movedKey);
   if (from < 0 || to < 0 || from === to || current.length !== nextKeys.length) return [];
@@ -34,30 +75,47 @@ export function planProjectPinReorder(
   const remaining = current.filter((pin) => pin.workspaceKey !== movedKey);
   if (remaining.some((pin, i) => pin.workspaceKey !== nextKeys[i < to ? i : i + 1])) return [];
 
-  const left = remaining[to - 1];
-  const right = remaining[to];
-  if (current.every((pin) => pin.rank !== undefined)) {
-    const low = left?.rank;
-    const high = right?.rank;
-    let candidate: number;
-    if (low === undefined) {
-      candidate = (high ?? RANK_STEP) - RANK_STEP;
-    } else if (high === undefined) {
-      candidate = low + RANK_STEP;
+  const previous = new Map(current.map((pin) => [pin.workspaceKey, pin.rank]));
+  const firstUnranked = remaining.findIndex((pin) => pin.rank === undefined);
+  const rankedCount = firstUnranked < 0 ? remaining.length : firstUnranked;
+  const unrankedTailValid = remaining.slice(rankedCount).every((pin) => pin.rank === undefined);
+
+  if (rankedCount > 0 && unrankedTailValid && isRankSequenceOrdered(remaining.slice(0, rankedCount))) {
+    if (to <= rankedCount) {
+      const low = to > 0 ? remaining[to - 1]!.rank : undefined;
+      const high = to < rankedCount ? remaining[to]!.rank : undefined;
+      const candidate = computeRankBetween(low, high);
+      if (candidate !== undefined) {
+        return previous.get(movedKey) === candidate
+          ? []
+          : [{ workspaceKey: movedKey, rank: candidate }];
+      }
     } else {
-      candidate = low + (high - low) / 2;
-    }
-    if (
-      readProjectPinRank(candidate) !== undefined &&
-      (low === undefined || candidate > low) &&
-      (high === undefined || candidate < high)
-    ) {
-      return [{ workspaceKey: movedKey, rank: candidate }];
+      const low = remaining[rankedCount - 1]!.rank!;
+      const keysToRank = [
+        ...remaining.slice(rankedCount, to).map((pin) => pin.workspaceKey),
+        movedKey,
+      ];
+      const planned: RankUpdate[] = [];
+      let prevRank = low;
+      let valid = true;
+      for (const workspaceKey of keysToRank) {
+        const rank = prevRank + RANK_STEP;
+        if (readProjectPinRank(rank) === undefined || !(rank > prevRank)) {
+          valid = false;
+          break;
+        }
+        prevRank = rank;
+        if (previous.get(workspaceKey) !== rank) {
+          planned.push({ workspaceKey, rank });
+        }
+      }
+      if (valid) return planned;
     }
   }
+
   // Legacy pins have no rank. Rank the visible set when inserting between them or when
   // two neighbours have no representable space left between their ranks.
-  const previous = new Map(current.map((pin) => [pin.workspaceKey, pin.rank]));
   return nextKeys.flatMap((workspaceKey, i) => {
     const rank = (i + 1) * RANK_STEP;
     return previous.get(workspaceKey) === rank ? [] : [{ workspaceKey, rank }];

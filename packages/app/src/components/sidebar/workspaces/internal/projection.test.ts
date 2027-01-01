@@ -166,12 +166,19 @@ it("keeps project pins separate from global pins and No project across both proj
   input.workspaceEntriesByKey = entries;
   const projection = buildSidebarProjection(input);
   expect(collectVisibleKeys(projection.sections, null)).toEqual([
-    "srv:pinned", "srv:other", "srv:local", "srv:unpinned",
+    "srv:pinned",
+    "srv:other",
+    "srv:local",
+    "srv:unpinned",
   ]);
   expect(buildSidebarShortcutsProjection(input).shortcuts).toEqual(projection.shortcuts);
   entries.set(local.entry.workspaceKey, local.entry);
-  expect(collectVisibleKeys(buildSidebarProjection(input, projection).sections, null))
-    .toEqual(["srv:pinned", "srv:other", "srv:unpinned", "srv:local"]);
+  expect(collectVisibleKeys(buildSidebarProjection(input, projection).sections, null)).toEqual([
+    "srv:pinned",
+    "srv:other",
+    "srv:unpinned",
+    "srv:local",
+  ]);
 });
 
 function findSection(sections: readonly SidebarSection[], key: string): SidebarSection | undefined {
@@ -1046,4 +1053,41 @@ describe("buildSidebarProjection (unified Phase 2 data model)", () => {
       expect(secondProjection.sections).toBe(firstProjection.sections);
     });
   });
+});
+
+it("masks partial rank broadcasts in project rows and shortcuts, scoped to the host project", () => {
+  const items = [1, 2, 3, 4].map((n) => makeWorkspace(`w-${n}`));
+  const placements = items.map((x) => x.placement);
+  const entries = new Map(items.map((x) => [x.entry.workspaceKey, x.entry]));
+  const input = baseInput({
+    projects: [makeProject(placements)],
+    pinnedKeys: { pinnedWorkspaceKeys: [], pinnedAtByKey: {} },
+    workspaceEntriesByKey: entries,
+    workspaceSort: "manual",
+  });
+  const token = Symbol();
+  input.pendingWorkspaceOrderRanks = new Map(
+    ["srv:w-4", "srv:w-1", "srv:w-2", "srv:w-3"].map((key, rank) => [
+      key,
+      { projectId: "project", rank: (rank + 1) * 1024, token },
+    ]),
+  );
+  for (const [key, entry] of entries) {
+    entries.set(key, {
+      ...entry,
+      workspaceOrderRank: input.pendingWorkspaceOrderRanks.get(key)?.rank,
+    });
+    const projection = buildSidebarProjection(input);
+    expect(collectVisibleKeys(projection.sections, null)).toEqual([
+      "srv:w-4",
+      "srv:w-1",
+      "srv:w-2",
+      "srv:w-3",
+    ]);
+    expect(buildSidebarShortcutsProjection(input).shortcuts).toEqual(projection.shortcuts);
+  }
+  input.pendingWorkspaceOrderRanks = new Map([
+    ["srv:w-4", { projectId: "other", rank: 99999, token }],
+  ]);
+  expect(collectVisibleKeys(buildSidebarProjection(input).sections, null)[0]).toBe("srv:w-4");
 });
