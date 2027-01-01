@@ -49,6 +49,12 @@ vi.mock("react-native-unistyles", async () => {
 });
 
 const platform = vi.hoisted(() => ({ isWeb: true, isNative: false, isAndroid: false }));
+const gestureState = vi.hoisted(() => ({
+  panEnd: null as
+    | ((event: { translationX: number; translationY: number }, success: boolean) => void)
+    | null,
+  tapEnd: null as ((event: unknown, success: boolean) => void) | null,
+}));
 vi.mock("@/constants/platform", () => platform);
 
 vi.mock("react-i18next", async (importOriginal) => ({
@@ -77,6 +83,36 @@ vi.mock("@/window-layout", () => ({
 vi.mock("react-native-gesture-handler", () => ({
   GestureHandlerRootView: ({ children }: { children?: React.ReactNode }) =>
     React.createElement("div", { "data-testid": "gesture-handler-root" }, children),
+  GestureDetector: ({ children }: { children?: React.ReactNode }) => children,
+  Gesture: {
+    Pan() {
+      const chain = {
+        maxPointers: () => chain,
+        activeOffsetX: () => chain,
+        failOffsetY: () => chain,
+        runOnJS: () => chain,
+        onEnd(
+          cb: (event: { translationX: number; translationY: number }, success: boolean) => void,
+        ) {
+          gestureState.panEnd = cb;
+          return chain;
+        },
+      };
+      return chain;
+    },
+    Tap() {
+      const chain = {
+        numberOfTaps: () => chain,
+        runOnJS: () => chain,
+        onEnd(cb: (event: unknown, success: boolean) => void) {
+          gestureState.tapEnd = cb;
+          return chain;
+        },
+      };
+      return chain;
+    },
+    Exclusive: (...gestures: unknown[]) => gestures,
+  },
 }));
 
 vi.mock("@/components/zoomable-viewport/image", () => ({
@@ -401,6 +437,41 @@ describe("AttachmentLightbox", () => {
     expect(queryByTestId("attachment-lightbox-save-status")?.textContent).toBe(
       "Couldn't save image",
     );
+  });
+
+  it("allows horizontal swipe and tap-to-close on failed native lightbox images", () => {
+    const select = vi.fn();
+    const onClose = vi.fn();
+    gestureState.panEnd = null;
+    gestureState.tapEnd = null;
+    platform.isWeb = false;
+    try {
+      useAttachmentPreviewUrlMock.mockReturnValue({ status: "failed" });
+      render(
+        <AttachmentLightbox
+          source={attachmentSource}
+          onClose={onClose}
+          gallery={{ index: 1, count: 3, select }}
+        />,
+      );
+
+      expect(gestureState.panEnd).not.toBeNull();
+      expect(gestureState.tapEnd).not.toBeNull();
+
+      act(() => {
+        gestureState.panEnd?.({ translationX: -80, translationY: 5 }, true);
+        gestureState.panEnd?.({ translationX: 80, translationY: 5 }, true);
+        gestureState.panEnd?.({ translationX: 10, translationY: 80 }, true);
+      });
+      expect(select.mock.calls).toEqual([[2], [0]]);
+
+      act(() => {
+        gestureState.tapEnd?.({}, true);
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      platform.isWeb = true;
+    }
   });
 
   it("closes on Escape key on web", () => {

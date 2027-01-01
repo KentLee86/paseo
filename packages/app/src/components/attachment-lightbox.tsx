@@ -2,6 +2,7 @@ import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
 import { Modal } from "@/components/ui/modal";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { StyleSheet } from "react-native-unistyles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
@@ -18,6 +19,7 @@ import { ToolbarChrome, ToolbarPill } from "@/components/ui/toolbar-chrome";
 import { isWeb } from "@/constants/platform";
 import { SPACING } from "@/styles/theme";
 import { WindowChromeRootRegion } from "@/utils/desktop-window";
+import { resolveFitSwipeStep, type ViewportSize } from "@/components/zoomable-viewport/geometry";
 import { ZoomableImage } from "@/components/zoomable-viewport/image";
 import { useGlobalOverlayLayer } from "@/lib/overlay-root";
 import { WindowSafeArea } from "@/window-layout";
@@ -82,6 +84,95 @@ function LightboxDownloadButton({
     >
       <Download color="white" size={18} style={saving ? styles.unavailableButton : undefined} />
     </ToolbarButton>
+  );
+}
+
+function useFallbackStageGesture(
+  enabled: boolean,
+  onStep: (direction: -1 | 1) => void,
+  onClose: () => void,
+) {
+  return useMemo(() => {
+    if (!enabled || !Gesture?.Pan || !Gesture?.Tap || !Gesture?.Exclusive) return null;
+    const pan = Gesture.Pan()
+      .maxPointers(1)
+      .activeOffsetX([-16, 16])
+      .failOffsetY([-24, 24])
+      .runOnJS(true)
+      .onEnd((event, success) => {
+        if (!success) return;
+        const direction = resolveFitSwipeStep({ x: event.translationX, y: event.translationY });
+        if (direction !== null) onStep(direction);
+      });
+    const tap = Gesture.Tap()
+      .numberOfTaps(1)
+      .runOnJS(true)
+      .onEnd((_event, success) => {
+        if (success) onClose();
+      });
+    return Gesture.Exclusive(pan, tap);
+  }, [enabled, onClose, onStep]);
+}
+
+function LightboxStage({
+  failed,
+  url,
+  selectionKey,
+  index,
+  count,
+  contentSize,
+  accessibilityLabel,
+  errorText,
+  onError,
+  onClose,
+  onStep,
+}: {
+  failed: boolean;
+  url: string | null;
+  selectionKey?: string;
+  index: number;
+  count: number;
+  contentSize?: ViewportSize;
+  accessibilityLabel: string;
+  errorText: string;
+  onError: () => void;
+  onClose: () => void;
+  onStep: (direction: -1 | 1) => void;
+}) {
+  const fallbackSwipeGesture = useFallbackStageGesture(
+    !isWeb && count > 1 && (failed || !url),
+    onStep,
+    onClose,
+  );
+  const stageContent = (
+    <View
+      collapsable={fallbackSwipeGesture ? false : undefined}
+      style={styles.imageStage}
+      testID="attachment-lightbox-stage"
+    >
+      {failed ? <Text style={styles.errorText}>{errorText}</Text> : null}
+      {!failed && url ? (
+        <ZoomableImage
+          key={selectionKey ?? index}
+          accessibilityLabel={accessibilityLabel}
+          contentSize={contentSize}
+          fit={LIGHTBOX_FIT}
+          minScale={0.25}
+          panMode="free"
+          onError={onError}
+          onPressOutsideContent={onClose}
+          onFitSwipe={count > 1 ? onStep : undefined}
+          style={styles.imageViewport}
+          testID="attachment-lightbox"
+          uri={url}
+        />
+      ) : null}
+    </View>
+  );
+  return fallbackSwipeGesture ? (
+    <GestureDetector gesture={fallbackSwipeGesture}>{stageContent}</GestureDetector>
+  ) : (
+    stageContent
   );
 }
 
@@ -202,27 +293,19 @@ export function AttachmentLightbox({
   }
 
   const imageStage = (
-    <View style={styles.imageStage} testID="attachment-lightbox-stage">
-      {failed ? (
-        <Text style={styles.errorText}>{t("message.attachments.imageLoadFailed")}</Text>
-      ) : null}
-      {!failed && url ? (
-        <ZoomableImage
-          key={selectionKey ?? index}
-          accessibilityLabel={t("composer.attachments.openImage")}
-          contentSize={contentSize}
-          fit={LIGHTBOX_FIT}
-          minScale={0.25}
-          panMode="free"
-          onError={handleImageError}
-          onPressOutsideContent={onClose}
-          onFitSwipe={count > 1 ? step : undefined}
-          style={styles.imageViewport}
-          testID="attachment-lightbox"
-          uri={url}
-        />
-      ) : null}
-    </View>
+    <LightboxStage
+      failed={failed}
+      url={url}
+      selectionKey={selectionKey}
+      index={index}
+      count={count}
+      contentSize={contentSize}
+      accessibilityLabel={t("composer.attachments.openImage")}
+      errorText={t("message.attachments.imageLoadFailed")}
+      onError={handleImageError}
+      onClose={onClose}
+      onStep={step}
+    />
   );
 
   return (
