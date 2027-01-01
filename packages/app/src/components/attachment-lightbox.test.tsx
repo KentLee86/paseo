@@ -8,7 +8,7 @@ import type { AttachmentPreviewUrl } from "@/attachments/use-attachment-preview-
 import { CoreRegistriesProvider } from "@/core-actions/testing";
 import { AttachmentLightbox, type ImageLightboxSource } from "./attachment-lightbox";
 
-const { imageMetadata, useAttachmentPreviewUrlMock } = vi.hoisted(() => {
+const { imageMetadata, useAttachmentPreviewUrlMock, saveLightboxImageMock } = vi.hoisted(() => {
   const hoistedImageMetadata: AttachmentMetadata = {
     id: "img-1",
     mimeType: "image/png",
@@ -24,6 +24,11 @@ const { imageMetadata, useAttachmentPreviewUrlMock } = vi.hoisted(() => {
     useAttachmentPreviewUrlMock: vi.fn<
       (metadata: AttachmentMetadata | null) => AttachmentPreviewUrl
     >(() => ({ status: "ready", url: "blob:preview" })),
+    saveLightboxImageMock: vi.fn(async () => ({
+      savedTo: "gallery" as const,
+      location: "content://media/external/images/media/1",
+      fileName: "img-1.png",
+    })),
   };
 });
 const attachmentSource: ImageLightboxSource = { type: "attachment", metadata: imageMetadata };
@@ -53,6 +58,9 @@ vi.mock("react-i18next", async (importOriginal) => ({
       ({
         "message.attachments.closeImage": "Close image",
         "message.attachments.dismissImage": "Dismiss image",
+        "message.attachments.downloadImage": "Download image",
+        "message.attachments.imageSaved": "Saved to gallery",
+        "message.attachments.imageDownloadFailed": "Couldn't save image",
         "message.attachments.imageLoadFailed": "Couldn't load image",
       })[key] ?? key,
   }),
@@ -135,6 +143,10 @@ vi.mock("@/attachments/service", () => ({
   persistAttachmentFromBytes: vi.fn(),
 }));
 
+vi.mock("@/attachments/save-lightbox-image", () => ({
+  saveLightboxImage: saveLightboxImageMock,
+}));
+
 const gallery = { index: 0, count: 2, select: vi.fn() };
 const filmstripContent = <div data-testid="test-filmstrip" />;
 
@@ -157,6 +169,12 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   useAttachmentPreviewUrlMock.mockReturnValue({ status: "ready", url: "blob:preview" });
+  saveLightboxImageMock.mockReset();
+  saveLightboxImageMock.mockResolvedValue({
+    savedTo: "gallery",
+    location: "content://media/external/images/media/1",
+    fileName: "img-1.png",
+  });
 });
 
 afterEach(() => {
@@ -349,6 +367,40 @@ describe("AttachmentLightbox", () => {
 
     expect(queryByTestId("attachment-lightbox-image")).toBeNull();
     expect(document.body.textContent ?? "").not.toContain("Couldn't load image");
+  });
+
+  it("shows download button only when ready and displays saved/failed status badges", async () => {
+    useAttachmentPreviewUrlMock.mockReturnValue({ status: "loading" });
+    render(<AttachmentLightbox source={attachmentSource} onClose={vi.fn()} />);
+    expect(queryByTestId("attachment-lightbox-download")).toBeNull();
+
+    useAttachmentPreviewUrlMock.mockReturnValue({ status: "failed" });
+    render(<AttachmentLightbox source={attachmentSource} onClose={vi.fn()} />);
+    expect(queryByTestId("attachment-lightbox-download")).toBeNull();
+
+    useAttachmentPreviewUrlMock.mockReturnValue({ status: "ready", url: "blob:preview" });
+    render(<AttachmentLightbox source={attachmentSource} onClose={vi.fn()} />);
+    const button = queryByTestId("attachment-lightbox-download");
+    expect(button).not.toBeNull();
+
+    await act(async () => {
+      click(button!);
+      await Promise.resolve();
+    });
+    expect(saveLightboxImageMock).toHaveBeenCalledWith({
+      attachment: imageMetadata,
+      uri: "blob:preview",
+    });
+    expect(queryByTestId("attachment-lightbox-save-status")?.textContent).toBe("Saved to gallery");
+
+    saveLightboxImageMock.mockRejectedValueOnce(new Error("disk full"));
+    await act(async () => {
+      click(queryByTestId("attachment-lightbox-download")!);
+      await Promise.resolve();
+    });
+    expect(queryByTestId("attachment-lightbox-save-status")?.textContent).toBe(
+      "Couldn't save image",
+    );
   });
 
   it("closes on Escape key on web", () => {

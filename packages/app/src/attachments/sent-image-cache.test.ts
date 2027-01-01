@@ -57,7 +57,7 @@ it("pins the file sent to this server only after a successful upload", async () 
     fileName: "photo.jpg",
     mimeType: "image/jpeg",
   });
-  expect(pin).toHaveBeenCalledWith("daemon-upload-qa-upload");
+  expect(pin).toHaveBeenCalledWith("daemon-upload-qa-upload", 2);
   save.mockRejectedValueOnce(new Error("cache full"));
   await expect(prepareImageAttachmentsForSend({ client, images })).resolves.toMatchObject({
     attachments: [{ role: "image", id: "upload" }],
