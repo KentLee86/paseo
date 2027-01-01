@@ -113,6 +113,29 @@ export function AttachmentLightbox({
     return null;
   }
 
+  const imageStage = (
+    <View style={styles.imageStage} testID="attachment-lightbox-stage">
+      {failed ? (
+        <Text style={styles.errorText}>{t("message.attachments.imageLoadFailed")}</Text>
+      ) : null}
+      {!failed && url ? (
+        <ZoomableImage
+          key={selectionKey ?? index}
+          accessibilityLabel={t("composer.attachments.openImage")}
+          contentSize={contentSize}
+          fit={LIGHTBOX_FIT}
+          minScale={0.25}
+          onError={handleImageError}
+          onPressOutsideContent={onClose}
+          onFitSwipe={count > 1 ? step : undefined}
+          style={styles.imageViewport}
+          testID="attachment-lightbox"
+          uri={url}
+        />
+      ) : null}
+    </View>
+  );
+
   return (
     <Modal transparent animationType="fade" statusBarTranslucent visible onRequestClose={onClose}>
       <View style={styles.root}>
@@ -130,40 +153,9 @@ export function AttachmentLightbox({
                 style={styles.backdrop}
               />
               <LightboxImageArea closeLabel={t("message.attachments.closeImage")} onClose={onClose}>
-                {failed ? (
-                  <Text style={styles.errorText}>{t("message.attachments.imageLoadFailed")}</Text>
-                ) : null}
-                {!url || failed ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t("message.attachments.closeImage")}
-                    onPress={onClose}
-                    style={[styles.galleryButton, styles.closeUnavailable]}
-                    testID="attachment-lightbox-close-unavailable"
-                  >
-                    <X color="white" size={24} />
-                  </Pressable>
-                ) : null}
-                {!failed && url ? (
-                  <ZoomableImage
-                    key={selectionKey ?? index}
-                    accessibilityLabel={t("composer.attachments.openImage")}
-                    contentSize={contentSize}
-                    fit={LIGHTBOX_FIT}
-                    onError={handleImageError}
-                    onPressOutsideContent={onClose}
-                    onFitSwipe={count > 1 ? step : undefined}
-                    style={styles.imageViewport}
-                    testID="attachment-lightbox"
-                    uri={url}
-                  />
-                ) : null}
-                {filmstrip}
+                {imageStage}
                 {count > 1 ? (
-                  <View
-                    pointerEvents="box-none"
-                    style={[styles.galleryControls, filmstrip ? styles.aboveFilmstrip : undefined]}
-                  >
+                  <View pointerEvents="box-none" style={styles.galleryControls}>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={t("message.attachments.previousImage")}
@@ -191,6 +183,7 @@ export function AttachmentLightbox({
                     </Pressable>
                   </View>
                 ) : null}
+                {filmstrip}
               </LightboxImageArea>
             </View>
           </WindowChromeRootRegion>
@@ -266,20 +259,26 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  imageStage: {
+    flex: 1,
+    minHeight: 0,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
   imageViewport: {
     flex: 1,
     width: "100%",
     alignSelf: "center",
   },
   galleryControls: {
-    position: "absolute",
-    bottom: 68,
+    flexShrink: 0,
+    paddingVertical: theme.spacing[2],
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[2],
   },
-  aboveFilmstrip: { bottom: 88 },
-  closeUnavailable: { position: "absolute", right: 8, top: 8 },
   galleryButton: {
     width: 44,
     height: 44,

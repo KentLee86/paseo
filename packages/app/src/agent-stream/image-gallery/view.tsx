@@ -124,6 +124,7 @@ export function ChatImageGallery({ client, agentId, serverId, workspaceRoot, ope
             ref={strip}
             testID="chat-image-filmstrip"
             horizontal
+            style={styles.thumbnailList}
             data={items}
             extraData={selectedKey}
             keyExtractor={(entry) => entry.key}
@@ -170,7 +171,14 @@ function Thumbnail({ image, index, selected, onPress }: { image: GalleryImage; i
 }
 
 const styles = StyleSheet.create(() => ({
-  strip: { position: "absolute", left: 0, right: 0, bottom: 8, backgroundColor: "rgba(0,0,0,0.82)", paddingVertical: 6 },
+  strip: {
+    flexShrink: 0,
+    width: "100%",
+    marginBottom: 8,
+    backgroundColor: "rgba(0,0,0,0.82)",
+    paddingVertical: 6,
+  },
+  thumbnailList: { height: 52, flexGrow: 0 },
   status: { color: "white", textAlign: "center" },
   thumbSlot: { width: THUMB_STEP, alignItems: "center", justifyContent: "center" },
   thumbnail: {
