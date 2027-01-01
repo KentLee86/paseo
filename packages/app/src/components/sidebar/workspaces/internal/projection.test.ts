@@ -154,6 +154,26 @@ function baseInput(overrides: Partial<ProjectionInput> = {}): ProjectionInput {
   };
 }
 
+it("keeps project pins separate from global pins and No project across both projections", () => {
+  const input = baseInput();
+  const local = makeWorkspace("local");
+  const other = makeUnownedWorkspace("other");
+  input.projects[0]!.workspaces.push(local.placement);
+  input.unownedWorkspaces.push(other.placement);
+  const entries = new Map(input.workspaceEntriesByKey);
+  entries.set(local.entry.workspaceKey, { ...local.entry, projectPinned: true });
+  entries.set(other.entry.workspaceKey, { ...other.entry, projectPinned: true });
+  input.workspaceEntriesByKey = entries;
+  const projection = buildSidebarProjection(input);
+  expect(collectVisibleKeys(projection.sections, null)).toEqual([
+    "srv:pinned", "srv:other", "srv:local", "srv:unpinned",
+  ]);
+  expect(buildSidebarShortcutsProjection(input).shortcuts).toEqual(projection.shortcuts);
+  entries.set(local.entry.workspaceKey, local.entry);
+  expect(collectVisibleKeys(buildSidebarProjection(input, projection).sections, null))
+    .toEqual(["srv:pinned", "srv:other", "srv:unpinned", "srv:local"]);
+});
+
 function findSection(sections: readonly SidebarSection[], key: string): SidebarSection | undefined {
   for (const section of sections) {
     if (section.key === key) return section;
