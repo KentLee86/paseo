@@ -111,3 +111,8 @@ export function recentMessageTime(snippets: Snippets | undefined, now = new Date
 export function recentPreviewRadius(space: number, fontScale: number) {
   return space >= 440 * Math.max(1, fontScale) ? 1 : 0;
 }
+
+// Recent chats moves up first as the pane narrows. Allow a full button plus an 8dp gap.
+export function chatTailClearance(existing: number, bottom: number, width: number) {
+  return Math.max(existing, bottom + recentPosition(width).lift + 46 + 8);
+}

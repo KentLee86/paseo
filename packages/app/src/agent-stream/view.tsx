@@ -92,6 +92,7 @@ import { getInitialEndPinMode } from "./native-end-pin";
 import { type StreamSegmentRenderers, type StreamViewportHandle } from "./strategy";
 import { renderStreamRow, type RenderStreamItem } from "./stream-row";
 import { type NearBottom, useIsNearBottom, useNearBottom } from "./near-bottom";
+import { chatTailClearance } from "@/quick-actions/recent-model";
 import { ChatOutlineRail } from "@/agent-stream/chat-outline/rail";
 import { useChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
 import { ChatImageRowContext, type OpenChatImage } from "./image-gallery/context";
@@ -1330,6 +1331,12 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
 
     const emptyStateStyle = useMemo(() => [stylesheet.emptyState, stylesheet.contentWrapper], []);
     const scrollToBottomOffset = resolveBottomOverlayControlOffset(bottomOverlayControlClearance);
+    const [controlsWidth, setControlsWidth] = useState(0);
+    const hasBottomControls =
+      Platform.OS === "android" && isActive && !historyPagination && !!bottomOverlayControlClearance;
+    const tailClearance = hasBottomControls
+      ? chatTailClearance(bottomOverlayTailClearance, scrollToBottomOffset, controlsWidth)
+      : bottomOverlayTailClearance;
     const listEmptyComponent = useMemo(
       () =>
         renderListEmptyComponent({
@@ -1422,7 +1429,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     );
     // Padding under the content, not a footer row: an idle chat then has no footer to lay out.
     const bottomOverlayInset = resolveBottomOverlayTailInset({
-      requiredTailClearance: bottomOverlayTailClearance,
+      requiredTailClearance: tailClearance,
       existingTailSpacing:
         auxiliary.turnFooter && !auxiliary.pendingPermissions ? TURN_FOOTER_BOTTOM_SPACING : 0,
     });
@@ -1531,6 +1538,13 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                   </UserMessageExpansionContext.Provider>
                 </ToolCallExpansionContext.Provider>
               </MessageOuterSpacingProvider>
+              {hasBottomControls ? (
+                <View
+                  pointerEvents="none"
+                  style={{ position: "absolute", left: 0, right: 0, height: 1 }}
+                  onLayout={(event) => setControlsWidth(event.nativeEvent.layout.width)}
+                />
+              ) : null}
               <OutlineOverlay
                 native={showNativeControls(showNativeOutline, isActive, Boolean(historyPagination))}
                 inset={outlineInset}
