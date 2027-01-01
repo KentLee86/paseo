@@ -82,16 +82,42 @@ describe("Android app config", () => {
     30_000,
   );
 
-  it("registers the main activity for Android single and multiple shares", async () => {
-    const manifest = await resolveAndroidManifest();
-    const activity = manifest.application[0].activity.find(
-      (entry: ManifestEntry) => entry.$["android:name"] === ".MainActivity",
-    );
-    const filters = activity["intent-filter"] as {
-      action?: ManifestEntry[];
-      category?: ManifestEntry[];
-      data?: ManifestEntry[];
+  it("registers a dedicated ShareReceiverActivity for Android single and multiple shares", async () => {
+    const androidMods = await resolveAndroidMods();
+    const manifest = androidMods.manifest.manifest;
+    const strings = (androidMods.strings?.resources?.string ?? []) as {
+      $: { name: string };
+      _: string;
     }[];
+    expect(strings.find((entry) => entry.$.name === "share_into_scheme")?._).toBe("paseo");
+
+    const activities = manifest.application[0].activity as {
+      $: Record<string, string>;
+      "intent-filter"?: {
+        action?: ManifestEntry[];
+        category?: ManifestEntry[];
+        data?: ManifestEntry[];
+      }[];
+    }[];
+    const mainActivity = activities.find((entry) => entry.$["android:name"] === ".MainActivity");
+    const mainActions = (mainActivity?.["intent-filter"] ?? []).flatMap((filter) =>
+      (filter.action ?? []).map((entry) => entry.$["android:name"]),
+    );
+    expect(mainActions).not.toContain("android.intent.action.SEND");
+    expect(mainActions).not.toContain("android.intent.action.SEND_MULTIPLE");
+
+    const shareActivity = activities.find(
+      (entry) => entry.$["android:name"] === ".ShareReceiverActivity",
+    );
+    expect(shareActivity).toBeDefined();
+    expect(shareActivity?.$).toMatchObject({
+      "android:exported": "true",
+      "android:noHistory": "true",
+      "android:excludeFromRecents": "true",
+      "android:taskAffinity": "",
+      "android:finishOnTaskLaunch": "true",
+    });
+    const filters = shareActivity?.["intent-filter"] ?? [];
     for (const action of ["SEND", "SEND_MULTIPLE"]) {
       expect(
         filters.find((filter) =>
@@ -105,6 +131,88 @@ describe("Android app config", () => {
       });
     }
   }, 30_000);
+
+  it("keeps share receiver manifest transform idempotent and rejects missing filters", () => {
+    const {
+      configureAndroidShareReceiverManifest,
+      renderShareReceiverActivitySource,
+    } = require("./plugins/with-android-share-receiver-activity");
+
+    const sample = {
+      manifest: {
+        application: [
+          {
+            activity: [
+              {
+                $: { "android:name": ".MainActivity", "android:launchMode": "singleTask" },
+                "intent-filter": [
+                  {
+                    action: [{ $: { "android:name": "android.intent.action.MAIN" } }],
+                    category: [{ $: { "android:name": "android.intent.category.LAUNCHER" } }],
+                  },
+                  {
+                    $: { "android:autoVerify": "false", "expo-sharing-intent-filters": "true" },
+                    action: [{ $: { "android:name": "android.intent.action.SEND" } }],
+                    category: [{ $: { "android:name": "android.intent.category.DEFAULT" } }],
+                    data: [{ $: { "android:mimeType": "*/*" } }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const firstPass = configureAndroidShareReceiverManifest(sample);
+    const secondPass = configureAndroidShareReceiverManifest(firstPass);
+    expect(secondPass.manifest.application[0].activity).toHaveLength(2);
+    expect(secondPass.manifest.application[0].activity[1]["intent-filter"]).toHaveLength(1);
+    expect(
+      secondPass.manifest.application[0].activity[1]["intent-filter"][0].$?.[
+        "expo-sharing-intent-filters"
+      ],
+    ).toBeUndefined();
+
+    expect(() =>
+      configureAndroidShareReceiverManifest({
+        manifest: { application: [{ activity: [] }] },
+      }),
+    ).toThrow("could not find .MainActivity");
+
+    expect(() =>
+      configureAndroidShareReceiverManifest({
+        manifest: {
+          application: [
+            {
+              activity: [
+                {
+                  $: { "android:name": ".MainActivity" },
+                  "intent-filter": [
+                    { action: [{ $: { "android:name": "android.intent.action.MAIN" } }] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ).toThrow("expected expo-sharing SEND/SEND_MULTIPLE filters");
+
+    const ktSource = renderShareReceiverActivitySource("sh.paseo");
+    expect(ktSource).toContain("package sh.paseo");
+    expect(ktSource).toContain("class ShareReceiverActivity : Activity()");
+    expect(ktSource).toContain("Intent.FLAG_ACTIVITY_NEW_TASK");
+    expect(ktSource).toContain("Intent.FLAG_ACTIVITY_CLEAR_TOP");
+    expect(ktSource).toContain("Intent.FLAG_ACTIVITY_SINGLE_TOP");
+    expect(ktSource).toContain("Intent.FLAG_GRANT_READ_URI_PERMISSION");
+    expect(ktSource).toContain("ContentResolver.SCHEME_CONTENT");
+    expect(ktSource).toContain("catch (error: SecurityException)");
+    expect(ktSource).not.toContain("FLAG_ACTIVITY_FORWARD_RESULT");
+    expect(() => renderShareReceiverActivitySource("invalid")).toThrow(
+      "Invalid Android package name",
+    );
+  });
 
   // Without it, a dark device paints AppCompat's #303030 between the splash and the first screen.
   it("paints the app window in the splash colour", async () => {
