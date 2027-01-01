@@ -1347,6 +1347,7 @@ function ComposerContentImpl({
     },
     [boundInput, onChangeText, textSource],
   );
+  const submitUserInput = useCallback(() => messageInputRef.current?.submit() ?? false, []);
   const isInputLive = useIsInputLive(messageInputRef);
   const isPanelActive = useRetainedPanelActive();
   const { isActiveComposer, reportInputFocus } = useComposerKeyboardScope();
@@ -1395,6 +1396,7 @@ function ComposerContentImpl({
       textSource,
       setText: replaceUserInput,
       insertText: insertUserInput,
+      submit: submitUserInput,
       attachments,
       changeAttachments: setSelectedAttachments,
     }),
@@ -1407,6 +1409,7 @@ function ComposerContentImpl({
       isInputRevealed,
       replaceUserInput,
       setSelectedAttachments,
+      submitUserInput,
       takeInputFocus,
       textSource,
     ],

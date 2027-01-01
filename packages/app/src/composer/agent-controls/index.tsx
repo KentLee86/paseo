@@ -2243,6 +2243,7 @@ export const AgentControls = memo(function AgentControls({
             isLive: composerInput.isLive,
             setText: composerInput.setText,
             insertText: composerInput.insertText,
+            submit: composerInput.submit,
             isRevealed: composerInput.isRevealed,
             focus: composerInput.focus,
           })

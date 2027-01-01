@@ -121,6 +121,7 @@ import {
   resolveVoiceTooltipText,
 } from "./labels";
 import {
+  canSubmitInput,
   applyDictationTranscript,
   computeCanStartDictation,
   resolveAlternateSendAction,
@@ -254,6 +255,8 @@ export interface MessageInputRef {
   replaceText: (text: string, selection?: PromptSelection, options?: PromptReplaceOptions) => void;
   /** Clamped to the text the input holds. */
   setSelection: (selection: PromptSelection) => void;
+  /** Presses the send button. False, sending nothing, while the button could not send. */
+  submit: () => boolean;
   runKeyboardAction: (action: MessageInputKeyboardActionKind) => boolean;
 }
 
@@ -1496,6 +1499,24 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         const clamped = resolveRetainedSelection(selection, text.length);
         selectionRef.current = clamped;
         textInputRef.current?.setSelection(clamped);
+      },
+      submit: () => {
+        const sendable = canSubmitInput({
+          chat: inputMode === "chat",
+          hasContent: hasSendableComposerContent({
+            hasText: (textInputRef.current?.getText() ?? valueRef.current).trim() !== "",
+            attachments,
+            hasExternalContent,
+          }),
+          allowEmptySubmit,
+          readOnly,
+          disabled,
+          isSubmitDisabled,
+          isSubmitLoading,
+          showOverlay,
+        });
+        if (sendable) handleDefaultSendAction();
+        return sendable;
       },
       runKeyboardAction: (action) =>
         runMessageInputKeyboardAction(action, {

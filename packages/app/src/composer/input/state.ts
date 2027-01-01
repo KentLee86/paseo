@@ -336,3 +336,26 @@ export function resolveComposerSubmitBehavior(
   if (!shouldSubmitOnEnter || sendShortcut !== "enter" || isWebRuntime) return undefined;
   return "submit";
 }
+
+/** Whether a send asked for from outside the input does what pressing its send button would. */
+export function canSubmitInput(input: {
+  chat: boolean;
+  hasContent: boolean;
+  allowEmptySubmit: boolean;
+  readOnly: boolean;
+  disabled: boolean;
+  isSubmitDisabled: boolean;
+  isSubmitLoading: boolean;
+  /** Dictation or realtime voice covers the input and its send button. */
+  showOverlay: boolean;
+}): boolean {
+  return (
+    input.chat &&
+    (input.hasContent || input.allowEmptySubmit) &&
+    !input.readOnly &&
+    !input.disabled &&
+    !input.isSubmitDisabled &&
+    !input.isSubmitLoading &&
+    !input.showOverlay
+  );
+}
