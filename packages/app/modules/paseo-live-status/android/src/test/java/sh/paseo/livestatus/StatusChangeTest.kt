@@ -47,7 +47,45 @@ class StatusChangeTest {
     assertEquals("실행 중 · 제목 a", next(snap(item("a", Group.RUNNING, detail = "실행 중")))!!.headline(s))
     assertEquals("권한 요청 · 제목 a", next(snap(item("a", Group.DECISION, detail = "권한 요청: rm")))!!.headline(s))
     assertEquals("완료 · 제목 a", next(snap(item("a", Group.REVIEW, detail = "완료", kind = "finished")))!!.headline(s))
-    assertEquals("확인됨 · 제목 a", next(snap())!!.headline(s))
+    next(snap(item("a", Group.RUNNING)))
+    assertEquals("끝남 · 제목 a", next(snap())!!.headline(s))
+  }
+
+  /** 읽으면 목록에서 빠지거나, 뒤 작업이 남았으면 대기로 바뀐다. 둘 다 사용자가 방금 한 일이라 알리지 않는다. */
+  @Test fun readingFinishedChatIsQuiet() {
+    val done = item("a", Group.REVIEW, detail = "완료", kind = "finished")
+    next(snap(done))
+    assertNull(next(snap()))
+    next(snap(done.copy(kind = "error")))
+    assertNull(next(snap()))
+    next(snap(done))
+    assertNull(next(snap(item("a", Group.RUNNING, detail = "백그라운드 대기", kind = "waiting"))))
+  }
+
+  /** 답하면 목록에서 빠지거나 하던 일을 이어 간다. 둘 다 알리지 않고, 그 뒤의 완료와 새 질문은 알린다. */
+  @Test fun answeringDecisionIsQuiet() {
+    val ask = item("a", Group.DECISION, detail = "질문: 하나", kind = "question")
+    next(snap(ask))
+    assertNull(next(snap()))
+    next(snap(ask))
+    assertNull(next(snap(item("a", Group.RUNNING, detail = "실행 중", kind = "running"))))
+    assertEquals("a", next(snap(item("a", Group.REVIEW, detail = "완료", kind = "finished")))!!.item.agentId)
+    next(snap(ask))
+    assertEquals(Group.REVIEW, next(snap(item("a", Group.REVIEW, detail = "완료", kind = "finished")))!!.item.group)
+    next(snap(ask))
+    assertNotNull(next(snap(ask.copy(detail = "질문: 둘"))))
+  }
+
+  @Test fun readingDoesNotHideOtherChangesOrTheNextFinish() {
+    val done = item("a", Group.REVIEW, detail = "완료", kind = "finished")
+    next(snap(done, item("b", Group.RUNNING)))
+    // 읽는 것과 동시에 다른 채팅이 끝나면 그쪽을 알린다.
+    assertEquals("b", next(snap(item("b", Group.REVIEW, kind = "finished")))!!.item.agentId)
+    // 읽은 채팅이 다시 일하고 끝나면 둘 다 알린다.
+    assertEquals("a", next(snap(item("b", Group.REVIEW, kind = "finished"), item("a", Group.RUNNING, kind = "running")))!!.item.agentId)
+    assertEquals("a", next(snap(item("b", Group.REVIEW, kind = "finished"), done))!!.item.agentId)
+    // 읽지 않은 완료에서 바로 새 작업을 시작해도 알린다.
+    assertNotNull(next(snap(item("b", Group.REVIEW, kind = "finished"), item("a", Group.RUNNING, kind = "running"))))
   }
 
   @Test fun secondRequestFromSameChatIsNewButWaitingIsNot() {

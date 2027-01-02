@@ -34,8 +34,6 @@ data class PillStrings(
   val descFmt: String,
   val descStale: String,
   val descNoSource: String,
-  val goneDecision: String,
-  val goneReview: String,
   val goneRunning: String,
 ) {
   companion object {
@@ -49,8 +47,6 @@ data class PillStrings(
       descFmt = "Paseo 상태: 결정 %1\$d, 리뷰 %2\$d, 진행 %3\$d. 두 번 탭하면 목록 열기",
       descStale = "연결 끊김",
       descNoSource = "Paseo가 실행 중이 아님",
-      goneDecision = "처리됨",
-      goneReview = "확인됨",
       goneRunning = "끝남",
     )
   }

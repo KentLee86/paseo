@@ -33,12 +33,7 @@ data class StatusChange(val item: StatusItem, val gone: Boolean) {
 
   /** 알약에 넣는 한 줄. 폭이 모자라면 뒤가 잘리므로 무엇이 바뀌었는지를 앞에 둔다. */
   fun headline(s: PillStrings): String {
-    val what = when {
-      !gone -> item.detail.substringBefore(':').trim()
-      item.group == Group.DECISION -> s.goneDecision
-      item.group == Group.REVIEW -> s.goneReview
-      else -> s.goneRunning
-    }
+    val what = if (gone) s.goneRunning else item.detail.substringBefore(':').trim()
     return listOf(what, item.title.ifBlank { item.project }).filter { it.isNotBlank() }.joinToString(" · ")
   }
 }
@@ -51,6 +46,8 @@ data class StatusChange(val item: StatusItem, val gone: Boolean) {
  *
  * 같은 상태라도 앱이 보낸 목록은 전체 30개, 푸시로 온 목록은 컴퓨터당 8개에서 잘리고 글 길이도 다르다.
  * 원천이 바뀔 때 생기는 그 차이는 변화로 세지 않는다.
+ *
+ * 완료·오류를 읽거나 결정에 답해서 생긴 차이([handled])도 세지 않는다. 방금 본 것을 다시 알리며 화면을 가리기만 한다.
  */
 class ChangeDetector {
   private class Seen(val items: Map<String, StatusItem>, val counts: StatusCounts) {
@@ -69,15 +66,26 @@ class ChangeDetector {
       for ((id, item) in now.items) {
         // 건수가 늘지 않았는데 새로 보이면 잘려 있던 항목이 올라온 것이다.
         val surfaced = cut && id !in old.items && now.counts.of(item.group) <= old.counts.of(item.group)
-        if (!surfaced && differs(old.items[id], item)) changes += StatusChange(item, gone = false)
+        if (!surfaced && !handled(old.items[id], item) && differs(old.items[id], item)) changes += StatusChange(item, gone = false)
       }
-      if (!cut) for ((id, item) in old.items) if (id !in now.items) changes += StatusChange(item, gone = true)
+      if (!cut) for ((id, item) in old.items) if (id !in now.items && !handled(item, null)) changes += StatusChange(item, gone = true)
     }
     return when (mode) {
       RevealMode.OFF -> null
       RevealMode.IMPORTANT -> changes.filter { it.important }.minByOrNull { it.rank }
       RevealMode.ALL -> changes.minByOrNull { it.rank }
     }
+  }
+
+  /**
+   * 사용자가 처리해서 생긴 차이인가. [now] 가 null 이면 목록에서 빠진 것이다.
+   * 읽은 완료·오류는 빠지거나, 뒤 작업이 남았으면 대기로 바뀐다(새로 일을 시작한 것은 대기가 아니다).
+   * 답한 결정은 빠지거나, 하던 일을 이어 간다.
+   */
+  private fun handled(old: StatusItem?, now: StatusItem?): Boolean = when (old?.group) {
+    Group.REVIEW -> now == null || now.kind == "waiting"
+    Group.DECISION -> now == null || now.group == Group.RUNNING
+    else -> false
   }
 
   /** 실행 중 ↔ 백그라운드 대기처럼 알약에 드러나지 않는 차이는 세지 않는다. */

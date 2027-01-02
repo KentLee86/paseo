@@ -87,7 +87,8 @@ const KO: LiveStatusCopy = {
     overlayStashStylePeek: "본체 살짝 보이기 (PiP)",
     overlayStashStyleHandle: "얇은 손잡이 탭",
     overlayRevealLabel: "숨긴 창 잠깐 보이기",
-    overlayRevealHint: "가장자리에 숨긴 동안 내용이 바뀌면 잠깐 나와 보여주고 다시 들어갑니다",
+    overlayRevealHint:
+      "가장자리에 숨긴 동안 내용이 바뀌면 잠깐 나와 보여주고 다시 들어갑니다. 완료를 읽거나 결정에 답한 것은 제외합니다",
     overlayRevealAll: "바뀔 때마다",
     overlayRevealImportant: "결정 필요·완료만",
     overlayRevealOff: "나오지 않음",
@@ -157,7 +158,8 @@ const EN: LiveStatusCopy = {
     overlayStashStylePeek: "Peek original (PiP)",
     overlayStashStyleHandle: "Slim handle tab",
     overlayRevealLabel: "Peek out on changes",
-    overlayRevealHint: "While tucked at the edge, slide out briefly when something changes",
+    overlayRevealHint:
+      "While tucked at the edge, slide out briefly when something changes, except when you read a finish or answer a request",
     overlayRevealAll: "Every change",
     overlayRevealImportant: "Decisions and finishes only",
     overlayRevealOff: "Stay hidden",
