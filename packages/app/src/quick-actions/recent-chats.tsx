@@ -23,7 +23,8 @@ import { useStableEvent } from "@/hooks/use-stable-event";
 import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
 import { resolveAgentLabel } from "@/panels/tab-labels";
 import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
-import { selectAgentTurnPresentation, useSessionStore } from "@/stores/session-store";
+import { selectAgentTurnPresentation, useSessionStore, type Agent } from "@/stores/session-store";
+import { countAwaitedAgents } from "@getpaseo/protocol/agent-state-bucket";
 import { baseColors, type Theme } from "@/styles/theme";
 import { deriveSidebarStateBucket, type SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
@@ -130,6 +131,12 @@ function RecentStatus({ status }: { status: SidebarStateBucket | null }) {
   );
 }
 
+/** Same rule as the tab and sidebar: only an open turn is running, not background work. */
+function recentAgentStatus(status: Agent["status"], turnActive: boolean): Agent["status"] {
+  if (turnActive) return "running";
+  return status === "running" ? "idle" : status;
+}
+
 function RecentItem({
   visit,
   current,
@@ -159,9 +166,9 @@ function RecentItem({
         workspace: ws?.title || ws?.name || agent?.cwd.split(/[\\/]/).pop() || workspaceId,
         status: agent
           ? deriveSidebarStateBucket({
-              status: active ? "running" : agent.status,
+              status: recentAgentStatus(agent.status, active),
               pendingPermissionCount: agent.pendingPermissions.length,
-              backgroundWork: agent.backgroundWork,
+              waitingOn: countAwaitedAgents(agent),
               requiresAttention: agent.requiresAttention,
               attentionReason: agent.attentionReason,
             })
