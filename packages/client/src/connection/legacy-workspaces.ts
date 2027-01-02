@@ -1,5 +1,6 @@
 import type { AgentSnapshotPayload, SessionOutboundMessage } from "@getpaseo/protocol/messages";
 import {
+  countAwaitedAgents,
   deriveAgentStateBucket,
   getWorkspaceStateBucketPriority,
 } from "@getpaseo/protocol/agent-state-bucket";
@@ -198,7 +199,7 @@ function deriveStatus(agent: AgentSnapshotPayload): Workspace["status"] {
     pendingPermissionCount: agent.pendingPermissions.length,
     requiresAttention: agent.requiresAttention,
     attentionReason: agent.attentionReason,
-    backgroundWork: agent.backgroundWork,
+    waitingOn: countAwaitedAgents(agent),
   });
 }
 

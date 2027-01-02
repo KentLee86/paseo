@@ -20,6 +20,7 @@ export interface PanelDescriptor {
   titleState: "ready" | "loading";
   icon: ComponentType<PanelIconProps>;
   statusBucket: SidebarStateBucket | null;
+  backgroundWork?: { count: number; label: string };
 }
 
 export interface PanelDescriptorContext {
