@@ -62,7 +62,10 @@ vi.mock("./recent-store", () => ({
     reply: { text: "reply sample", time: 60 },
   }),
   agentFor: (_session: unknown, agentId: string) => ({
-    status: "idle",
+    // "b" finished its turn but left a background task running.
+    status: agentId === "b" ? "running" : "idle",
+    backgroundWork: agentId === "b" ? { count: 1 } : undefined,
+    waitingOn: agentId === "b" ? 1 : 0,
     title: agentId,
     cwd: "/test",
     pendingPermissions: [],
