@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  countAwaitedAgents,
   deriveAgentStateBucket,
   getAgentStatusPriority,
   getWorkspaceStateBucketPriority,
@@ -222,5 +223,21 @@ describe("getAgentStatusPriority", () => {
     expect(getAgentStatusPriority({ status: "error", requiresAttention: false })).toBe(
       getAgentStatusPriority({ status: "idle" }),
     );
+  });
+});
+
+describe("countAwaitedAgents", () => {
+  it("leaves out the agent's own running background work", () => {
+    expect(countAwaitedAgents({ backgroundWork: { count: 1 }, waitingOn: 1 })).toBe(0);
+    expect(countAwaitedAgents({ backgroundWork: { count: 1 }, waitingOn: 3 })).toBe(2);
+    expect(
+      countAwaitedAgents({ backgroundWork: { count: 3, runningCount: 1 }, waitingOn: 2 }),
+    ).toBe(1);
+  });
+
+  it("is zero for an older daemon that sends only background work, and never negative", () => {
+    expect(countAwaitedAgents({ backgroundWork: { count: 2 } })).toBe(0);
+    expect(countAwaitedAgents({ backgroundWork: { count: 2 }, waitingOn: 1 })).toBe(0);
+    expect(countAwaitedAgents({})).toBe(0);
   });
 });

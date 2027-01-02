@@ -15,6 +15,7 @@ function agent(input: {
   archivedAt?: string | null;
   parentAgentId?: string | null;
   background?: boolean;
+  backgroundWork?: Agent["backgroundWork"];
   waitingOn?: number;
 }): Agent {
   return {
@@ -64,6 +65,7 @@ function agent(input: {
     archivedAt: input.archivedAt ? new Date(input.archivedAt) : null,
     parentAgentId: input.parentAgentId ?? null,
     background: input.background ?? false,
+    backgroundWork: input.backgroundWork,
     waitingOn: input.waitingOn,
     labels: {},
   };
@@ -124,6 +126,51 @@ describe("workspace agent activity index", () => {
     );
 
     expect(result.get("workspace-lead")?.status).toBe("waiting");
+  });
+
+  it("discounts background work so unread completion and done are not masked as waiting", () => {
+    const result = buildWorkspaceAgentActivityIndex(
+      new Map([
+        [
+          "finished-with-bg",
+          agent({
+            id: "finished-with-bg",
+            workspaceId: "workspace-finished",
+            status: "idle",
+            backgroundWork: { count: 1, runningCount: 1 },
+            requiresAttention: true,
+            attentionReason: "finished",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          }),
+        ],
+        [
+          "done-with-bg",
+          agent({
+            id: "done-with-bg",
+            workspaceId: "workspace-done",
+            status: "idle",
+            backgroundWork: { count: 2, runningCount: 2 },
+            waitingOn: 2,
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          }),
+        ],
+        [
+          "waiting-plus-bg",
+          agent({
+            id: "waiting-plus-bg",
+            workspaceId: "workspace-waiting",
+            status: "idle",
+            backgroundWork: { count: 1, runningCount: 1 },
+            waitingOn: 2,
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          }),
+        ],
+      ]),
+    );
+
+    expect(result.get("workspace-finished")?.status).toBe("attention");
+    expect(result.get("workspace-done")?.status).toBe("done");
+    expect(result.get("workspace-waiting")?.status).toBe("waiting");
   });
 
   it("derives activity for each workspace", () => {

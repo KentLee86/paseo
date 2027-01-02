@@ -39,6 +39,16 @@ export function getAgentWaitingOn(
   return input.waitingOn ?? countedBackgroundWork(input.backgroundWork);
 }
 
+/**
+ * The awaited agents alone: `getAgentWaitingOn` without the agent's own background work. Surfaces
+ * that report whether the turn finished use this, so a dev server left running does not hide it.
+ */
+export function countAwaitedAgents(
+  input: Pick<AgentActivityInput, "backgroundWork" | "waitingOn">,
+): number {
+  return Math.max(0, getAgentWaitingOn(input) - countedBackgroundWork(input.backgroundWork));
+}
+
 function isWaitingOnAnything(input: Pick<AgentActivityInput, "backgroundWork" | "waitingOn">) {
   return getAgentWaitingOn(input) > 0;
 }
